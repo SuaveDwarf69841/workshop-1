@@ -27,6 +27,15 @@ fi
 cp "$ROOT/workshop.keystore" "$B/app/workshop.keystore"
 cp "$ROOT/index.html" "$B/app/src/main/assets/index.html"
 
+# ---------- app name under the icon: put a name in app-name.txt to change it ----------
+APP_NAME="Workshop"
+if [ -f "$ROOT/app-name.txt" ]; then
+  N="$(head -n1 "$ROOT/app-name.txt" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | cut -c1-30)"
+  [ -n "$N" ] && APP_NAME="$N"
+fi
+APP_NAME_XML="$(printf '%s' "$APP_NAME" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e "s/'/\\\\'/g" -e 's/"/\\"/g')"
+echo "App name: $APP_NAME"
+
 # ---------- project files ----------
 cat > "$B/settings.gradle" <<'EOF'
 pluginManagement {
@@ -93,6 +102,7 @@ android {
 }
 dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1'
 }
 EOF
 
@@ -101,9 +111,11 @@ cat > "$B/app/src/main/AndroidManifest.xml" <<'EOF'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
-        android:label="Workshop"
+        android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="true"
@@ -119,8 +131,32 @@ cat > "$B/app/src/main/AndroidManifest.xml" <<'EOF'
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="au.workshop.app.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>
+EOF
+
+cat > "$B/app/src/main/res/values/strings.xml" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">$APP_NAME_XML</string>
+</resources>
+EOF
+
+mkdir -p "$B/app/src/main/res/xml"
+cat > "$B/app/src/main/res/xml/file_paths.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>
 EOF
 
 cat > "$B/app/src/main/res/values/styles.xml" <<'EOF'
@@ -378,6 +414,52 @@ public class MainActivity extends Activity {
     /** Called from the page to save backups, invoices, labels and exports. */
     class Bridge {
         /** Opens email, text message, phone and web links in the phone's own apps. */
+        /** "yes" if the phone can unlock the app with a fingerprint or face. */
+        @JavascriptInterface
+        public String canBiometric() {
+            try {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.hardware.biometrics.BiometricManager bm = getSystemService(android.hardware.biometrics.BiometricManager.class);
+                    return bm != null && bm.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK) == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS ? "yes" : "no";
+                }
+                if (Build.VERSION.SDK_INT == 29) {
+                    android.hardware.biometrics.BiometricManager bm = getSystemService(android.hardware.biometrics.BiometricManager.class);
+                    return bm != null && bm.canAuthenticate() == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS ? "yes" : "no";
+                }
+                if (Build.VERSION.SDK_INT == 28) {
+                    return getPackageManager().hasSystemFeature(PackageManager.FEATURE_FINGERPRINT) ? "yes" : "no";
+                }
+            } catch (Exception e) {
+                return "no";
+            }
+            return "no";
+        }
+
+        /** Shows the phone's fingerprint / face prompt. The result comes back through window.bioResult(...). */
+        @JavascriptInterface
+        public void biometric(final String title) {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < 28) { bioResult("unavailable"); return; }
+                try {
+                    java.util.concurrent.Executor ex = getMainExecutor();
+                    android.hardware.biometrics.BiometricPrompt.Builder b = new android.hardware.biometrics.BiometricPrompt.Builder(MainActivity.this)
+                        .setTitle(title == null || title.isEmpty() ? "Unlock" : title)
+                        .setSubtitle("Use your fingerprint or face")
+                        .setNegativeButton("Use PIN", ex, (d, w) -> bioResult("cancel"));
+                    b.build().authenticate(new android.os.CancellationSignal(), ex, new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                        @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult r) { bioResult("ok"); }
+                        @Override public void onAuthenticationError(int code, CharSequence msg) { bioResult("cancel"); }
+                    });
+                } catch (Exception e) {
+                    bioResult("unavailable");
+                }
+            });
+        }
+
+        private void bioResult(String r) {
+            runOnUiThread(() -> web.evaluateJavascript("window.bioResult&&window.bioResult('" + r + "')", null));
+        }
+
         @JavascriptInterface
         public String openLink(String url) {
             try {
@@ -415,6 +497,48 @@ public class MainActivity extends Activity {
                 return "ok";
             } catch (ActivityNotFoundException e) {
                 return "none";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        /** Saves a copy to Downloads/Workshop, then hands the file to Google Drive (or the share menu if Drive isn't installed). */
+        @JavascriptInterface
+        public String shareFile(String name, String base64, String mime, String target) {
+            try {
+                String safe = name.replaceAll("[\\\\/:*?\"<>|]", "-");
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                saveFile(name, base64, mime);
+                File dir = new File(getCacheDir(), "share");
+                if (!dir.exists()) dir.mkdirs();
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) f.delete();
+                File f = new File(dir, safe);
+                try (FileOutputStream o = new FileOutputStream(f)) {
+                    o.write(bytes);
+                }
+                Uri uri = androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType(mime);
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.putExtra(Intent.EXTRA_TITLE, safe);
+                send.putExtra(Intent.EXTRA_SUBJECT, safe);
+                send.setClipData(android.content.ClipData.newRawUri(safe, uri));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                if ("drive".equals(target)) {
+                    Intent drive = new Intent(send);
+                    drive.setPackage("com.google.android.apps.docs");
+                    try {
+                        startActivity(drive);
+                        return "drive";
+                    } catch (ActivityNotFoundException e) {
+                        // Google Drive isn't installed: use the share menu instead
+                    }
+                }
+                Intent chooser = Intent.createChooser(send, "Save backup to");
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(chooser);
+                return "share";
             } catch (Exception e) {
                 return "error";
             }
