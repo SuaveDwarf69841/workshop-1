@@ -1,0 +1,476 @@
+#!/usr/bin/env bash
+# Builds the Workshop Android app from index.html.
+# GitHub Actions runs this for you. You don't need to run it yourself.
+set -euo pipefail
+
+ROOT="$(pwd)"
+RUN="${GITHUB_RUN_NUMBER:-1}"
+B="$ROOT/android-build"
+rm -rf "$B"
+mkdir -p "$B/app/src/main/assets" "$B/app/src/main/java/au/workshop/app" \
+         "$B/app/src/main/res/values" "$B/app/src/main/res/drawable" "$B/app/src/main/res/mipmap-anydpi-v26"
+
+# ---------- signing key: made once, then kept in the repository so updates install over the top ----------
+# If an earlier build already saved a key, use that one.
+if [ ! -f "$ROOT/workshop.keystore" ] && [ -n "${GITHUB_ACTIONS:-}" ]; then
+  git fetch -q origin main && git checkout origin/main -- workshop.keystore 2>/dev/null || true
+fi
+if [ ! -f "$ROOT/workshop.keystore" ]; then
+  echo "Making the app's signing key (first build only)"
+  keytool -genkeypair -keystore "$ROOT/workshop.keystore" -storetype PKCS12 -alias workshop \
+    -keyalg RSA -keysize 2048 -validity 10000 -storepass workshop-key -keypass workshop-key \
+    -dname "CN=Workshop, O=Workshop, C=AU"
+  NEW_KEY=1
+else
+  NEW_KEY=0
+fi
+cp "$ROOT/workshop.keystore" "$B/app/workshop.keystore"
+cp "$ROOT/index.html" "$B/app/src/main/assets/index.html"
+
+# ---------- project files ----------
+cat > "$B/settings.gradle" <<'EOF'
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = "Workshop"
+include ':app'
+EOF
+
+cat > "$B/build.gradle" <<'EOF'
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}
+EOF
+
+cat > "$B/gradle.properties" <<'EOF'
+org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+android.useAndroidX=true
+android.nonTransitiveRClass=true
+EOF
+
+echo "sdk.dir=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}" > "$B/local.properties"
+
+cat > "$B/app/build.gradle" <<EOF
+plugins {
+    id 'com.android.application'
+}
+android {
+    namespace 'au.workshop.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'au.workshop.app'
+        minSdk 26
+        targetSdk 34
+        versionCode $RUN
+        versionName "1.0.$RUN"
+    }
+    signingConfigs {
+        release {
+            storeFile file('workshop.keystore')
+            storePassword 'workshop-key'
+            keyAlias 'workshop'
+            keyPassword 'workshop-key'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
+EOF
+
+cat > "$B/app/src/main/AndroidManifest.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <application
+        android:label="Workshop"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:allowBackup="true"
+        android:theme="@style/WorkshopTheme">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+EOF
+
+cat > "$B/app/src/main/res/values/styles.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash">#F6F5F9</color>
+    <color name="icon_bg">#0B0A0D</color>
+    <style name="WorkshopTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#2B1740</item>
+        <item name="android:navigationBarColor">#F6F5F9</item>
+        <item name="android:windowBackground">@color/splash</item>
+        <item name="android:colorPrimary">#5B2D8F</item>
+        <item name="android:colorAccent">#5B2D8F</item>
+    </style>
+</resources>
+EOF
+
+cat > "$B/app/src/main/res/drawable/ic_fg.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="23.1" android:translateY="25.7" android:scaleX="1.6" android:scaleY="1.6">
+        <group android:translateY="2.5">
+            <path android:fillColor="#A57BD6" android:pathData="M5,17.2C9.5,17.2 11.5,15.2 15,15.2H33.5V19.6H29.2C27.4,19.6 26.4,20.8 26.4,22.6V24.6H29L30.6,29.4H11.4L13,24.6H15.6V22.6C15.6,20.9 14.7,20 13.1,19.8C9.6,19.4 7,18.6 5,17.2Z" />
+            <path android:fillColor="#E3D2F5" android:fillAlpha="0.55" android:pathData="M15,15.2H33.5V16.6H15C11.6,16.6 9.6,18.2 6.4,18.1C5.9,17.8 5.4,17.5 5,17.2C9.5,17.2 11.5,15.2 15,15.2Z" />
+            <path android:fillColor="#6A3D9C" android:pathData="M10.6,29.4H31.4V31.8H10.6Z" />
+            <group android:rotation="32" android:pivotX="23" android:pivotY="11">
+                <path android:fillColor="#9A6ACC" android:pathData="M21.7,0H24.3V11H21.7Z" />
+                <path android:fillColor="#D9C3F3" android:pathData="M17.5,9H28.5V14H17.5Z" />
+            </group>
+            <path android:strokeColor="#E3D2F5" android:strokeWidth="1.1" android:strokeLineCap="round" android:pathData="M15.6,12.6L13.2,11M17,10.9L16,8.3M14.6,14.4L11.8,14.2" />
+        </group>
+    </group>
+</vector>
+EOF
+
+cat > "$B/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icon_bg" />
+    <foreground android:drawable="@drawable/ic_fg" />
+</adaptive-icon>
+EOF
+
+cat > "$B/app/src/main/java/au/workshop/app/MainActivity.java" <<'EOF'
+package au.workshop.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import androidx.webkit.WebViewAssetLoader;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+
+/**
+ * Workshop: runs the app page stored inside the APK.
+ * Records are kept in the app's own storage on the phone.
+ */
+public class MainActivity extends Activity {
+
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final String START = "https://" + HOST + "/assets/index.html";
+    private static final int PICK_FILE = 42;
+    private static final int CAMERA_PERM = 43;
+    private PermissionRequest pendingCamera;
+
+    private WebView web;
+    private ValueCallback<Uri[]> fileCallback;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+
+        final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                .setDomain(HOST)
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
+
+        web = new WebView(this);
+        setContentView(web);
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setTextZoom(100);
+
+        web.addJavascriptInterface(new Bridge(), "AndroidBridge");
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return loader.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (HOST.equals(uri.getHost())) return false;
+                // Supplier links, email and phone links open in the phone's own apps.
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (Exception ignored) {
+                }
+                return true;
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    boolean camera = false;
+                    for (String r : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) camera = true;
+                    }
+                    if (!camera) {
+                        request.deny();
+                        return;
+                    }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                    } else {
+                        pendingCamera = request;
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERM);
+                    }
+                });
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                String type = "*/*";
+                String[] accept = params.getAcceptTypes();
+                if (accept != null) {
+                    for (String a : accept) {
+                        if (a != null && a.startsWith("image")) type = "image/*";
+                    }
+                }
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType(type);
+                if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                    pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                }
+                try {
+                    startActivityForResult(Intent.createChooser(pick, "Choose a file"), PICK_FILE);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+
+        if (state != null) {
+            web.restoreState(state);
+        } else {
+            web.loadUrl(START);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_FILE || fileCallback == null) return;
+        Uri[] result = null;
+        if (resultCode == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                int n = data.getClipData().getItemCount();
+                result = new Uri[n];
+                for (int i = 0; i < n; i++) result[i] = data.getClipData().getItemAt(i).getUri();
+            } else if (data.getData() != null) {
+                result = new Uri[]{data.getData()};
+            }
+        }
+        fileCallback.onReceiveValue(result);
+        fileCallback = null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != CAMERA_PERM || pendingCamera == null) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            pendingCamera.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+        } else {
+            pendingCamera.deny();
+        }
+        pendingCamera = null;
+    }
+
+    @Override
+    public void onBackPressed() {
+        // Back closes an open window first, then steps back through screens, then leaves the app.
+        web.evaluateJavascript(
+                "(function(){var d=document.getElementById('dlg');if(d&&d.open){d.close();return 1}return 0})()",
+                value -> {
+                    if ("1".equals(value)) return;
+                    if (web.canGoBack()) {
+                        web.goBack();
+                    } else {
+                        finish();
+                    }
+                });
+    }
+
+    @Override
+    protected void onPause() {
+        // Make sure the last change is written before the app goes to the background.
+        if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('pagehide'))", null);
+        super.onPause();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (web != null) web.saveState(out);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (web != null) {
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
+    }
+
+    /** Called from the page to save backups, invoices, labels and exports. */
+    class Bridge {
+        /** Opens email, text message, phone and web links in the phone's own apps. */
+        @JavascriptInterface
+        public String openLink(String url) {
+            try {
+                Intent i;
+                if (url.startsWith("mailto:") || url.startsWith("sms:")) {
+                    boolean mail = url.startsWith("mailto:");
+                    String rest = url.substring(mail ? 7 : 4);
+                    int q = rest.indexOf('?');
+                    String to = Uri.decode(q >= 0 ? rest.substring(0, q) : rest);
+                    String subject = null, body = null;
+                    if (q >= 0) {
+                        for (String part : rest.substring(q + 1).split("&")) {
+                            int e = part.indexOf('=');
+                            if (e < 0) continue;
+                            String k = part.substring(0, e).toLowerCase();
+                            String v = Uri.decode(part.substring(e + 1));
+                            if (k.equals("subject")) subject = v;
+                            else if (k.equals("body")) body = v;
+                        }
+                    }
+                    if (mail) {
+                        i = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"));
+                        if (to.length() > 0) i.putExtra(Intent.EXTRA_EMAIL, to.split("\\s*,\\s*"));
+                        if (subject != null) i.putExtra(Intent.EXTRA_SUBJECT, subject);
+                        if (body != null) i.putExtra(Intent.EXTRA_TEXT, body);
+                    } else {
+                        i = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(to, "+")));
+                        if (body != null) i.putExtra("sms_body", body);
+                    }
+                } else {
+                    i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                }
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return "ok";
+            } catch (ActivityNotFoundException e) {
+                return "none";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public String saveFile(String name, String base64, String mime) {
+            try {
+                String safe = name.replaceAll("[\\\\/:*?\"<>|]", "-");
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Downloads.DISPLAY_NAME, safe);
+                    v.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Workshop");
+                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) return "error";
+                    try (OutputStream o = getContentResolver().openOutputStream(uri)) {
+                        if (o == null) return "error";
+                        o.write(bytes);
+                    }
+                    return "Downloads/Workshop";
+                } else {
+                    File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    if (dir == null) return "error";
+                    if (!dir.exists()) dir.mkdirs();
+                    File f = new File(dir, safe);
+                    try (FileOutputStream o = new FileOutputStream(f)) {
+                        o.write(bytes);
+                    }
+                    return "Android/data/au.workshop.app/files/Download";
+                }
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+    }
+}
+EOF
+
+# ---------- build ----------
+GV=8.11.1
+if [ ! -x "$ROOT/.gradle-dist/gradle-$GV/bin/gradle" ]; then
+  mkdir -p "$ROOT/.gradle-dist"
+  curl -sSL -o "$ROOT/.gradle-dist/g.zip" "https://services.gradle.org/distributions/gradle-$GV-bin.zip"
+  (cd "$ROOT/.gradle-dist" && unzip -q g.zip)
+fi
+(cd "$B" && "$ROOT/.gradle-dist/gradle-$GV/bin/gradle" assembleRelease --no-daemon --stacktrace)
+cp "$B/app/build/outputs/apk/release/app-release.apk" "$ROOT/Workshop-$RUN.apk"
+echo "Built Workshop-$RUN.apk"
+
+# ---------- keep the signing key (first build only) ----------
+if [ "$NEW_KEY" = "1" ] && [ -n "${GITHUB_ACTIONS:-}" ]; then
+  git config user.name "Workshop builder"
+  git config user.email "actions@users.noreply.github.com"
+  git add workshop.keystore
+  git commit -m "Save the app's signing key (keep this file)"
+  git push
+fi
