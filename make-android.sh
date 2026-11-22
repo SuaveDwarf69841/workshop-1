@@ -36,7 +36,9 @@ def get(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
         return r.read()
 libs = {"jspdf.umd.min.js": ["https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"],
-        "qrcode.min.js": ["https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js", "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"]}
+        "qrcode.min.js": ["https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js", "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"],
+        "pdf.min.js": ["https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs", "https://unpkg.com/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs"],
+        "pdf.worker.min.js": ["https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/pdf.worker.min.mjs", "https://unpkg.com/pdfjs-dist@6.2.108/legacy/build/pdf.worker.min.mjs"]}
 for name, urls in libs.items():
     for u in urls:
         try:

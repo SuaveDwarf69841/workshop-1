@@ -171,7 +171,7 @@ svg.fac{width:100%;max-width:640px;height:auto;overflow:visible}svg.fac.mini{wid
 .gtile{height:auto;min-height:80px;white-space:normal;text-align:left;padding:12px 14px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;box-shadow:var(--shadow)}
 .gtile b{font-size:16px}.gtile .pill{margin:4px 0 0}
 .supc{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-.supc:last-child{border-bottom:0}.supc a{font-weight:700}.supc .pill{margin-left:4px}.supc>div:first-child{min-width:0;flex:1}.supc>button{flex-shrink:0;white-space:nowrap;min-width:64px}.supc .supx{background:none;border:0;padding:6px 0 0;min-height:0;font:inherit;font-size:12.5px;color:var(--mut,#6b6575);text-decoration:underline;cursor:pointer}.supc .supx:hover{color:var(--bad,#b03a2e)}
+.oitem{border:1px solid var(--line,#e4e0ea);border-radius:12px;padding:10px 12px;margin:0 0 8px;background:var(--card,#fff)}.oir{display:flex;gap:8px;align-items:flex-end}.oir .oid{flex:1;min-width:0}.oig{display:grid;grid-template-columns:70px 1fr 1.4fr;gap:8px;margin-top:6px}.oig label,.oir label{display:block;font-size:13px}.oig input,.oig select,.oir input{width:100%;margin-top:3px}.odel{flex-shrink:0;min-width:40px}.odl{margin-top:8px}.odest{display:flex;width:100%}.odest button{flex:1 1 0;font-size:12.5px;padding:7px 2px;min-height:36px;white-space:nowrap!important;line-height:1.1;min-width:0}.orev{margin:0 0 12px;padding:12px;border:2px solid var(--acc,#6b3fa0)}.orv{flex-wrap:wrap;gap:6px}.orv>span{flex:1 1 160px}.orv .odest{flex:1 1 220px}.ochk{margin:8px 0 0}#oStat .ochk{margin:0 0 10px}@media(max-width:420px){.oig{grid-template-columns:64px 1fr}.oig .oicat{grid-column:1/-1}}.supc:last-child{border-bottom:0}.supc a{font-weight:700}.supc .pill{margin-left:4px}.supc>div:first-child{min-width:0;flex:1}.supc>button{flex-shrink:0;white-space:nowrap;min-width:64px}.supc .supx{background:none;border:0;padding:6px 0 0;min-height:0;font:inherit;font-size:12.5px;color:var(--mut,#6b6575);text-decoration:underline;cursor:pointer}.supc .supx:hover{color:var(--bad,#b03a2e)}
 ul.tips{padding-left:20px;margin:6px 0 12px}ul.tips li{margin-bottom:6px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 10px 8px 16px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;display:flex;gap:10px;align-items:center;max-width:92vw}
 .toast.on{opacity:1;pointer-events:auto}
@@ -791,7 +791,7 @@ main,dialog{overflow-wrap:break-word}
 </section>
 
 <section id="v-money">
-  <div class="head"><div class="ht"><h2>Money</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button id="addIn">Add income</button><button class="pri" id="addOut">Add expense</button></div></div>
+  <div class="head"><div class="ht"><h2>Money</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button id="addIn">Add income</button><button id="addOrd">Add order</button><button class="pri" id="addOut">Add expense</button></div></div>
   <div class="row" style="margin-bottom:14px">
     <div class="seg" id="monSeg"><button data-v="ledger" class="on">Ledger</button><button data-v="reports">Reports</button></div>
     <select id="monPeriod" class="auto" aria-label="Period"></select>
@@ -1288,7 +1288,9 @@ function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;
       await adjustStock(m,(jw?'Used in ':'Cut into ')+n.name);
       if(isNew&&buy&&!n.from&&isLockedDate(n.date))setTimeout(()=>toast('Saved. Not added to Money because that financial year is locked'),60);
       else if(isNew&&buy&&!n.from){const base=+(num(n.qty)*num(n.cost)).toFixed(2),tot=+(base+shp).toFixed(2);if(shp&&num(n.qty)>0){n.cost=+((base+shp)/num(n.qty)).toFixed(4);n.postIn=shp;await put('stock',n)}
-        if(tot>0){const ps=await getPhotos(n.id),lc={stone:'Rough',metal:'Silver & metals',equip:['Tools','Hand tool'].includes(n.kind)?'Tools':['Consumable','Polish / compound'].includes(n.kind)?'Consumables':'Equipment'}[cat]||'Other expense';
+        const dd=v=>Date.parse((v||today())+'T00:00Z')/864e5,nw=String(n.name||'').toLowerCase().split(/\W+/).filter(t=>t.length>3),dupO=S.ledger.find(x=>x.grp&&!x.oRet&&!x.stock&&Math.abs(dd(x.date)-dd(n.date))<=21&&(!n.supplier||!x.supplier||x.supplier.toLowerCase()===String(n.supplier).toLowerCase())&&nw.some(t=>String(x.oDesc||'').toLowerCase().includes(t)));
+        if(dupO&&confirm(`This looks like "${dupO.oDesc}" from your order${dupO.supplier?' from '+dupO.supplier:''} on ${fmtD(dupO.date)}, which is already counted in Money.\n\nOK: link them, so it’s only counted once.\nCancel: record it as a separate purchase.`)){await put('ledger',{...dupO,stock:n.id});await put('stock',{...n,led:dupO.id,cost:+(num(dupO.amount)/(num(n.qty)||1)).toFixed(4)});setTimeout(()=>toast('Linked to your order, so it’s only counted once'),60)}
+        else if(tot>0){const ps=await getPhotos(n.id),lc={stone:'Rough',metal:'Silver & metals',equip:['Tools','Hand tool'].includes(n.kind)?'Tools':['Consumable','Polish / compound'].includes(n.kind)?'Consumables':'Equipment'}[cat]||'Other expense';
           await put('ledger',{id:uid(),date:n.date||today(),type:'out',amount:tot,price:base,...(shp?{ship:shp}:{}),cat:lc,desc:n.name+(num(n.qty)!==1?` (${fmtN(n.qty)} ${n.unit||''})`.replace(' )',')'):''),supplier:n.supplier||'',abn:fmtABN(abn),pay:pay||'',gst:!!gstIn,biz:100,asset:cat==='equip'&&tot>=300&&!['Consumable','Polish / compound'].includes(n.kind),rcptRef:n.id,rcpt:ps.some(isRcpt),stockId:n.id});
           setTimeout(()=>toast(`Saved · ${money(tot)} added to Money${shp?` (including ${money(shp)} postage)`:''}`),60)}
         else setTimeout(()=>toast('Saved. No cost entered, so nothing was added to Money'),60)}
@@ -1948,7 +1950,7 @@ $('#desQ').oninput=renderDesigns;$('#addDesign').onclick=()=>desEdit();
 
 /* ================= MONEY ================= */
 let monMode='ledger';
-const INC=['Sales – other','Custom cutting','Classes','Other income'],EXP=['Rough','Silver & metals','Findings & chain','Consumables','Packaging','Equipment','Tools','Safety gear','Repairs & maintenance','Display & market gear','Market & stall fees','Selling fees','Bank & merchant fees','Postage','Stationery & office','Software & subscriptions','Website & online shop','Phone & internet','Rent & power','Marketing','Photography & props','Insurance','Accounting & bookkeeping','Memberships & licences','Training & books','Motor vehicle','Travel & accommodation','Import GST & duty','Other expense'];
+const INC=['Sales – other','Custom cutting','Classes','Other income'],EXP=['Rough','Silver & metals','Findings & chain','Enamels','Consumables','Packaging','Equipment','Tools','Safety gear','Repairs & maintenance','Display & market gear','Market & stall fees','Selling fees','Bank & merchant fees','Postage','Stationery & office','Software & subscriptions','Website & online shop','Phone & internet','Rent & power','Marketing','Photography & props','Insurance','Accounting & bookkeeping','Memberships & licences','Training & books','Motor vehicle','Travel & accommodation','Import GST & duty','Other expense'];
 const PAYM=['Business card','Business bank transfer','Cash','PayPal / online','Personal card or cash'];
 const ledFields=type=>type==='in'?[{k:'date',l:'Date',t:'date',def:today()},{k:'amount',l:'Amount',t:'number',req:1},{k:'desc',l:'Description',full:1,ph:'e.g. Lapidary class – 4 students'},
   {k:'cat',l:'Category',t:'select',opts:INC},{k:'gst',l:'Amount includes GST',t:'check',def:true},{k:'notes',l:'Notes',t:'area',full:1}]
@@ -1961,14 +1963,16 @@ const ledFields=type=>type==='in'?[{k:'date',l:'Date',t:'date',def:today()},{k:'
   {k:'notes',l:'Notes',t:'area',full:1}];
 function ledEdit(rec,type,preset){const isNew=!rec;type=rec?.type||type;rec=rec||{...(preset||{}),id:uid(),_new:1,type};const out=type==='out';
   if(out&&(rec.price==null||rec.price==='')&&rec.amount!=null&&rec.amount!=='')rec={...rec,price:+(num(rec.amount)-num(rec.ship)).toFixed(2)};
-  editor({title:isNew?(type==='in'?'Add income':'Add expense'):(type==='in'?'Edit income':'Edit expense'),fields:ledFields(type),rec,another:isNew?()=>ledEdit(null,type):null,
-   extra:`<h3 style="margin:18px 0 4px">${out?'Receipt or tax invoice':'Receipt'}${out?tipBtn('rcpt'):''}</h3>${out?'<p class="note" style="margin:0 0 6px">Take a photo of it now. Paper receipts fade.</p>':''}${photoBlock(rec.id,out?'Receipt,Tax invoice':'Receipt')}`,
+  editor({title:isNew?(type==='in'?'Add income':'Add expense'):rec.grp?'Order item':(type==='in'?'Edit income':'Edit expense'),fields:rec.grp?[{k:'_oi',t:'html',full:1,html:`<div class="card" style="margin:0;padding:10px 12px"><b>${esc(rec.desc||'')}</b><br><span class="note">${esc(fmtD(rec.date))} · ${money(num(rec.amount))}${num(rec.ship)?' incl. '+money(num(rec.ship))+' postage share':''}</span></div>`},...ledFields(type).filter(f=>['cat','biz','asset','notes'].includes(f.k))]:ledFields(type),rec,another:isNew?()=>ledEdit(null,type):null,
+   extra:`${rec.grp?`<p class="note" style="margin:14px 0 0">${rec.oRet?'This is the refund for an item returned from an order':'This is one item from an order'}${rec.supplier?' from '+esc(rec.supplier):''}. <a href="#" id="ledOrd">Open the whole order</a> to change the items, postage or receipt.</p>${!rec.oRet&&!rec.retd&&num(rec.amount)>0?'<p style="margin:8px 0 0"><button type="button" class="sm" id="ledRet">Return this item…</button></p>':rec.retd?'<p class="note" style="margin:8px 0 0">This item has been returned.</p>':''}`:''}<h3 style="margin:18px 0 4px">${out?'Receipt or tax invoice':'Receipt'}${out?tipBtn('rcpt'):''}</h3>${out?'<p class="note" style="margin:0 0 6px">Take a photo of it now. Paper receipts fade.</p>':''}${photoBlock(rec.id,out?'Receipt,Tax invoice':'Receipt')}`,
    onDel:isNew?null:()=>del('ledger',rec.id,'Entry',rec.repOf?Object.assign(async r=>{const t=byId('ledger',r.repOf);if(t)await put('ledger',{...t,repSkip:[...new Set([...(t.repSkip||[]),r.date])]})},{undo:async r=>{const t=byId('ledger',r.repOf);if(t)await put('ledger',{...t,repSkip:(t.repSkip||[]).filter(d=>d!==r.date)})}}):null),
-   save:async o=>{if(out){const pr=num(o.price),sh=Math.max(0,num(o.ship));if(o.ship!=='')o.ship=sh;if(o.ship===''||sh===0)o.ship='';if(o.price===''&&o.amount!=='')o.price=+(num(o.amount)-sh).toFixed(2);else if(o.price!=='')o.amount=+(pr+sh).toFixed(2);if(o.biz===''||o.biz==null)o.biz=100;o.biz=Math.max(0,Math.min(100,num(o.biz)));o.abn=fmtABN(o.abn);const ps=await getPhotos(rec.id);o.rcpt=ps.some(isRcpt)}
+   save:async o=>{if(rec.grp){if(o.biz===''||o.biz==null)o.biz=100;o.biz=Math.max(0,Math.min(100,num(o.biz)));delete o._oi;await put('ledger',{...rec,...o,type});return}
+     if(out){const pr=num(o.price),sh=Math.max(0,num(o.ship));if(o.ship!=='')o.ship=sh;if(o.ship===''||sh===0)o.ship='';if(o.price===''&&o.amount!=='')o.price=+(num(o.amount)-sh).toFixed(2);else if(o.price!=='')o.amount=+(pr+sh).toFixed(2);if(o.biz===''||o.biz==null)o.biz=100;o.biz=Math.max(0,Math.min(100,num(o.biz)));o.abn=fmtABN(o.abn);const ps=await getPhotos(rec.id);o.rcpt=ps.some(isRcpt)||(!!rec.rcptRef&&(await getPhotos(rec.rcptRef)).some(isRcpt))}
      const before=isNew?null:{...rec};await put('ledger',{...rec,...o,type});if(out&&o.supplier)rememberSup(o.supplier,o.abn)}});
   if(out&&isNew){const cat=$('#dform [name=cat]'),d=$('#dform [name=desc]'),sp=$('#dform [name=supplier]');let touched=!!preset?.cat,auto=false;cat?.addEventListener('change',()=>{if(!auto)touched=true});
     const sug=()=>{if(touched||!cat)return;const c=suggestCat(d?.value||'',sp?.value||'');if(c&&cat.value!==c){cat.value=c;auto=true;cat.dispatchEvent(new Event('change'));auto=false;const l=cat.closest('label');if(l&&!l.querySelector('.sugg')){l.querySelector('.lt')?.insertAdjacentHTML('beforeend','<span class="sugg">suggested</span>')}}};
     d?.addEventListener('input',sug);sp?.addEventListener('change',sug);sp?.addEventListener('input',sug);if(preset?.desc)sug()}
+  if($('#ledOrd'))$('#ledOrd').onclick=e=>{e.preventDefault();orderEdit(rec.grp)};if($('#ledRet'))$('#ledRet').onclick=()=>returnItem(rec);
   if(out){const F=k=>$('#dform [name='+k+']'),pE=F('price'),sE=F('ship'),aE=F('amount');if(pE&&sE&&aE){let anchor=aE.value!==''?'amount':'price';const f2=v=>(Math.round(v*100)/100).toFixed(2).replace(/\.00$/,'');
       pE.addEventListener('input',()=>{anchor='price';if(pE.value===''&&sE.value==='')return;aE.value=f2(num(pE.value)+num(sE.value))});
       aE.addEventListener('input',()=>{anchor='amount';if(aE.value==='')return;pE.value=f2(num(aE.value)-num(sE.value))});
@@ -1982,18 +1986,18 @@ function ledgerRows(r){const out=S.ledger.filter(x=>inP(x.date,r)).map(x=>({...x
   S.events.filter(e=>num(e.fee)&&inP(e.date,r)).forEach(e=>out.push({id:e.id,src:'event',type:'out',date:e.date,desc:'Stall fee – '+e.name,cat:'Market & stall fees',amount:num(e.fee),gstAmt:reg&&e.gst?num(e.fee)*gstR()/(100+gstR()):0}));
   out.forEach(x=>{if(x.src==='led'){const bz=x.type==='out'&&x.biz!==''&&x.biz!=null?Math.max(0,Math.min(100,num(x.biz)))/100:1;x.gstAmt=reg&&x.gst?num(x.amount)*gstR()/(100+gstR())*bz:0}});return out.sort((a,b)=>(b.date||'').localeCompare(a.date||'')||((a.no&&b.no)?b.no-a.no:(b.updated||0)-(a.updated||0)))}
 function renderMoney(){$('#m-ledger').style.display=monMode==='ledger'?'':'none';$('#m-reports').style.display=monMode==='reports'?'':'none';const r=periodRange($('#monPeriod').value);
-  if(monMode==='ledger'){const rows=ledgerRows(r);let inc=0,exp=0,gIn=0,gOut=0;const cats={};rows.forEach(x=>{const v=num(x.amount);if(x.type==='in'){inc+=v;gIn+=x.gstAmt}else{exp+=v;gOut+=x.gstAmt;cats[x.cat||'Other']=(cats[x.cat||'Other']||0)+v}});
+  if(monMode==='ledger'){const rows=ledgerRows(r);const og=new Map();const view=[];rows.forEach(x=>{if(x.src==='led'&&x.grp){let o=og.get(x.grp);if(!o){o={id:x.grp,src:'ord',type:'out',date:x.date,supplier:x.supplier,n:0,ret:0,amount:0,gstAmt:0,gaps:[],ship:0};og.set(x.grp,o);view.push(o)}if(x.oRet)o.ret++;else o.n++;o.amount+=num(x.amount);o.gstAmt+=x.gstAmt||0;o.ship+=num(x.ship);o.gaps.push(...taxGaps(x))}else view.push(x)});og.forEach(o=>{o.desc=`Order${o.supplier?' from '+o.supplier:''} · ${o.n} item${o.n===1?'':'s'}`;o.cat='Order'});let inc=0,exp=0,gIn=0,gOut=0;const cats={};rows.forEach(x=>{const v=num(x.amount);if(x.type==='in'){inc+=v;gIn+=x.gstAmt}else{exp+=v;gOut+=x.gstAmt;cats[x.cat||'Other']=(cats[x.cat||'Other']||0)+v}});
     $('#ledTiles').innerHTML=`<div class="tile"><span>Money in</span><b>${money(inc)}</b></div><div class="tile"><span>Money out</span><b>${money(exp)}</b></div><div class="tile"><span>Net cash ${inc-exp<0?'loss':'profit'}</span><b class="${inc-exp<0?'neg':'pos'}">${money(inc-exp)}</b></div>`+
      (S.settings.gstReg?`<div class="tile"><span>GST collected</span><b>${money(gIn)}</b><small>paid ${money(gOut)}</small></div><div class="tile"><span>${gIn-gOut<0?'GST refund due':'GST owing'}</span><b>${money(Math.abs(gIn-gOut))}</b><small>for your BAS</small></div>`:'');
     const ce=Object.entries(cats).sort((a,b)=>b[1]-a[1]),mx=ce[0]?.[1]||1;$('#ledCatsCard').style.display=ce.length?'':'none';
     $('#ledCats').innerHTML=ce.map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${(v/mx*100).toFixed(1)}%"></i><b>${money(v)}</b></div>`).join('');
     $('#taxChk').innerHTML=taxCheckHTML(r);
-    $('#ledList').innerHTML=rows.length?capRows('ledList',rows).map(x=>`<div class="item" data-id="${x.id}" data-src="${x.src}"><div><div class="t">${esc(x.desc||x.cat)}${x.src!=='led'?`<span class="pill">${x.src==='sale'?'From sales':'Market day'}</span>`:''}${x.rep?'<span class="pill">Repeats</span>':x.repOf?'<span class="pill">Regular</span>':''}${x.src==='led'&&x.type==='out'?(g=>g.length?`<span class="pill warn">${g[0][0]==='rcpt'&&g.length===1?'No receipt':'Incomplete'}</span>`:'')(taxGaps(x)):''}</div><div class="s">${esc([fmtD(x.date),x.cat,num(x.ship)&&x.src==='led'?'incl. '+money(num(x.ship))+' postage':'',x.gstAmt?'incl. GST':''].filter(Boolean).join(' · '))}</div></div><div class="r t ${x.type==='in'?'pos':''}">${x.type==='in'?'+':'−'}${money(num(x.amount))}</div></div>`).join('')+moreBtn('ledList',rows):'<div class="empty">No entries in this period.</div>'}
+    $('#ledList').innerHTML=view.length?capRows('ledList',view).map(x=>`<div class="item" data-id="${x.id}" data-src="${x.src}"><div><div class="t">${esc(x.desc||x.cat)}${x.src!=='led'&&x.src!=='ord'?`<span class="pill">${x.src==='sale'?'From sales':'Market day'}</span>`:''}${x.ret?`<span class="pill">${x.ret} returned</span>`:''}${x.rep?'<span class="pill">Repeats</span>':x.repOf?'<span class="pill">Regular</span>':''}${(x.src==='led'||x.src==='ord')&&x.type==='out'?(g=>g.length?`<span class="pill warn">${g.every(z=>z[0]==='rcpt')?'No receipt':'Incomplete'}</span>`:'')(x.src==='ord'?x.gaps:taxGaps(x)):''}</div><div class="s">${esc([fmtD(x.date),x.cat,num(x.ship)&&(x.src==='led'||x.src==='ord')?'incl. '+money(num(x.ship))+' postage':'',x.gstAmt?'incl. GST':''].filter(Boolean).join(' · '))}</div></div><div class="r t ${x.type==='in'?'pos':''}">${x.type==='in'?'+':'−'}${money(num(x.amount))}</div></div>`).join('')+moreBtn('ledList',view):'<div class="empty">No entries in this period.</div>'}
   else renderReports(r)}
-$('#ledList').onclick=e=>{const it=e.target.closest('.item');if(!it)return;if(it.dataset.src==='sale')saleView(byId('sales',it.dataset.id));else if(it.dataset.src==='event')eventEdit(byId('events',it.dataset.id));else{const x=byId('ledger',it.dataset.id);if(x)ledEdit(x)}};
-$('#taxChk').onclick=e=>{const g=e.target.closest('[data-gap]');if(g){const r=periodRange($('#monPeriod').value);curGapRange=r;fixGap(firstGap(r,g.dataset.gap),g.dataset.gap);return}const it=e.target.closest('.item');if(!it)return;const x=byId('ledger',it.dataset.id);if(x)ledEdit(x)};
+$('#ledList').onclick=e=>{const it=e.target.closest('.item');if(!it)return;if(it.dataset.src==='sale')saleView(byId('sales',it.dataset.id));else if(it.dataset.src==='event')eventEdit(byId('events',it.dataset.id));else if(it.dataset.src==='ord')orderEdit(it.dataset.id);else{const x=byId('ledger',it.dataset.id);if(x)ledEdit(x)}};
+$('#taxChk').onclick=e=>{const g=e.target.closest('[data-gap]');if(g){const r=periodRange($('#monPeriod').value);curGapRange=r;fixGap(firstGap(r,g.dataset.gap),g.dataset.gap);return}const it=e.target.closest('.item');if(!it)return;const x=byId('ledger',it.dataset.id);if(x)(x.grp?orderEdit(x.grp):ledEdit(x))};
 $('#monSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;monMode=b.dataset.v;$$('#monSeg button').forEach(x=>x.classList.toggle('on',x===b));renderMoney()};
-$('#monPeriod').oninput=renderMoney;$('#addIn').onclick=()=>ledEdit(null,'in');$('#addOut').onclick=()=>ledEdit(null,'out');
+$('#monPeriod').oninput=renderMoney;$('#addIn').onclick=()=>ledEdit(null,'in');$('#addOut').onclick=()=>ledEdit(null,'out');$('#addOrd').onclick=()=>orderEdit();
 function tbl(head,rows,empty){return rows.length?`<table><thead><tr>${head.map((h,i)=>`<th class="${i?'n':''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td class="${i?'n':''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`:`<p class="note">${empty}</p>`}
 function spark(pts){if(pts.length<2)return'';const mn=Math.min(...pts),mx=Math.max(...pts),W=120,H=32,sx=W/(pts.length-1),y=v=>mx===mn?H/2:H-3-(v-mn)/(mx-mn)*(H-6);return `<svg class="spark" viewBox="0 0 ${W} ${H}"><polyline fill="none" stroke="currentColor" stroke-width="2" points="${pts.map((v,i)=>`${i*sx},${y(v)}`).join(' ')}"/></svg>`}
 function renderReports(r){{const lab=$('#monPeriod').selectedOptions[0]?.textContent||'';$('#plLabel').textContent=lab;$('#repPL').innerHTML=plHTML(r,lab);
@@ -2107,6 +2111,192 @@ function openSettings(){const H=(id,t)=>({k:'_'+id,t:'html',full:1,html:`<h3 cla
     if(j.settings)await putSettings(j.settings);dlg.close();toast(`Backup restored${j.photos?.length?` with ${j.photos.length} photo${j.photos.length===1?'':'s'}`:''}`)}}
 $('#setBtn').onclick=openSettings;$('#setBtn2').onclick=openSettings;
 
+/* ================= ORDERS: one invoice, several items ================= */
+const ordLines=g=>S.ledger.filter(x=>x.grp===g).sort((a,b)=>num(a.oIdx)-num(b.oIdx));
+const r2=v=>Math.round(num(v)*100)/100;
+const fmtE=v=>{const r=Math.round(num(v)*10000)/10000;return Math.abs(r*100-Math.round(r*100))<1e-6?r.toFixed(2):String(r)};
+const PDFJS=[...(ONDEV?['lib/pdf.min.js']:[]),'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs','https://unpkg.com/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs'];
+async function loadPdfJs(){if(window._pdfjs)return window._pdfjs;let err;for(const u of PDFJS){try{const m=await import(u);m.GlobalWorkerOptions.workerSrc=u.replace(/pdf\.min\.(m?js)$/,'pdf.worker.min.$1');window._pdfjs=m;return m}catch(e){err=e}}throw err||new Error('PDF reader unavailable')}
+function grayJpeg(c){const x=c.getContext('2d'),im=x.getImageData(0,0,c.width,c.height),d=im.data;for(let i=0;i<d.length;i+=4){const g=d[i]*.299+d[i+1]*.587+d[i+2]*.114;d[i]=d[i+1]=d[i+2]=g}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',.7)}
+async function readPdfInvoice(file){const pdfjs=await loadPdfJs(),doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,lines=[],imgs=[];
+  for(let i=1;i<=Math.min(doc.numPages,6);i++){const pg=await doc.getPage(i),tc=await pg.getTextContent(),rows=[];
+    tc.items.forEach(it=>{if(!it.str||!it.str.trim())return;const y=it.transform[5],x=it.transform[4];let r=rows.find(r=>Math.abs(r.y-y)<=3);if(!r){r={y,parts:[]};rows.push(r)}r.parts.push({x,s:it.str.trim()})});
+    rows.sort((a,b)=>b.y-a.y).forEach(r=>lines.push(r.parts.sort((a,b)=>a.x-b.x).map(p=>p.s).join('   ')));
+    if(i<=3){const v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.min(2.5,1600/v1.width)}),c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+      try{await pg.render({canvas:c,canvasContext:ctx,viewport:vp}).promise;imgs.push(grayJpeg(c))}catch(e){}}}
+  return{text:lines.join('\n'),imgs}}
+/* read invoice text into items; works on text from a PDF or pasted from an email */
+const MONEY_RX=/-?\(?\$\s?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?\)?|-?\b\d{1,3}(?:,\d{3})*\.\d{2}\b/g;
+const mval=t=>{const n=parseFloat(String(t).replace(/[^0-9.]/g,''))||0;return /^-|\(/.test(String(t).trim())?-n:n};
+const NOT_ITEM=/total|\bgst\b|\btax\b|\babn\b|thank|page \d|\bbsb\b|account|payment|\bterms\b|\bdue\b|invoice|\bdate\b|shipping|postage|deliver|address|phone|email|www\.|@|ship to|bill to|sold to|customer|order (no|number|#)/i;
+function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:0,ref:'',abn:'',date:'',first:''};const T=String(text||'').replace(/\r/g,'');
+  {const f=T.split('\n').map(l=>l.trim().split(/\s{3,}/)[0].replace(/\b(tax\s+invoice|invoice|receipt|order\s+confirmation)\b.*$/gi,'').replace(/\s+/g,' ').trim()).find(l=>/[a-z]{3}/i.test(l)&&!/\d{3}|@|www\.|http|abn|page|^(item|qty|description|product|date|bill|ship|sold)\b/i.test(l));if(f&&f.length<=60)out.first=f}
+  const ab=T.match(/A\.?B\.?N\.?[:\s]*((?:\d\s*){11})/i);if(ab&&abnOK(ab[1]))out.abn=fmtABN(ab[1]);
+  const rf=T.match(/(?:tax\s+invoice|invoice|order|receipt)\s*(?:no\.?|number|num|#|id)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/i);if(rf)out.ref=rf[1];
+  const dm=T.match(/\b(\d{1,2})[\/\.-](\d{1,2})[\/\.-](\d{2,4})\b/)||null,dn=T.match(/\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?,?\s+(\d{4})\b/i);
+  if(dn){const mo='janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(dn[2].toLowerCase().slice(0,3))/3+1;out.date=`${dn[3]}-${String(mo).padStart(2,'0')}-${dn[1].padStart(2,'0')}`}
+  else if(dm){let[d,m]=[+dm[1],+dm[2]];if(m>12&&d<=12)[d,m]=[m,d];const y=dm[3].length===2?'20'+dm[3]:dm[3];if(m>=1&&m<=12&&d>=1&&d<=31)out.date=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`}
+  let wrapOK=false;
+  for(const raw of T.split('\n')){const line=raw.replace(/\s+/g,' ').trim();if(!line){wrapOK=false;continue}const am=line.match(MONEY_RX);
+    if(!am){/* a wrapped item name: one short line straight after an item */
+      const last=out.items[out.items.length-1];if(wrapOK&&last&&line.length<=60&&/[a-z]{3}/i.test(line)&&!NOT_ITEM.test(line)&&(last.desc+' '+line).length<=120){last.desc+=' '+line;wrapOK=false}else wrapOK=false;continue}
+    wrapOK=false;const vals=am.map(mval),last=vals[vals.length-1],lo=line.toLowerCase();
+    if(/sub\s*-?\s*total/.test(lo)){out.sub=Math.abs(last);continue}
+    {const lbl=line.replace(MONEY_RX,' ').replace(/\s+/g,' ').trim();if(/^(free |standard |express |flat rate |tracked |registered |australia )?(shipping|postage|freight|delivery|courier|handling|post)\b[\w\s&()\/.:-]{0,24}$/i.test(lbl)&&!/\b(bags?|box(es)?|labels?|satchels?|mailers?|tape|tubes?|envelopes?|scales?)\b/i.test(lbl)&&vals.length<=2){if(!/free/i.test(lbl))out.ship+=Math.abs(last);continue}}
+    if(/discount|coupon|promo|voucher|saving/.test(lo)){out.disc+=Math.abs(last);continue}
+    if(/\b(grand\s+total|total\s+(inc|incl|including|aud|due|paid|amount)|amount\s+(due|paid|payable)|balance\s+due|invoice\s+total|order\s+total|^total\b|\btotal$|\btotal\s*:)/.test(lo)){out.total=Math.max(out.total,Math.abs(last));continue}
+    if(/\b(gst|tax)\b/.test(lo)&&vals.length<=2&&line.replace(MONEY_RX,'').replace(/[^a-z]/gi,'').length<30){out.gst=Math.max(out.gst,Math.abs(last));continue}
+    if(/\b(paid|payment|visa|mastercard|amex|paypal|afterpay|eftpos|card ending|change|tendered|refund)\b/.test(lo))continue;
+    const rest=line.replace(MONEY_RX,' ').replace(/\s+/g,' ').trim();if((rest.match(/[a-z]/gi)||[]).length<3)continue;
+    let qty=1,each=Math.abs(last);const ints=(rest.match(/(?:^|\s)(?:qty\s*:?\s*|x\s*)?(\d{1,3})(?:\s*x)?(?=\s|$)/gi)||[]).map(t=>parseInt(t.replace(/\D/g,''))).filter(n=>n>0&&n<1000);
+    if(vals.length>=2){const a0=Math.abs(vals[0]),q=ints.find(n=>Math.abs(n*a0-Math.abs(last))<0.015);if(q){qty=q;each=a0}else if(Math.abs(a0-Math.abs(last))<0.015)each=a0}
+    else{const mq=line.match(/\b(\d{1,3})\s*(?:x|×|@)\s*\$?\s?\d|(?:\bx|×|\bqty:?)\s*(\d{1,3})\b/i),q=mq?+(mq[1]||mq[2]):0;if(q>1){qty=q;each=Math.abs(last)/qty}}
+    let desc=rest.replace(/(?:^|\s)(?:qty\s*:?\s*)?\d{1,3}\s*(?:x|@)?(?=\s|$)/gi,' ').replace(/\b(each|ea|unit|qty|price|amount|total|aud)\b/gi,' ').replace(/(?:^|\s)(?:x|×)(?=\s|$)/gi,' ').replace(/\s*[-–:|]\s*$/,'').replace(/\s+/g,' ').trim();
+    if(desc.length<3||/^(description|item|product|qty|quantity)\b/i.test(desc))continue;
+    if(!(each>0))continue;out.items.push({desc:desc.slice(0,120),qty,each});wrapOK=true}
+  return out}
+/* where an item goes as well as Money: nothing else, stock, or the equipment list */
+const EQ_CATS=['Equipment','Tools','Safety gear'],STOCK_CATS=['Rough','Silver & metals','Findings & chain','Enamels'];
+const destFor=c=>EQ_CATS.includes(c)?'equip':STOCK_CATS.includes(c)?'stock':'';
+const DEST_L={'':'Expense only',stock:'Stock',equip:'Equipment'};
+const CURS=['USD','EUR','GBP','NZD','CAD','JPY','CNY','HKD','SGD','Other'];
+/* make the stock or equipment record for an order item */
+function stockFromItem(rec,dest,o){const nm=rec.oDesc,lo=nm.toLowerCase(),q=num(rec.oQty)||1,cost=r2(num(rec.amount)/q),base={id:uid(),name:nm,qty:q,cost,supplier:o.supplier,date:o.date,rcptRef:o.oid,led:rec.id,log:[{d:today(),q,w:'Added'}],notes:'From order'+(o.ref?' '+o.ref:'')+(o.supplier?' · '+o.supplier:'')};
+  if(dest==='equip')return{...base,cat:'equip',area:o.area,unit:'pcs',kind:rec.cat==='Tools'?'Hand tool':rec.cat==='Equipment'?'Machine':'Other'};
+  if(rec.cat==='Rough'&&!noLap())return{...base,cat:'stone',kind:'Rough',unit:'pcs'};
+  if(['Silver & metals','Findings & chain'].includes(rec.cat)){const mt=metalNames.find(m=>lo.includes(String(m).toLowerCase().split(' ')[0]))||'';
+    const kind=/chain/.test(lo)?'Chain':rec.cat==='Findings & chain'?'Findings':/bezel/.test(lo)?'Bezel wire':/wire/.test(lo)?'Wire':/sheet/.test(lo)?'Sheet':/solder/.test(lo)?'Solder':/tube/.test(lo)?'Tube':/grain/.test(lo)?'Casting grain':'Other';
+    return{...base,cat:'metal',kind,material:mt,unit:/\b\d+\s?g\b|gram/.test(lo)?'g':'pcs'}}
+  return{...base,cat:'equip',area:rec.cat==='Enamels'?'Silversmithing':o.area,unit:'pcs',kind:'Consumable'}}
+/* the order window */
+function orderEdit(g,preset){const ex=g?ordLines(g):[],its=ex.filter(x=>!x.oRet),rets=ex.filter(x=>x.oRet),h=its[0]||ex[0]||{},oid=g||('ord-'+uid()),isNew=!ex.length,reg=!!S.settings.gstReg,lapOn=!noLap();
+  const linkedDest=x=>{const s=x.stock&&byId('stock',x.stock);return s?(s.cat==='equip'&&s.kind!=='Consumable'?'equip':'stock'):''};
+  let rows=its.length?its.map(x=>({id:x.id,desc:x.oDesc||x.desc,qty:num(x.oQty)||1,each:fmtE(x.oEach!=null&&x.oEach!==''?num(x.oEach):num(x.price||x.amount)/(num(x.oQty)||1)),cat:x.cat||'Tools',dest:x.stock?linkedDest(x):'',stock:x.stock||'',retd:!!x.retd,old:x})):[{desc:'',qty:1,each:'',cat:'Tools',dest:''}];
+  const fx0=!!h.oCur;
+  const H0={date:h.date||preset?.date||today(),supplier:h.supplier||'',abn:h.abn||'',ref:h.ref||'',pay:h.pay||preset?.pay||PAYM[0],gst:h.gst!==undefined?!!h.gst:true,ship:h.oShip||'',disc:h.oDiscT||'',
+    total:h.oTotal!==undefined&&h.oTotal!==''?h.oTotal:preset?.total!=null&&!fx0?r2(preset.total).toFixed(2):'',area:h.oArea||'Silversmithing',cur:h.oCur||'',aud:h.oAud||(preset?.total!=null?r2(preset.total).toFixed(2):'')};
+  const F=n=>$('#dform [name='+n+']');
+  const catFor=d=>suggestCat(d,'')||suggestCat('',F('supplier')?.value||'')||'';
+  const catOpts=c=>EXP.map(x=>`<option ${x===c?'selected':''}>${esc(x)}</option>`).join('');
+  const destSel=(r,i)=>r.stock?`<span class="pill ok">In your ${r.dest==='equip'?'equipment list':'stock'}</span>`:`<div class="seg odest" data-dest="${i}" role="group" aria-label="Also add to">${['','stock','equip'].map(v=>`<button type="button" data-v="${v}" class="${(r.dest||'')===v?'on':''}">${DEST_L[v]}</button>`).join('')}</div>`;
+  const rowHTML=(r,i)=>`<div class="oitem" data-i="${i}"><div class="oir"><label class="oid">Item${r.retd?' <span class="pill warn">Returned</span>':''}<input data-f="desc" value="${esc(r.desc)}" placeholder="e.g. Ring mandrel" list="ordDescDL"></label><button type="button" class="ghost sm odel" data-odel="${i}" aria-label="Remove item ${i+1}">×</button></div>
+     <div class="oig"><label>Qty<input data-f="qty" type="number" inputmode="decimal" min="0" step="any" value="${esc(r.qty)}"></label><label>Price each<input data-f="each" type="number" inputmode="decimal" step="any" value="${esc(r.each)}" placeholder="0.00"></label><label class="oicat">Category<select data-f="cat">${catOpts(r.cat)}</select></label></div>
+     <div class="odl">${destSel(r,i)}</div></div>`;
+  openDlg(isNew?'New order':'Order'+(h.supplier?' from '+h.supplier:''),`<p class="note" style="margin-top:0">One invoice with several items. Each item keeps its own category, and postage and discounts are shared across them, so the items always add up to what you paid.${tipBtn('order')}</p>
+   <div class="row" style="margin:0 0 8px"><label class="btn" style="display:inline-flex;align-items:center">Read a PDF invoice<input type="file" id="oPdf" accept="application/pdf,.pdf" hidden></label><button type="button" id="oPaste">Paste invoice text</button></div>
+   <div id="oReview"></div><div id="oStat"></div>
+   <div class="form"><label>Date<input type="date" name="date" value="${esc(H0.date)}"></label><label>Supplier<input name="supplier" list="supDL" value="${esc(H0.supplier)}" autocomplete="off"></label>
+    <label>Supplier ABN<input name="abn" inputmode="numeric" value="${esc(H0.abn)}" placeholder="From the tax invoice"></label><label>Invoice / order no.<input name="ref" value="${esc(H0.ref)}"></label>
+    <label>Paid by<select name="pay">${PAYM.map(p=>`<option ${p===H0.pay?'selected':''}>${esc(p)}</option>`).join('')}</select></label><label class="check" style="align-self:end;${reg?'':'display:none'}"><input type="checkbox" name="gst" ${H0.gst?'checked':''}> Prices include GST</label></div>
+   <p style="margin:8px 0 0"><a href="#" id="oCurL">${fx0?'Invoice in '+esc(H0.cur):'Invoice in another currency?'}</a></p>
+   <div class="form" id="oCur" style="display:${fx0?'':'none'};margin-top:8px"><label>Invoice currency<select name="cur">${CURS.map(c=>`<option ${c===H0.cur?'selected':''}>${c}</option>`).join('')}</select></label><label>Charged to your bank (A$)<input name="aud" type="number" inputmode="decimal" step="any" min="0" value="${esc(H0.aud)}" placeholder="From your statement"></label>
+    <p class="note full" style="margin:0">Type the prices as they are on the invoice. The Australian-dollar amount your bank charged is shared across the items, so the exchange rate and any bank fee are included.</p></div>
+   <h3 style="margin:16px 0 6px">Items</h3><div id="oRows"></div><button type="button" id="oAdd" class="sm">+ Add item</button><datalist id="ordDescDL"></datalist>
+   <div class="form" style="margin-top:14px"><label>Postage / delivery<input name="ship" type="number" inputmode="decimal" step="any" min="0" value="${esc(H0.ship)}" placeholder="0.00"></label><label>Discount<input name="disc" type="number" inputmode="decimal" step="any" min="0" value="${esc(H0.disc)}" placeholder="0.00"></label>
+    <label class="full">Invoice total <small>(to check the items add up)</small><input name="total" type="number" inputmode="decimal" step="any" min="0" value="${esc(H0.total)}" placeholder="What the invoice says you paid"></label>
+    <label class="full" id="oAreaL" style="display:none">Add equipment and supplies to<select name="area"><option ${H0.area==='Lapidary'?'selected':''}>Lapidary</option><option ${H0.area==='Silversmithing'?'selected':''}>Silversmithing</option></select></label></div>
+   <div class="card" id="oSum" style="margin:12px 0;padding:12px"></div>
+   ${rets.length?`<h3 style="margin:16px 0 6px">Returned</h3><div class="hist" id="oRets">${rets.map(x=>`<div><span>${esc(x.oDesc||x.desc)} · ${fmtD(x.date)}</span><span class="row" style="flex-wrap:nowrap;gap:6px"><b>${money(num(x.amount))}</b><button type="button" class="sm ghost" data-unret="${x.id}">Undo</button></span></div>`).join('')}</div>`:''}
+   <h3 style="margin:16px 0 4px">Invoice or receipt${tipBtn('rcpt')}</h3><p class="note" style="margin:0 0 6px">Attach it once here and it counts for every item. Reading a PDF invoice attaches it for you.</p>${photoBlock(oid,'Receipt')}`,
+   `${isNew?'':'<button type="button" class="danger" id="oDel">Delete order</button>'}<span class="sp"></span><button type="submit" class="pri">Save order</button>`);
+  $('#ordDescDL').innerHTML=[...new Set(S.ledger.filter(x=>x.oDesc).map(x=>x.oDesc))].slice(-200).map(d=>`<option value="${esc(d)}">`).join('');
+  let areaSet=!isNew;F('area').addEventListener('change',()=>areaSet=true);if(!reg)F('gst').closest('label').style.setProperty('display','none','important');
+  const fxOn=()=>$('#oCur').style.display!=='none'&&F('cur').value,cs=v=>fxOn()?`${F('cur').value} ${num(v).toFixed(2)}`:money(v);
+  const draw=()=>{$('#oRows').innerHTML=rows.map(rowHTML).join('');sum()};
+  const sum=()=>{const B=rows.reduce((a,r)=>a+num(r.qty)*num(r.each),0),sh=num(F('ship').value),dc=num(F('disc').value),tot=r2(B+sh-dc),inv=F('total').value===''?null:num(F('total').value),n=rows.filter(r=>r.desc||num(r.each)).length,aud=fxOn()?num(F('aud').value):null,rt=rets.reduce((a,x)=>a+num(x.amount),0);
+    const nr=rows.filter(r=>r.dest&&!r.stock&&(r.dest==='equip'||!['Rough','Silver & metals','Findings & chain','Enamels'].includes(r.cat)));$('#oAreaL').style.display=nr.length&&lapOn?'':'none';if(isNew&&!areaSet&&nr.length)F('area').value=nr.some(r=>/\blap\b|cab(bing|ochon)?|lapidary|faceting|tumbler|grit|slab|trim saw|diamond (saw|blade|wheel)|\bdop/i.test(r.desc))?'Lapidary':'Silversmithing';
+    const exG=inv!==null&&Math.abs(inv-tot)>=0.015&&B>0&&Math.abs(tot*1.1-inv)<Math.max(0.06,inv*0.0005);
+    const chk=inv===null?'':Math.abs(inv-tot)<0.015?`<p class="pos ochk">✓ Items match the invoice total of ${cs(inv)}.</p>`:`<p class="neg ochk"><b>${cs(Math.abs(inv-tot))} ${inv>tot?'missing':'too much'}.</b> The invoice says ${cs(inv)}.${exG?'':' Check the prices, quantities, postage and discount.'}</p>${exG?`<p class="note" style="margin:4px 0 0">The prices look like they’re before GST. <button type="button" class="sm" data-addgst>Add GST to each price</button></p>`:''}`;
+    $('#oSum').innerHTML=`<div class="hist"><div><span>${n} item${n===1?'':'s'}</span><b>${cs(B)}</b></div>${sh?`<div><span>Postage / delivery</span><b>${cs(sh)}</b></div>`:''}${dc?`<div><span>Discount</span><b>−${cs(dc)}</b></div>`:''}<div><span><b>Order total</b>${reg&&F('gst').checked&&!fxOn()?' <small>incl. GST</small>':''}</span><b>${cs(tot)}</b></div>${aud?`<div><span>Charged to your bank</span><b>${money(aud)}</b></div>`:''}${rt?`<div><span>Returned</span><b>${money(rt)}</b></div><div><span><b>Cost after returns</b></span><b>${money((aud||tot)+rt)}</b></div>`:''}</div>${chk}`;
+    $('#oStat').innerHTML=inv!==null&&n?chk:'';return{B,sh,dc,tot,inv,aud}};
+  const addGst=()=>{const k=sum();const net=k.B+k.sh-k.dc;if(!(net>0))return;const f=k.inv/net;rows.forEach(r=>{if(num(r.each))r.each=fmtE(num(r.each)*f)});if(k.sh)F('ship').value=r2(k.sh*f).toFixed(2);if(k.dc)F('disc').value=r2(k.dc*f).toFixed(2);draw();renderReview();toast('GST added to each price')};
+  $('#oSum').onclick=e=>{if(e.target.closest('[data-addgst]'))addGst()};$('#oStat').onclick=$('#oSum').onclick;
+  /* the check screen shown after reading an invoice */
+  let review=false;const renderReview=()=>{const R=$('#oReview');if(!review){R.innerHTML='';return}
+    R.innerHTML=`<div class="card orev"><b>Found ${rows.length} item${rows.length===1?'':'s'}.</b> Do any go into your stock or equipment list?<div class="hist" style="margin-top:8px">${rows.map((r,i)=>`<div class="orv"><span><b>${esc(r.desc)}</b><br><small>${fmtN(num(r.qty))} × ${cs(r.each)} · ${esc(r.cat)}</small></span>${destSel(r,i)}</div>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><button type="button" class="pri sm" id="oRevOk">Looks right</button></div></div>`;
+    $('#oRevOk').onclick=()=>{review=false;renderReview();$('#oRows').scrollIntoView({block:'start',behavior:'smooth'})}};
+  const setDest=(i,v)=>{if(!rows[i]||rows[i].stock)return;rows[i].dest=v;draw();renderReview()};
+  $('#oReview').onclick=e=>{const b=e.target.closest('[data-dest] button');if(b)setDest(+b.closest('[data-dest]').dataset.dest,b.dataset.v)};
+  draw();
+  $('#oRows').oninput=e=>{const it=e.target.closest('.oitem'),f=e.target.dataset.f;if(!it||!f)return;const r=rows[+it.dataset.i];r[f]=e.target.value;
+    if(f==='desc'&&r.autoCat!==false&&!r.old){const c=catFor(r.desc);if(c&&c!==r.cat){r.cat=c;it.querySelector('[data-f=cat]').value=c}}
+    if(f==='cat')r.autoCat=false;sum()};
+  $('#oRows').onchange=$('#oRows').oninput;
+  $('#oRows').addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.tagName!=='INPUT')return;e.preventDefault();const all=$$('#oRows input,#oRows select'),i=all.indexOf(e.target);if(i>=0&&i<all.length-1)all[i+1].focus();else $('#oAdd').click()});
+  $('#oRows').onclick=e=>{const b=e.target.closest('[data-dest] button');if(b){const i=+b.closest('[data-dest]').dataset.dest;rows[i].destSet=true;setDest(i,b.dataset.v);return}
+    const d=e.target.closest('[data-odel]');if(!d)return;const i=+d.dataset.odel,r=rows[i];if(rows.length===1){rows=[{desc:'',qty:1,each:'',cat:'Tools',dest:''}];draw();return}rows.splice(i,1);draw();renderReview();toast('Item removed',{label:'Undo',fn:()=>{rows.splice(i,0,r);draw();renderReview()}})};
+  $('#oAdd').onclick=()=>{rows.push({desc:'',qty:1,each:'',cat:rows[rows.length-1]?.cat||'Tools',dest:''});draw();$$('#oRows .oitem').at(-1)?.querySelector('[data-f=desc]')?.focus()};
+  ['ship','disc','total','aud'].forEach(n=>F(n).addEventListener('input',sum));F('gst').addEventListener('change',sum);F('cur').addEventListener('change',()=>{sum();renderReview()});
+  $('#oCurL').onclick=e=>{e.preventDefault();const c=$('#oCur'),open=c.style.display==='none';c.style.display=open?'':'none';if(open){if(!F('cur').value||F('cur').value==='AUD')F('cur').value='USD';if(reg&&isNew)F('gst').checked=false;F('aud').focus()}else{F('cur').value=''}$('#oCurL').textContent=open?'Invoice in '+F('cur').value+' (tap to remove)':'Invoice in another currency?';sum();renderReview()};
+  F('abn').addEventListener('blur',()=>{const v=F('abn').value;if(v&&!abnOK(v))toast('That ABN doesn’t look right: check the digits');else if(v)F('abn').value=fmtABN(v)});
+  F('supplier').addEventListener('change',()=>{const s=S.suppliers.find(x=>x.name.toLowerCase()===F('supplier').value.trim().toLowerCase());if(s?.abn&&!F('abn').value)F('abn').value=s.abn});
+  const fill=(p,src)=>{const items=p.items.filter(x=>x.desc);if(!items.length&&!p.total){toast(`Couldn’t find any items in that ${src}. Type them in, or try pasting the text`);return 0}
+    let ship=p.ship,disc=p.disc,gstAdded=false;const sup=F('supplier').value;
+    let nw=items.map(x=>{const c=catFor(x.desc)||'Tools';return{desc:x.desc,qty:x.qty,each:x.each,cat:c,dest:destFor(c)}});
+    const B0=nw.reduce((a,x)=>a+num(x.qty)*num(x.each),0),net=B0+ship-disc;
+    if(p.total&&p.gst&&net>0&&Math.abs(net-p.total)>0.05&&Math.abs(net+p.gst-p.total)<0.06){const f=p.total/net;nw.forEach(x=>x.each=x.each*f);ship*=f;disc*=f;gstAdded=true}
+    nw.forEach(x=>x.each=fmtE(x.each));
+    const blank=rows.every(r=>!r.desc&&!num(r.each));rows=blank?nw:rows.concat(nw);
+    if(ship&&!F('ship').value)F('ship').value=r2(ship).toFixed(2);if(disc&&!F('disc').value)F('disc').value=r2(disc).toFixed(2);if(p.total&&!F('total').value)F('total').value=r2(p.total).toFixed(2);
+    if(p.ref&&!F('ref').value)F('ref').value=p.ref;if(p.abn&&!F('abn').value)F('abn').value=p.abn;if(p.date&&isNew&&p.date<=today())F('date').value=p.date;
+    if(!sup&&p.abn){const s=S.suppliers.find(x=>String(x.abn||'').replace(/\D/g,'')===p.abn.replace(/\D/g,''));if(s)F('supplier').value=s.name}
+    if(!F('supplier').value&&src==='PDF'&&p.first)F('supplier').value=p.first;
+    draw();review=items.length>0;renderReview();const k=sum();
+    toast(!items.length?'No items found, but the total was filled in':gstAdded?'The prices on this invoice were before GST, so GST has been added to each':k.inv!==null&&Math.abs(k.inv-k.tot)<0.015?`Found ${items.length} item${items.length===1?'':'s'}, and they match the total`:`Found ${items.length} item${items.length===1?'':'s'}. Check them against the invoice`);
+    $('#oReview').scrollIntoView({block:'start',behavior:'smooth'});return items.length};
+  $('#oPdf').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;toast('Reading the invoice…');lockGrace=Date.now();
+    let res;try{res=await readPdfInvoice(f)}catch(err){toast('Couldn’t read that PDF here. Try Paste invoice text, or type the items in');return}
+    const n=fill(parseInvoice(res.text),'PDF');
+    if(res.imgs.length){try{for(const data of res.imgs){const p={ref:oid,kind:'Receipt',data,date:today()};if(db)await db.collection('photos').doc(uid()).set(p);else await photoSave({id:uid(),...p})}fillPhotos($('#dBody .photos'));if(!n)toast('The invoice is attached. Type the items in')}catch(err){}}
+    else if(!res.text.trim())toast('That PDF looks like a scan with no text in it. Type the items in and attach a photo of it')};
+  $('#oPaste').onclick=()=>{const box=$('#oPasteBox');if(box){box.remove();return}
+    $('#oPaste').closest('.row').insertAdjacentHTML('afterend',`<div id="oPasteBox" style="margin:0 0 12px"><label class="full">Paste the invoice or order email here<textarea id="oPasteT" rows="6" placeholder="Open the invoice email, select all, copy, and paste it here"></textarea></label><div class="row" style="margin-top:6px"><button type="button" class="pri sm" id="oPasteGo">Find the items</button></div></div>`);
+    $('#oPasteT').focus();$('#oPasteGo').onclick=()=>{const t=$('#oPasteT').value;if(!t.trim()){toast('Paste the invoice text first');return}if(fill(parseInvoice(t),'text'))$('#oPasteBox').remove()}};
+  if($('#oRets'))$('#oRets').onclick=async e=>{const u=e.target.closest('[data-unret]');if(!u)return;const x=byId('ledger',u.dataset.unret);if(!x)return;if(isLockedDate(x.date)){toast('That financial year is locked. Unlock it in Tax time to make changes.');return}
+    await remove('ledger',x.id);const o=byId('ledger',x.retOf);if(o)await put('ledger',{...o,retd:false});toast('Return undone');orderEdit(oid)};
+  if($('#oDel'))$('#oDel').onclick=async()=>{if(ex.some(x=>isLockedDate(x.date))){toast('That financial year is locked. Unlock it in Tax time to make changes.');return}if(!confirm(`Delete this whole order (${its.length} item${its.length===1?'':'s'}, ${money(ex.reduce((a,x)=>a+num(x.amount),0))})? Anything already in your stock or equipment list is kept.`))return;
+    try{for(const x of ex)if((await remove('ledger',x.id))===false)throw 0}catch(e){toast('Couldn’t delete everything: is that financial year locked?');return}
+    dlg.close();toast('Order deleted')};
+  $('#dform').onsubmit=async e=>{e.preventDefault();const date=F('date').value||today(),supplier=F('supplier').value.trim(),abn=F('abn').value.trim()?fmtABN(F('abn').value):'',ref=F('ref').value.trim(),pay=F('pay').value,gst=reg?F('gst').checked:true,area=F('area').value,cur=fxOn()?F('cur').value:'';
+    if(isLockedDate(date)||ex.some(x=>isLockedDate(x.date))){toast('That financial year is locked. Unlock it in Tax time to make changes.');return}
+    const keep=rows.filter(r=>String(r.desc).trim()||num(r.each));if(!keep.length){toast('Add at least one item');return}
+    const bad=keep.find(r=>!String(r.desc).trim());if(bad){toast('Every item needs a name');$$('#oRows [data-f=desc]')[rows.indexOf(bad)]?.focus();return}
+    const k=sum();if(k.B<=0){toast('Add the prices of the items');return}
+    if(cur&&!(k.aud>0)){toast('Type what your bank was charged, in Australian dollars');F('aud').focus();return}
+    if(k.inv!==null&&Math.abs(k.inv-k.tot)>=0.015&&!confirm(`The items come to ${cs(k.tot)} but the invoice total is ${cs(k.inv)}. Save anyway?`))return;
+    if(ref){const dup=S.ledger.find(x=>x.type==='out'&&x.grp!==oid&&!x.oRet&&String(x.ref||'').trim().toLowerCase()===ref.toLowerCase()&&(!supplier||!x.supplier||x.supplier.toLowerCase()===supplier.toLowerCase()));if(dup&&!confirm(`You already have ${dup.grp?'an order':'an expense'} with invoice ${ref}${dup.supplier?' from '+dup.supplier:''} (${fmtD(dup.date)}). Save this one as well?`))return}
+    const has=(await getPhotos(oid)).some(isRcpt),rate=cur?k.aud/k.tot:1,audTot=cur?r2(k.aud):k.tot;let sLeft=k.sh,dLeft=k.dc,aLeft=audTot;const out=[];
+    keep.forEach((r,i)=>{const q=num(r.qty)||1,base=q*num(r.each),last=i===keep.length-1,share=base/k.B,sh=last?sLeft:k.sh*share,dc=last?dLeft:k.dc*share;sLeft-=sh;dLeft-=dc;
+      const fTot=base-dc+sh,amount=last?r2(aLeft):r2(fTot*rate);aLeft=r2(aLeft-amount);const shA=r2(sh*rate),price=r2(amount-shA),o=r.old||{},d=String(r.desc).trim(),catSame=o.cat===r.cat;
+      out.push({...o,id:o.id||uid(),grp:oid,oIdx:i,type:'out',date,supplier,abn,pay,ref,gst:cur?false:gst,cat:r.cat,desc:q!==1?`${d} ×${fmtN(q)}`:d,oDesc:d,oQty:q,oEach:num(r.each),price,ship:shA||'',oDisc:r2(dc*rate)||'',amount,
+        oShip:k.sh||'',oDiscT:k.dc||'',oTotal:k.inv??'',oArea:area,oCur:cur,oAud:cur?r2(k.aud):'',...(cur?{fx:true,cur,famt:r2(fTot)}:{fx:false,cur:'',famt:''}),rcptRef:oid,rcpt:has,biz:o.biz??100,
+        asset:catSame&&o.asset!==undefined?o.asset:(['Equipment','Tools'].includes(r.cat)&&amount/q>=300),_dest:!r.stock&&r.dest?r.dest:''})});
+    if(cur&&gst&&reg)setTimeout(()=>toast('Overseas orders usually have no Australian GST, so GST isn’t claimed on this one'),2600);
+    const gone=its.filter(x=>!out.some(o=>o.id===x.id)),goneRets=rets.filter(x=>gone.some(y=>y.id===x.retOf));let made=0;
+    try{for(const x of [...gone,...goneRets])if((await remove('ledger',x.id))===false)throw 0;
+      for(const o of out){const{_dest,...rec}=o;
+        if(_dest){const n=stockFromItem(rec,_dest,{supplier,date,ref,area,oid});await put('stock',n);rec.stock=n.id;made++}
+        else if(rec.stock){const s=byId('stock',rec.stock),c=r2(rec.amount/(num(rec.oQty)||1));if(s&&Math.abs(num(s.cost)-c)>0.004)await put('stock',{...s,cost:c})}
+        await put('ledger',rec)}
+      for(const x of rets.filter(x=>!goneRets.includes(x)))if(x.supplier!==supplier||x.ref!==ref||x.abn!==abn)await put('ledger',{...x,supplier,ref,abn})}
+    catch(err){if(!/locked/i.test(err?.message||''))toast('Couldn’t save everything. Please try again');return}
+    if(supplier)rememberSup(supplier,abn);dlg.close();if(gone.some(x=>x.stock))setTimeout(()=>toast('Removed items stay in your stock or equipment list. Delete them there if you no longer have them'),2600);
+    toast(`Order saved: ${out.length} item${out.length===1?'':'s'}, ${money(audTot)}${made?` · ${made} added to stock or equipment`:''}`)};
+}
+/* return one item from an order: the refund is recorded against the order */
+function returnItem(rec){const s=rec.stock&&byId('stock',rec.stock);
+  openDlg('Return '+(rec.oDesc||rec.desc),`<p class="note" style="margin-top:0">This records the refund against the order. The original purchase stays as it was, so your records still match your bank statement.</p>
+   <div class="form"><label>Date refunded<input type="date" name="rdate" value="${today()}"></label><label>Amount refunded<input type="number" name="ramt" inputmode="decimal" step="any" min="0" value="${num(rec.amount).toFixed(2)}"></label>
+   ${s?`<label class="check full"><input type="checkbox" name="rstk" checked> Take it out of my ${s.cat==='equip'&&s.kind!=='Consumable'?'equipment list':'stock'}</label>`:''}</div>`,
+   '<span class="sp"></span><button type="submit" class="pri">Record the return</button>');
+  $('#dform').onsubmit=async e=>{e.preventDefault();const d=$('#dform [name=rdate]').value||today(),a=r2($('#dform [name=ramt]').value);if(!(a>0)){toast('Type the amount refunded');return}
+    if(isLockedDate(d)){toast('That financial year is locked. Unlock it in Tax time to make changes.');return}
+    try{await put('ledger',{id:uid(),grp:rec.grp,oIdx:900+num(rec.oIdx),type:'out',date:d,supplier:rec.supplier,abn:rec.abn,pay:rec.pay,ref:rec.ref,gst:rec.gst,cat:rec.cat,desc:'Returned: '+(rec.oDesc||rec.desc),oDesc:rec.oDesc||rec.desc,oQty:rec.oQty,oRet:true,retOf:rec.id,amount:-a,price:-a,ship:'',biz:rec.biz??100,asset:!!rec.asset,rcptRef:rec.grp,rcpt:!!rec.rcpt});
+      await put('ledger',{...rec,retd:true});
+      if(s&&$('#dform [name=rstk]')?.checked){const q=Math.max(0,num(s.qty)-(num(rec.oQty)||1));await put('stock',{...s,qty:q,log:[{d:today(),q:-(num(s.qty)-q),w:'Returned to supplier'},...(s.log||[])].slice(0,80)})}}
+    catch(err){return}
+    dlg.close();toast(`Return of ${money(a)} recorded`)}}
 /* ================= SAFETY NET ================= */
 let errT=0;const ERRK='wsErrors';
 function noteErr(msg,src){msg=String(msg||'');if(!msg||/ResizeObserver|Script error\.?$|^load$|NotAllowedError|AbortError/i.test(msg))return;
@@ -2596,7 +2786,7 @@ const HELP={
   how:['<b>Month</b> shows everything on a calendar. Tap a day to see its list, and tap an entry to open it.','<b>Job timeline</b> draws each open job as a bar from the day it came in to its due date, so you can see what overlaps. Red bars are overdue. Purple diamonds mark markets.','<b>Coming up</b> lists everything from today on, including anything overdue.','Tap <b>Add</b> for a deadline, a reminder, a market (with its stall fee) or a new job.','Tap <b>Add to phone calendar</b> to save a calendar file. Open it and the dates go into your phone’s or computer’s calendar.'],
   tips:['Jobs, markets and services appear automatically. You never enter them twice.','Deadlines due within a week show under Needs attention, and Pip will remind you.']},
  money:{t:'Money',what:'Income, expenses and GST, plus reports on what sells and what it costs you.',
-  how:['Tap <b>Add expense</b> for anything you spend (rough, tools, fees, fuel). Add the supplier, take a photo of the receipt, and tick GST if the price included it. Tap any <b>ⓘ</b> in the form to see why each detail matters.','Stock you buy (rough, metal, equipment) is added here automatically when you add it to stock with a cost, and so are wish-list items you mark as bought.','Sales go into the ledger by themselves.','The <b>Tax records check</b> shows any expense that is missing a receipt, supplier or ABN.','Switch to <b>Reports</b> for a profit &amp; loss statement and GST summary for your BAS, files for your accountant, best sellers, channel results, metal and rough used, market days and equipment depreciation.','Use the period list to choose the month, quarter or financial year.'],
+  how:['Bought several things on one invoice? Tap <b>Add order</b>. Read the PDF invoice to fill it in, or paste the order email, then choose which items go into your stock or equipment. Each item keeps its own category, postage and discounts are shared across them, and the receipt is attached once. To return one item, open the order’s item from Money and tap <b>Return this item</b>.','Tap <b>Add expense</b> for anything you spend (rough, tools, fees, fuel). Add the supplier, take a photo of the receipt, and tick GST if the price included it. Tap any <b>ⓘ</b> in the form to see why each detail matters.','Stock you buy (rough, metal, equipment) is added here automatically when you add it to stock with a cost, and so are wish-list items you mark as bought.','Sales go into the ledger by themselves.','The <b>Tax records check</b> shows any expense that is missing a receipt, supplier or ABN.','Switch to <b>Reports</b> for a profit &amp; loss statement and GST summary for your BAS, files for your accountant, best sellers, channel results, metal and rough used, market days and equipment depreciation.','Use the period list to choose the month, quarter or financial year.'],
   tips:['At tax time, open <b>Reports</b>, choose <b>Last financial year</b> and use <b>For your accountant</b>.','Use <b>This BAS quarter</b> or <b>Last BAS quarter</b> in the period list when you do your BAS.','GST figures are a guide only. Check BAS figures with your accountant.']},
  'guide-lap':{t:'Supplier guide: lapidary',what:'Information on over 100 gemstones and cutting materials, with Australian suppliers and those that ship to Australia.',
   how:['Use the filter chips (Faceting, Cabbing, Australian, Rare, Organic) or search.','Tap a stone for hardness, refractive index, how to cut and polish it, treatments, safety and where to buy it.','Suppliers are ordered best first by quality and value. Tap <b>Save</b> to add one to your Contacts.'],
@@ -2956,6 +3146,8 @@ function sampleData(){const t=today(),D=n=>addDays(t,n),id=k=>'demo-'+k;
   E(-380,640,'Insurance','Public and product liability insurance',0,{supplier:'Sample Insurance Ltd',gst:true});E(-15,665,'Insurance','Public and product liability insurance',0,{supplier:'Sample Insurance Ltd'});
   E(`${fyS-1}-10-14`,420,'Motor vehicle','Car registration',0,{supplier:'Sample Licensing Centre',biz:40,gst:false});E(`${fyS}-02-09`,265,'Motor vehicle','Car service',0,{supplier:'Sample Auto Service',biz:40});
   E(`${fyS}-01-22`,95,'Repairs & maintenance','Polishing motor brushes replaced',0,{supplier:'Sample Tool Repairs'});E(`${fyS-1}-09-30`,330,'Accounting & bookkeeping','Bookkeeping software and setup help',0,{supplier:'Sample Bookkeeping'});E(`${fyS}-04-11`,118,'Findings & chain','Ear wires, jump rings and chain',2);
+  {const g=id('ord1'),dt=`${fyS}-02-18`,it=[['Ring mandrel, steel',1,38.5,'Tools',5.11],['Saw frame, adjustable',1,34.95,'Tools',4.64],['Borax cone',2,8.5,'Consumables',2.25]];
+   it.forEach(([d,q,e,c,sh],i)=>ledger.push({id:id('ord1-'+i),grp:g,oIdx:i,date:dt,type:'out',supplier:P(1),abn:A(1),pay:'Business card',ref:'INV-20431',gst:true,biz:100,cat:c,desc:q!==1?`${d} ×${q}`:d,oDesc:d,oQty:q,oEach:e,price:+(q*e).toFixed(2),ship:sh,amount:+(q*e+sh).toFixed(2),oShip:12,oTotal:102.45,rcptRef:g,rcpt:true}))}
   E(-330,96,'Tools','Pliers, files and a ring mandrel',5);E(-210,48,'Safety gear','Respirator filters and safety glasses',5);E(-250,135,'Display & market gear','Display busts and trays',0,{supplier:'Sample Display Co'});
   E(-190,62,'Stationery & office','Printer ink and paper',0,{supplier:'Sample Office Supplies'});E(-170,85,'Marketing','Business cards and stickers',0,{supplier:'Sample Print Shop'});
   E(-230,180,'Training & books','Enamelling weekend workshop',0,{supplier:'Sample Art School'});E(-120,330,'Accounting & bookkeeping','Tax return preparation',0,{supplier:'Sample Accounting'});
@@ -3064,6 +3256,7 @@ const TIPS={
  fx:'Enter <b>Total paid</b> in Australian dollars: the amount that actually left your account (check your bank statement, as it includes the conversion and any fees). Overseas sellers usually don’t charge GST, so GST is unticked. If GST was added (some marketplaces do this), tick it again. Parcels worth over $1,000 can have GST and duty charged at the border: record that as its own expense under <b>Import GST &amp; duty</b>.',
  logo:'Your logo is printed at the top of invoices, quotes, receipts and your tax records pack. A PNG with a transparent background looks best. It’s resized automatically, so any photo or image file works.',
  rep:'For regular costs like a phone plan, software subscription, insurance or stall rent. Workshop adds a copy on each due date, so it’s never missed. Each copy still needs its own receipt or invoice for your records. To stop it, set this back to “Doesn’t repeat”.',
+ order:'Use an order when one invoice covers several things. Each item keeps its own category and price for tax, postage and discounts are shared across the items, and the receipt is attached once for all of them. Read a PDF invoice to fill it in, then check the items. Choose Stock or Equipment for anything you want to keep track of. To return one item later, open it from Money and tap Return this item.',
  sqapp:'Square gives you this when you register the app on its developer website. It lets the Square app know the payment request really comes from your app. Use the <b>production</b> Application ID, starting with sq0idp-. Tap <b>How to set it up</b> below for the steps.',
  appname:'The name shown at the top of the app, on the lock screen, and on backup and calendar files. Leave it blank to use “Workshop”. The name under the app icon on your phone is set when the app is built (see the README that came with the app).',
  applock:'Asks for your PIN, fingerprint or face when the app opens, and again after you’ve been away from it. It keeps your customers and finances private if someone picks up your phone. If you forget the PIN, you’ll need a backup to get back in, so keep your Google Drive backups up to date.',
@@ -3079,7 +3272,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-tip]');if(
 
 /* suggest an expense category from what was bought and who from */
 const CATSUG=[['Selling fees',/\b(etsy|ebay|paypal|square|stripe|shopify)\b.*\bfee|\bcommission\b|\btransaction fee/],['Bank & merchant fees',/\bbank fee|account fee|merchant|eftpos fee|card fee/],
- ['Postage',/\bpost(age)?\b|auspost|australia post|sendle|courier|shipping|\bstamps?\b|parcel/],['Packaging',/\bbox(es)?\b|gift bag|\bbags?\b|pouch|packag|tissue|ribbon|mailer|bubble wrap|jewellery card/],
+ ['Packaging',/\bbox(es)?\b|gift bag|\bbags?\b|pouch|packag|tissue|ribbon|mailer|padded|bubble wrap|jewellery card/],['Postage',/\bpost(age)?\b|auspost|australia post|sendle|courier|shipping|\bstamps?\b|parcel/],
  ['Stationery & office',/stationery|officeworks|\bpens?\b|\bpaper\b|printer|\bink\b|toner|envelope|\blabels?\b|notebook|folder/],['Marketing',/business cards?|flyer|\bads?\b|advert|promot|banner|sticker/],
  ['Software & subscriptions',/adobe|canva|subscription|software|\bapp\b|google workspace|microsoft|dropbox|lightroom/],['Website & online shop',/domain|website|hosting|squarespace|wix|shopify plan|etsy listing/],
  ['Phone & internet',/\bphone\b|mobile plan|internet|\bnbn\b|telstra|optus|vodafone|aussie broadband/],['Rent & power',/\brent\b|electric|\bpower\b|synergy|alinta|gas bill|water bill/],
@@ -3088,8 +3281,10 @@ const CATSUG=[['Selling fees',/\b(etsy|ebay|paypal|square|stripe|shopify)\b.*\bf
  ['Safety gear',/gloves|goggles|safety glasses|\bmask\b|respirator|ear ?muffs|apron|first aid|fire extinguisher/],['Repairs & maintenance',/repair|servic(e|ing)|maintenance|replacement part/],
  ['Display & market gear',/display|\bstand\b|gazebo|\btable\b|tablecloth|\bbusts?\b|\btray\b|signage|cash box/],['Photography & props',/photo|lightbox|light box|camera|backdrop|tripod/],
  ['Motor vehicle',/\bfuel\b|petrol|diesel|\brego\b|car service|tyres?|\bcar\b/],['Travel & accommodation',/flight|hotel|accommodation|airbnb|parking|\btoll\b/],
- ['Equipment',/machine|\blap\b|kiln|rolling mill|\btorch\b|flex ?shaft|cabbing|tumbler|\bsaw\b(?! blade)|polishing motor|ultrasonic|drill press/],
- ['Tools',/plier|\bfiles?\b|hammer|mandrel|tweezer|\bburrs?\b|\btools?\b|saw blade|bench pin|dapping|\bpunch\b|calipers?/],
+ ['Enamels',/\benamels?\b(?!l)|counter ?enamel|\bklyr|\bfrit\b|liquid enamel|painting enamel|\bflux for enamel/],
+ ['Equipment',/machine|\blap\b|kiln|rolling mill|\btorch\b|flex ?shaft|cabbing|tumbler|\bsaw\b(?! blades?| frame)|polishing motor|ultrasonic|drill press/],
+ ['Consumables',/borax|saw blades?|\bblades?\b|emery|steel wool|pumice|sanding|\bburs?\b|\bburrs?\b/],
+ ['Tools',/plier|\bfiles?\b|hammer|mandrel|tweezer|\btools?\b|saw frame|bench pin|bench block|burnisher|scribe|ring clamp|dapping|\bpunch(es)?\b|calipers?|\bshears\b|snips/],
  ['Findings & chain',/\bchains?\b|findings|ear ?wires?|jump rings?|clasps?|\bbails?\b|earring backs|posts/],
  ['Silver & metals',/silver|sterling|copper|brass|bronze|\bgold\b|\bwire\b|\bsheet\b|solder|bezel strip|casting grain/],
  ['Consumables',/\bgrit\b|polish|cerium|diamond paste|sandpaper|wax|pickle|\bflux\b|abrasive|\boil\b|dop|epoxy|glue|rouge|tripoli|gas|butane|oxy/],
@@ -3100,7 +3295,7 @@ const suggestCat=(t,sup)=>{sup=String(sup||'').trim().toLowerCase();if(sup){cons
 /* ---- repeating expenses: add each due copy (ids are fixed, so it never doubles up) ---- */
 const repAt=(d,r,n)=>{const x=new Date(d+'T00:00'),day=x.getDate();x.setDate(1);x.setMonth(x.getMonth()+n*(r==='m'?1:r==='q'?3:12));const last=new Date(x.getFullYear(),x.getMonth()+1,0).getDate();x.setDate(Math.min(day,last));return iso(x)};
 let repT=0;async function runRepeats(){if(Date.now()-repT<30000)return;repT=Date.now();const t=today();
-  for(const x of S.ledger.filter(l=>l.rep&&!l.repOf&&l.date)){let n=1,d=repAt(x.date,x.rep,1);while(d<=t&&n<=60){const id=x.id+'~'+d;if(!byId('ledger',id)&&!isLockedDate(d)&&!(x.repSkip||[]).includes(d)){const{id:_,rep,rcpt,rcptRef,repSkip,...rest}=x;try{await put('ledger',{...rest,id,date:d,repOf:x.id,rcpt:false})}catch(e){}}n++;d=repAt(x.date,x.rep,n)}}}
+  for(const x of S.ledger.filter(l=>l.rep&&!l.repOf&&l.date&&!l.grp)){let n=1,d=repAt(x.date,x.rep,1);while(d<=t&&n<=60){const id=x.id+'~'+d;if(!byId('ledger',id)&&!isLockedDate(d)&&!(x.repSkip||[]).includes(d)){const{id:_,rep,rcpt,rcptRef,repSkip,...rest}=x;try{await put('ledger',{...rest,id,date:d,repOf:x.id,rcpt:false})}catch(e){}}n++;d=repAt(x.date,x.rep,n)}}}
 /* ---- backups ---- */
 async function allPhotos(){if(db){try{const q=await db.collection('photos').get();return q.docs.map(d=>({id:d.id,...d.data()}))}catch(e){return[]}}if(PDB.ok){try{return await PDB.all()}catch(e){}}return S.photos}
 async function backupJSON(withPh=true){return JSON.stringify({app:'lapidary-workbench',v:3,date:today(),...Object.fromEntries(COLS.map(c=>[c,S[c]])),settings:S.settings,...(withPh?{photos:await allPhotos()}:{})})}
@@ -3201,7 +3396,7 @@ async function pdfLogo(p,x,y,maxW,maxH,right){const L=S.settings.logo;if(!L)retu
 const isRcpt=p=>/Receipt|invoice/i.test(p.kind||'');
 const fmtABN=a=>{const d=String(a||'').replace(/\D/g,'');return d.length===11?d.replace(/(\d{2})(\d{3})(\d{3})(\d{3})/,'$1 $2 $3 $4'):String(a||'').trim()};
 const abnOK=a=>{const d=String(a||'').replace(/\D/g,'');if(d.length!==11)return false;const w=[10,1,3,5,7,9,11,13,15,17,19],n=d.split('').map(Number);n[0]-=1;return n.reduce((s,x,i)=>s+x*w[i],0)%89===0};
-async function syncRcpt(ref,ps){const has=ps.some(isRcpt);for(const x of S.ledger.filter(l=>l.id===ref||l.rcptRef===ref))if(!!x.rcpt!==has)await put('ledger',{...x,rcpt:has})}
+async function syncRcpt(ref,ps){const has=ps.some(isRcpt);for(const x of S.ledger.filter(l=>l.id===ref||l.rcptRef===ref))if(!!x.rcpt!==has&&!isLockedDate(x.date)){try{await put('ledger',{...x,rcpt:has})}catch(e){}}}
 let rcSet=null,rcKey=null;const rcRefs=()=>{const k=S.photos.length+':'+(S.photos[S.photos.length-1]?.id||'');if(rcKey!==k||rcSet?.src!==S.photos){rcSet=new Set(S.photos.filter(isRcpt).map(p=>p.ref));rcSet.src=S.photos;rcKey=k}return rcSet};
 const hasRcpt=x=>!!x.rcpt||(!db&&(rcRefs().has(x.id)||(!!x.rcptRef&&rcRefs().has(x.rcptRef))));
 async function rememberSup(name,abn){name=(name||'').trim();if(!name)return;const k=S.suppliers.find(x=>x.name.toLowerCase()===name.toLowerCase());
@@ -3215,8 +3410,9 @@ function taxGaps(x){if(x.type!=='out')return[];const g=[],reg=S.settings.gstReg,
   if(!x.desc)g.push(['desc','No description']);
   return g}
 function taxRows(r){return S.ledger.filter(x=>x.type==='out'&&inP(x.date,r))}
-function taxCheckHTML(r){const rows=taxRows(r),bad=rows.map(x=>({x,g:taxGaps(x)})).filter(o=>o.g.length);
-  const n=k=>bad.filter(o=>o.g.some(g=>g[0]===k)).length,ok=rows.length-bad.length;
+function taxCheckHTML(r){const rows=taxRows(r),bad0=rows.map(x=>({x,g:taxGaps(x)})).filter(o=>o.g.length);
+  const seenG=new Set(),bad=[];bad0.forEach(o=>{if(!o.x.grp){bad.push(o);return}if(seenG.has(o.x.grp))return;seenG.add(o.x.grp);const L=ordLines(o.x.grp),gs=[...new Map(L.flatMap(y=>taxGaps(y)).map(z=>[z[0],z])).values()];bad.push({x:{...o.x,desc:`Order${o.x.supplier?' from '+o.x.supplier:''} (${L.length} items)`,amount:L.reduce((a,y)=>a+num(y.amount),0)},g:gs})});
+  const n=k=>bad.filter(o=>o.g.some(g=>g[0]===k)).length,ok=rows.length-bad0.length;
   if(!rows.length)return `<p class="note">No expenses entered in this period yet.</p>`;
   return `<div class="taxbar"><i style="width:${(ok/rows.length*100).toFixed(1)}%"></i></div><p style="margin:8px 0 10px"><b>${ok} of ${rows.length}</b> expenses have everything your accountant needs.</p>
    ${bad.length?`<div class="taxchips">${[['rcpt','missing a receipt'],['sup','missing the supplier'],['abn','missing or wrong ABN'],['desc','missing a description']].filter(([k])=>n(k)).map(([k,l])=>`<button type="button" class="gapbtn" data-gap="${k}" title="Open the first one">${n(k)} ${l} <span aria-hidden="true">›</span></button>`).join('')}</div>
@@ -3224,7 +3420,7 @@ function taxCheckHTML(r){const rows=taxRows(r),bad=rows.map(x=>({x,g:taxGaps(x)}
 
 /* open the first expense that's missing something, and go straight to the part to fill in */
 function firstGap(r,k){return taxRows(r).filter(x=>taxGaps(x).some(g=>!k||g[0]===k)).sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0]}
-function fixGap(x,k){if(!x){toast('Nothing missing there now');return}ledEdit(x);const left=taxRows(curGapRange||periodRange('fy0')).filter(y=>taxGaps(y).some(g=>!k||g[0]===k)).length;
+function fixGap(x,k){if(!x){toast('Nothing missing there now');return}if(x.grp)orderEdit(x.grp);else ledEdit(x);const left=taxRows(curGapRange||periodRange('fy0')).filter(y=>taxGaps(y).some(g=>!k||g[0]===k)).length;
   setTimeout(()=>{const f={sup:'supplier',abn:'abn',desc:'desc'}[k];if(k==='rcpt'){const ph=$('#dBody .photos');if(ph){ph.scrollIntoView({block:'center',behavior:'smooth'});ph.classList.add('flash');setTimeout(()=>ph.classList.remove('flash'),1600)}}
     else if(f){const el=$('#dform [name='+f+']');if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.focus({preventScroll:true});el.closest('label')?.classList.add('flash');setTimeout(()=>el.closest('label')?.classList.remove('flash'),1600)}}
     toast(left>1?`${left} to fix. Save this one, then tap the button again for the next`:'Last one to fix');},250)}
@@ -3290,8 +3486,8 @@ async function taxPackPDF(r,label){await loadAny(JSPDF);const{jsPDF}=window.jspd
   if(HR.length)table('Home workshop hours',[['Date',50],['Hours',30,'r'],['What you worked on',180]],[...HR].reverse().map(h=>[fmtD(h.date)+(h.to?' – '+fmtD(h.to):''),fmtN(h.hours),h.desc||'']));
   if(EQ.length)table('Equipment register',[['Item',90],['Bought',28],['Cost',32,'r'],['Life (yrs)',22,'r'],['Status',50],['Sold for',30,'r']],EQ.map(x=>[x.name,x.date?fmtD(x.date):'',moneyP(num(x.qty||1)*num(x.cost)),x.life?fmtN(x.life):'',(x.disp||'In use')+(x.dispDate?' '+fmtD(x.dispDate):''),x.dispPrice?moneyP(num(x.dispPrice)):'']));
   // receipts
-  let nR=0;for(const o of rows){const ps=(await getPhotos(o.x.id)).concat(o.x.rcptRef?await getPhotos(o.x.rcptRef):[]).filter(isRcpt);
-    for(const ph of ps){const[w,h]=await imgSize(ph.data);if(!w)continue;p.addPage('a4','portrait');nR++;p.setFont('helvetica','bold');p.setFontSize(11);p.text(`${fmtD(o.date)} · ${o.sup||'Unknown supplier'} · ${moneyP(o.amt)}`,12,14);p.setFont('helvetica','normal');p.setFontSize(9);p.text(p.splitTextToSize(`${o.desc}${o.ref?' · #'+o.ref:''} · ${ph.kind}`,186),12,19);
+  let nR=0;const seenPh=new Set();for(const o of rows){const ps=(await getPhotos(o.x.id)).concat(o.x.rcptRef?await getPhotos(o.x.rcptRef):[]).filter(p=>isRcpt(p)&&!seenPh.has(p.id));ps.forEach(p=>seenPh.add(p.id));
+    for(const ph of ps){const[w,h]=await imgSize(ph.data);if(!w)continue;p.addPage('a4','portrait');nR++;p.setFont('helvetica','bold');p.setFontSize(11);const og=o.x.grp?ordLines(o.x.grp):null;p.text(`${fmtD(o.date)} · ${o.sup||'Unknown supplier'} · ${moneyP(og?og.reduce((a,y)=>a+num(y.amount),0):o.amt)}`,12,14);p.setFont('helvetica','normal');p.setFontSize(9);p.text(p.splitTextToSize(`${og?`Order of ${og.length} items: `+og.map(y=>y.desc).join(', '):o.desc}${o.ref?' · #'+o.ref:''} · ${ph.kind}`,186).slice(0,3),12,19);
       const mw=186,mh=262,sc=Math.min(mw/w,mh/h);try{p.addImage(ph.data,'JPEG',12,26,w*sc,h*sc)}catch(e){}}}
   return{buf:p.output('arraybuffer'),nR}}
 /* ================= EXCEL WORKBOOK (no library needed) ================= */
@@ -3375,7 +3571,7 @@ const XL=(()=>{
 
 /* ===== ATO tax-return expense lines (P8 of the Business and professional items schedule) ===== */
 const ATO_P='Purchases and other costs',ATO_R='Rent expenses',ATO_MV='Motor vehicle expenses',ATO_RM='Repairs and maintenance',ATO_O='All other expenses';
-const ATO_MAP={'Rough':ATO_P,'Silver & metals':ATO_P,'Findings & chain':ATO_P,'Import GST & duty':ATO_P,'Rent & power':ATO_R,'Motor vehicle':ATO_MV,'Repairs & maintenance':ATO_RM};
+const ATO_MAP={'Rough':ATO_P,'Enamels':ATO_P,'Silver & metals':ATO_P,'Findings & chain':ATO_P,'Import GST & duty':ATO_P,'Rent & power':ATO_R,'Motor vehicle':ATO_MV,'Repairs & maintenance':ATO_RM};
 const atoLine=c=>ATO_MAP[c]||ATO_O;
 function atoLines(r){const er=expRegister(r),add=(m,c,v)=>{m[c]=(m[c]||0)+v};const L={};[ATO_P,ATO_R,ATO_MV,ATO_RM,ATO_O].forEach(k=>L[k]={amt:0,cats:{}});let assets=0,nAs=0;
   er.forEach(o=>{if(o.asset){assets+=o.claim;nAs++;return}const k=atoLine(o.cat||'Other expense');L[k].amt+=o.claim;add(L[k].cats,o.cat||'Other expense',o.claim)});
@@ -3550,7 +3746,7 @@ function bankLines(rows,m){const body=m.hasH?rows.slice(1):rows;return body.map(
   return{date,amount:amt,desc:String(r[m.desc]??'').trim()}}).filter(x=>x.date&&x.amount!=null&&Math.abs(x.amount)>0.004)}
 const bankId=x=>'b'+Array.from(`${x.date}|${x.amount.toFixed(2)}|${x.desc}`).reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7).toString(36)+x.date.replace(/-/g,'');
 /* match statement lines to records: same amount, within 7 days, one-to-one */
-function bankMatch(lines){const pool=[];S.ledger.forEach(x=>pool.push({k:'led',id:x.id,date:x.date,amt:x.type==='out'?-num(x.amount):num(x.amount),desc:x.desc||x.cat,rec:x}));
+function bankMatch(lines){const pool=[],og=new Map();S.ledger.forEach(x=>{if(x.grp&&!x.oRet){const o=og.get(x.grp)||{k:'ord',id:x.grp,date:x.date,amt:0,desc:'Order'+(x.supplier?' from '+x.supplier:''),rec:x};o.amt-=num(x.amount);og.set(x.grp,o);return}pool.push({k:'led',id:x.id,date:x.date,amt:x.type==='out'?-num(x.amount):num(x.amount),desc:x.desc||x.cat,rec:x})});og.forEach(o=>{o.amt=r2(o.amt);pool.push(o)});
   S.sales.forEach(s=>{const c=saleCalc(s);pool.push({k:'sale',id:s.id,date:s.date,amt:s.refundOf?-Math.abs(c.total):c.total,net:c.total-num(c.fees),desc:'Sale '+s.no})});
   S.events.filter(e=>num(e.fee)).forEach(e=>pool.push({k:'event',id:e.id,date:e.date,amt:-num(e.fee),desc:'Stall fee – '+e.name}));
   (S.owner||[]).forEach(o=>pool.push({k:'owner',id:o.id,date:o.date,amt:o.type==='in'?num(o.amount):-num(o.amount),desc:o.desc||'Owner money'}));
@@ -3594,11 +3790,11 @@ function renderTaxTime(){const L=fyList();if(!txFY||!L.includes(txFY))txFY=L.fin
      ${hs.length?`<div class="list">${hs.map(h=>`<div class="item" data-hrs="${h.id}"><div><div class="t">${h.to?`${fmtD(h.date)} – ${fmtD(h.to)}`:fmtD(h.date)}</div><div class="s">${esc(h.desc||'')}</div></div><div class="r t">${fmtN(h.hours)} h</div></div>`).join('')}</div>`:'<p class="note">No hours logged for this year.</p>'}</div>`;return}
   if(txTab==='bank'){const all=(S.bank||[]),lines=all.filter(x=>inP(x.date,r)),{res}=bankMatch(all),act=lines.filter(l=>!l.ignored),un=act.filter(l=>!res.has(l.id)),mt=act.length-un.length;
     const span=lines.length?[lines.reduce((a,x)=>x.date<a?x.date:a,'9'),lines.reduce((a,x)=>x.date>a?x.date:a,'0')]:null;
-    const usedIds=new Set([...res.values()].map(p=>p.k+p.id));const missing=span?S.ledger.filter(x=>x.type==='out'&&x.date>=span[0]&&x.date<=span[1]&&!/Personal|Cash/.test(x.pay||'')&&!usedIds.has('led'+x.id)):[];
+    const usedIds=new Set([...res.values()].map(p=>p.k+p.id));const missing=span?S.ledger.filter(x=>x.type==='out'&&x.date>=span[0]&&x.date<=span[1]&&!/Personal|Cash/.test(x.pay||'')&&!usedIds.has('led'+x.id)&&!(x.grp&&!x.oRet&&usedIds.has('ord'+x.grp))):[];
     B.innerHTML=`<div class="tiles"><div class="tile"><span>Statement lines</span><b>${lines.length}</b><small>${span?`${fmtD(span[0])} – ${fmtD(span[1])}`:'none loaded for this year'}</small></div><div class="tile"><span>Matched</span><b>${mt}</b><small>${lines.length-act.length} set aside by you</small></div>${un.length?`<button type="button" class="tile tilebtn" data-act="bankFirst"><span>To sort out</span><b class="neg">${un.length}</b><small>on the statement, not in ${esc(appName())} · show ›</small></button>`:`<div class="tile"><span>To sort out</span><b>0</b><small>on the statement, not in ${esc(appName())}</small></div>`}</div>
      <div class="card"><div class="head" style="margin:0 0 6px"><div class="ht"><h3 style="margin:0">Bank statement check</h3>${tipBtn('bank')}</div><label class="addph" style="margin:0">Load statement (CSV)<input type="file" accept=".csv,text/csv" id="bankFile"></label></div>
      <p class="note" style="margin:0 0 10px">In your banking app or website, download the business account’s transactions as a <b>CSV</b> file, then load it here. Load as many statements as you like; repeats are skipped.</p>
-     ${un.length?`<div class="list" id="bankUn">${un.sort((a,b)=>a.date.localeCompare(b.date)).slice(0,80).map(l=>`<div class="item bankl" data-bank="${l.id}"><div><div class="t">${esc(l.desc||'(no description)')}</div><div class="s">${esc(fmtD(l.date))}</div><div class="row" style="margin-top:6px;gap:6px">${l.amount<0?'<button type="button" class="sm" data-bk="exp">Add expense</button>':'<button type="button" class="sm" data-bk="inc">Add income</button>'}<button type="button" class="sm" data-bk="own">Owner money</button><button type="button" class="sm ghost" data-bk="done">Already recorded</button><button type="button" class="sm ghost" data-bk="ign">Not business</button></div></div><div class="r t ${l.amount>0?'pos':''}">${l.amount>0?'+':'−'}${money(Math.abs(l.amount))}</div></div>`).join('')}</div>${un.length>80?`<p class="note">…and ${un.length-80} more.</p>`:''}`:lines.length?'<p class="pill ok" style="display:inline-block">Every line on the statement is accounted for.</p>':''}
+     ${un.length?`<div class="list" id="bankUn">${un.sort((a,b)=>a.date.localeCompare(b.date)).slice(0,80).map(l=>`<div class="item bankl" data-bank="${l.id}"><div><div class="t">${esc(l.desc||'(no description)')}</div><div class="s">${esc(fmtD(l.date))}</div><div class="row" style="margin-top:6px;gap:6px">${l.amount<0?'<button type="button" class="sm" data-bk="exp">Add expense</button><button type="button" class="sm" data-bk="ord">Add order</button>':'<button type="button" class="sm" data-bk="inc">Add income</button>'}<button type="button" class="sm" data-bk="own">Owner money</button><button type="button" class="sm ghost" data-bk="done">Already recorded</button><button type="button" class="sm ghost" data-bk="ign">Not business</button></div></div><div class="r t ${l.amount>0?'pos':''}">${l.amount>0?'+':'−'}${money(Math.abs(l.amount))}</div></div>`).join('')}</div>${un.length>80?`<p class="note">…and ${un.length-80} more.</p>`:''}`:lines.length?'<p class="pill ok" style="display:inline-block">Every line on the statement is accounted for.</p>':''}
      ${missing.length?`<h3 style="margin:16px 0 6px">In ${esc(appName())} but not on the statement</h3><p class="note" style="margin:0 0 8px">Business-paid expenses in the statement’s dates that couldn’t be matched. Check the amount, date or how it was paid.</p><div class="list">${missing.slice(0,40).map(x=>`<div class="item" data-led="${x.id}"><div><div class="t">${esc(x.desc||x.cat)}</div><div class="s">${esc(fmtD(x.date))} · ${esc(x.pay||'')}</div></div><div class="r t">${money(num(x.amount))}</div></div>`).join('')}</div>`:''}
      ${all.some(x=>x.ignored)?`<p style="margin-top:12px"><a href="#" data-act="showIgn">Show lines you set aside</a></p>`:''}</div>`;return}
   if(txTab==='equip'){const eq=equipAll();
@@ -3649,6 +3845,7 @@ async function bankLoad(file){try{const t=(await file.text()).replace(/^﻿/,'')
 function bankAct(id,a){const l=(S.bank||[]).find(x=>x.id===id);if(!l)return;const amt=Math.abs(l.amount);
   if(a==='ign'||a==='done'){put('bank',{...l,ignored:true,why:a==='done'?'Already recorded':'Not business'});toast(a==='done'?'Marked as already recorded':'Marked as not business',{label:'Undo',fn:()=>put('bank',{...l,ignored:false})});return}
   if(a==='exp')ledEdit(null,'out',{date:l.date,amount:amt,desc:l.desc,pay:'Business card'});
+  if(a==='ord')orderEdit(null,{date:l.date,total:amt,pay:'Business card'});
   if(a==='inc')ledEdit(null,'in',{date:l.date,amount:amt,desc:l.desc});
   if(a==='own')ownerEdit(null,{type:l.amount>0?'in':'out',date:l.date,amount:amt,desc:l.desc,method:'Bank transfer'})}
 
