@@ -171,7 +171,7 @@ svg.fac{width:100%;max-width:640px;height:auto;overflow:visible}svg.fac.mini{wid
 .gtile{height:auto;min-height:80px;white-space:normal;text-align:left;padding:12px 14px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;box-shadow:var(--shadow)}
 .gtile b{font-size:16px}.gtile .pill{margin:4px 0 0}
 .supc{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-.oitem{border:1px solid var(--line,#e4e0ea);border-radius:12px;padding:10px 12px;margin:0 0 8px;background:var(--card,#fff)}.oir{display:flex;gap:8px;align-items:flex-end}.oir .oid{flex:1;min-width:0}.oig{display:grid;grid-template-columns:70px 1fr 1.4fr;gap:8px;margin-top:6px}.oig label,.oir label{display:block;font-size:13px}.oig input,.oig select,.oir input{width:100%;margin-top:3px}.odel{flex-shrink:0;min-width:40px}.odl{margin-top:8px}.odest{display:flex;width:100%}.odest button{flex:1 1 0;font-size:12.5px;padding:7px 2px;min-height:36px;white-space:nowrap!important;line-height:1.1;min-width:0}.orev{margin:0 0 12px;padding:12px;border:2px solid var(--acc,#6b3fa0)}.orv{flex-wrap:wrap;gap:6px}.orv>span{flex:1 1 160px}.orv .odest{flex:1 1 220px}.ochk{margin:8px 0 0}#oStat .ochk{margin:0 0 10px}@media(max-width:420px){.oig{grid-template-columns:64px 1fr}.oig .oicat{grid-column:1/-1}}.supc:last-child{border-bottom:0}.supc a{font-weight:700}.supc .pill{margin-left:4px}.supc>div:first-child{min-width:0;flex:1}.supc>button{flex-shrink:0;white-space:nowrap;min-width:64px}.supc .supx{background:none;border:0;padding:6px 0 0;min-height:0;font:inherit;font-size:12.5px;color:var(--mut,#6b6575);text-decoration:underline;cursor:pointer}.supc .supx:hover{color:var(--bad,#b03a2e)}
+.oitem{border:1px solid var(--line,#e4e0ea);border-radius:12px;padding:10px 12px;margin:0 0 8px;background:var(--card,#fff)}.oir{display:flex;gap:8px;align-items:flex-end}.oir .oid{flex:1;min-width:0}.oig{display:grid;grid-template-columns:70px 1fr 1.4fr;gap:8px;margin-top:6px}.oig label,.oir label{display:block;font-size:13px}.oig input,.oig select,.oir input{width:100%;margin-top:3px}.odel{flex-shrink:0;min-width:40px}.odl{margin-top:8px}.odest{display:flex;width:100%}.odest button{flex:1 1 0;font-size:12.5px;padding:7px 2px;min-height:36px;white-space:nowrap!important;line-height:1.1;min-width:0}.oarea{margin-top:6px}.oarea button{flex:1 1 auto!important;min-height:32px;font-size:12px;padding:6px 8px}.orev{margin:0 0 12px;padding:12px;border:2px solid var(--acc,#6b3fa0)}.orv{flex-wrap:wrap;gap:6px}.orv>span{flex:1 1 160px}.orv .odest{flex:1 1 220px}.ochk{margin:8px 0 0}#oStat .ochk{margin:0 0 10px}@media(max-width:420px){.oig{grid-template-columns:64px 1fr}.oig .oicat{grid-column:1/-1}}.supc:last-child{border-bottom:0}.supc a{font-weight:700}.supc .pill{margin-left:4px}.supc>div:first-child{min-width:0;flex:1}.supc>button{flex-shrink:0;white-space:nowrap;min-width:64px}.supc .supx{background:none;border:0;padding:6px 0 0;min-height:0;font:inherit;font-size:12.5px;color:var(--mut,#6b6575);text-decoration:underline;cursor:pointer}.supc .supx:hover{color:var(--bad,#b03a2e)}
 ul.tips{padding-left:20px;margin:6px 0 12px}ul.tips li{margin-bottom:6px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 10px 8px 16px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;display:flex;gap:10px;align-items:center;max-width:92vw}
 .toast.on{opacity:1;pointer-events:auto}
@@ -2159,6 +2159,8 @@ function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:
 const EQ_CATS=['Equipment','Tools','Safety gear'],STOCK_CATS=['Rough','Silver & metals','Findings & chain','Enamels'];
 const destFor=c=>EQ_CATS.includes(c)?'equip':STOCK_CATS.includes(c)?'stock':'';
 const DEST_L={'':'Expense only',stock:'Stock',equip:'Equipment'};
+const LAP_RX=/\blap\b|cab(bing|ochon)?|lapidary|faceting|facet\b|tumbler|\bgrit\b|slab|trim saw|slab saw|diamond (saw|blade|wheel|disc)|\bdops?\b|\bdopping|cerium|polishing pad|expando/i;
+const ordArea=d=>LAP_RX.test(String(d||''))?'Lapidary':'Silversmithing';
 const CURS=['USD','EUR','GBP','NZD','CAD','JPY','CNY','HKD','SGD','Other'];
 /* make the stock or equipment record for an order item */
 function stockFromItem(rec,dest,o){const nm=rec.oDesc,lo=nm.toLowerCase(),q=num(rec.oQty)||1,cost=r2(num(rec.amount)/q),base={id:uid(),name:nm,qty:q,cost,supplier:o.supplier,date:o.date,rcptRef:o.oid,led:rec.id,log:[{d:today(),q,w:'Added'}],notes:'From order'+(o.ref?' '+o.ref:'')+(o.supplier?' · '+o.supplier:'')};
@@ -2171,14 +2173,15 @@ function stockFromItem(rec,dest,o){const nm=rec.oDesc,lo=nm.toLowerCase(),q=num(
 /* the order window */
 function orderEdit(g,preset){const ex=g?ordLines(g):[],its=ex.filter(x=>!x.oRet),rets=ex.filter(x=>x.oRet),h=its[0]||ex[0]||{},oid=g||('ord-'+uid()),isNew=!ex.length,reg=!!S.settings.gstReg,lapOn=!noLap();
   const linkedDest=x=>{const s=x.stock&&byId('stock',x.stock);return s?(s.cat==='equip'&&s.kind!=='Consumable'?'equip':'stock'):''};
-  let rows=its.length?its.map(x=>({id:x.id,desc:x.oDesc||x.desc,qty:num(x.oQty)||1,each:fmtE(x.oEach!=null&&x.oEach!==''?num(x.oEach):num(x.price||x.amount)/(num(x.oQty)||1)),cat:x.cat||'Tools',dest:x.stock?linkedDest(x):'',stock:x.stock||'',retd:!!x.retd,old:x})):[{desc:'',qty:1,each:'',cat:'Tools',dest:''}];
+  let rows=its.length?its.map(x=>({id:x.id,desc:x.oDesc||x.desc,qty:num(x.oQty)||1,each:fmtE(x.oEach!=null&&x.oEach!==''?num(x.oEach):num(x.price||x.amount)/(num(x.oQty)||1)),cat:x.cat||'Tools',dest:x.stock?linkedDest(x):'',stock:x.stock||'',retd:!!x.retd,area:x.oArea||ordArea(x.oDesc||x.desc),old:x})):[{desc:'',qty:1,each:'',cat:'Tools',dest:'',area:'Silversmithing'}];
   const fx0=!!h.oCur;
   const H0={date:h.date||preset?.date||today(),supplier:h.supplier||'',abn:h.abn||'',ref:h.ref||'',pay:h.pay||preset?.pay||PAYM[0],gst:h.gst!==undefined?!!h.gst:true,ship:h.oShip||'',disc:h.oDiscT||'',
     total:h.oTotal!==undefined&&h.oTotal!==''?h.oTotal:preset?.total!=null&&!fx0?r2(preset.total).toFixed(2):'',area:h.oArea||'Silversmithing',cur:h.oCur||'',aud:h.oAud||(preset?.total!=null?r2(preset.total).toFixed(2):'')};
   const F=n=>$('#dform [name='+n+']');
   const catFor=d=>suggestCat(d,'')||suggestCat('',F('supplier')?.value||'')||'';
   const catOpts=c=>EXP.map(x=>`<option ${x===c?'selected':''}>${esc(x)}</option>`).join('');
-  const destSel=(r,i)=>r.stock?`<span class="pill ok">In your ${r.dest==='equip'?'equipment list':'stock'}</span>`:`<div class="seg odest" data-dest="${i}" role="group" aria-label="Also add to">${['','stock','equip'].map(v=>`<button type="button" data-v="${v}" class="${(r.dest||'')===v?'on':''}">${DEST_L[v]}</button>`).join('')}</div>`;
+  const needsArea=r=>lapOn&&!r.stock&&!!r.dest&&(r.dest==='equip'||!['Rough','Silver & metals','Findings & chain','Enamels'].includes(r.cat));
+  const destSel=(r,i)=>r.stock?`<span class="pill ok">In your ${r.dest==='equip'?'equipment list':'stock'}</span>`:`<div class="seg odest" data-dest="${i}" role="group" aria-label="Also add to">${['','stock','equip'].map(v=>`<button type="button" data-v="${v}" class="${(r.dest||'')===v?'on':''}">${DEST_L[v]}</button>`).join('')}</div>${needsArea(r)?`<div class="seg odest oarea" data-area="${i}" role="group" aria-label="Which workshop">${['Silversmithing','Lapidary','Both'].map(v=>`<button type="button" data-v="${v}" class="${(r.area||'Silversmithing')===v?'on':''}">${v}</button>`).join('')}</div>`:''}`;
   const rowHTML=(r,i)=>`<div class="oitem" data-i="${i}"><div class="oir"><label class="oid">Item${r.retd?' <span class="pill warn">Returned</span>':''}<input data-f="desc" value="${esc(r.desc)}" placeholder="e.g. Ring mandrel" list="ordDescDL"></label><button type="button" class="ghost sm odel" data-odel="${i}" aria-label="Remove item ${i+1}">×</button></div>
      <div class="oig"><label>Qty<input data-f="qty" type="number" inputmode="decimal" min="0" step="any" value="${esc(r.qty)}"></label><label>Price each<input data-f="each" type="number" inputmode="decimal" step="any" value="${esc(r.each)}" placeholder="0.00"></label><label class="oicat">Category<select data-f="cat">${catOpts(r.cat)}</select></label></div>
      <div class="odl">${destSel(r,i)}</div></div>`;
@@ -2193,18 +2196,17 @@ function orderEdit(g,preset){const ex=g?ordLines(g):[],its=ex.filter(x=>!x.oRet)
     <p class="note full" style="margin:0">Type the prices as they are on the invoice. The Australian-dollar amount your bank charged is shared across the items, so the exchange rate and any bank fee are included.</p></div>
    <h3 style="margin:16px 0 6px">Items</h3><div id="oRows"></div><button type="button" id="oAdd" class="sm">+ Add item</button><datalist id="ordDescDL"></datalist>
    <div class="form" style="margin-top:14px"><label>Postage / delivery<input name="ship" type="number" inputmode="decimal" step="any" min="0" value="${esc(H0.ship)}" placeholder="0.00"></label><label>Discount<input name="disc" type="number" inputmode="decimal" step="any" min="0" value="${esc(H0.disc)}" placeholder="0.00"></label>
-    <label class="full">Invoice total <small>(to check the items add up)</small><input name="total" type="number" inputmode="decimal" step="any" min="0" value="${esc(H0.total)}" placeholder="What the invoice says you paid"></label>
-    <label class="full" id="oAreaL" style="display:none">Add equipment and supplies to<select name="area"><option ${H0.area==='Lapidary'?'selected':''}>Lapidary</option><option ${H0.area==='Silversmithing'?'selected':''}>Silversmithing</option></select></label></div>
+    <label class="full">Invoice total <small>(to check the items add up)</small><input name="total" type="number" inputmode="decimal" step="any" min="0" value="${esc(H0.total)}" placeholder="What the invoice says you paid"></label></div>
    <div class="card" id="oSum" style="margin:12px 0;padding:12px"></div>
    ${rets.length?`<h3 style="margin:16px 0 6px">Returned</h3><div class="hist" id="oRets">${rets.map(x=>`<div><span>${esc(x.oDesc||x.desc)} · ${fmtD(x.date)}</span><span class="row" style="flex-wrap:nowrap;gap:6px"><b>${money(num(x.amount))}</b><button type="button" class="sm ghost" data-unret="${x.id}">Undo</button></span></div>`).join('')}</div>`:''}
    <h3 style="margin:16px 0 4px">Invoice or receipt${tipBtn('rcpt')}</h3><p class="note" style="margin:0 0 6px">Attach it once here and it counts for every item. Reading a PDF invoice attaches it for you.</p>${photoBlock(oid,'Receipt')}`,
    `${isNew?'':'<button type="button" class="danger" id="oDel">Delete order</button>'}<span class="sp"></span><button type="submit" class="pri">Save order</button>`);
   $('#ordDescDL').innerHTML=[...new Set(S.ledger.filter(x=>x.oDesc).map(x=>x.oDesc))].slice(-200).map(d=>`<option value="${esc(d)}">`).join('');
-  let areaSet=!isNew;F('area').addEventListener('change',()=>areaSet=true);if(!reg)F('gst').closest('label').style.setProperty('display','none','important');
+if(!reg)F('gst').closest('label').style.setProperty('display','none','important');
   const fxOn=()=>$('#oCur').style.display!=='none'&&F('cur').value,cs=v=>fxOn()?`${F('cur').value} ${num(v).toFixed(2)}`:money(v);
   const draw=()=>{$('#oRows').innerHTML=rows.map(rowHTML).join('');sum()};
   const sum=()=>{const B=rows.reduce((a,r)=>a+num(r.qty)*num(r.each),0),sh=num(F('ship').value),dc=num(F('disc').value),tot=r2(B+sh-dc),inv=F('total').value===''?null:num(F('total').value),n=rows.filter(r=>r.desc||num(r.each)).length,aud=fxOn()?num(F('aud').value):null,rt=rets.reduce((a,x)=>a+num(x.amount),0);
-    const nr=rows.filter(r=>r.dest&&!r.stock&&(r.dest==='equip'||!['Rough','Silver & metals','Findings & chain','Enamels'].includes(r.cat)));$('#oAreaL').style.display=nr.length&&lapOn?'':'none';if(isNew&&!areaSet&&nr.length)F('area').value=nr.some(r=>/\blap\b|cab(bing|ochon)?|lapidary|faceting|tumbler|grit|slab|trim saw|diamond (saw|blade|wheel)|\bdop/i.test(r.desc))?'Lapidary':'Silversmithing';
+    
     const exG=inv!==null&&Math.abs(inv-tot)>=0.015&&B>0&&Math.abs(tot*1.1-inv)<Math.max(0.06,inv*0.0005);
     const chk=inv===null?'':Math.abs(inv-tot)<0.015?`<p class="pos ochk">✓ Items match the invoice total of ${cs(inv)}.</p>`:`<p class="neg ochk"><b>${cs(Math.abs(inv-tot))} ${inv>tot?'missing':'too much'}.</b> The invoice says ${cs(inv)}.${exG?'':' Check the prices, quantities, postage and discount.'}</p>${exG?`<p class="note" style="margin:4px 0 0">The prices look like they’re before GST. <button type="button" class="sm" data-addgst>Add GST to each price</button></p>`:''}`;
     $('#oSum').innerHTML=`<div class="hist"><div><span>${n} item${n===1?'':'s'}</span><b>${cs(B)}</b></div>${sh?`<div><span>Postage / delivery</span><b>${cs(sh)}</b></div>`:''}${dc?`<div><span>Discount</span><b>−${cs(dc)}</b></div>`:''}<div><span><b>Order total</b>${reg&&F('gst').checked&&!fxOn()?' <small>incl. GST</small>':''}</span><b>${cs(tot)}</b></div>${aud?`<div><span>Charged to your bank</span><b>${money(aud)}</b></div>`:''}${rt?`<div><span>Returned</span><b>${money(rt)}</b></div><div><span><b>Cost after returns</b></span><b>${money((aud||tot)+rt)}</b></div>`:''}</div>${chk}`;
@@ -2217,23 +2219,25 @@ function orderEdit(g,preset){const ex=g?ordLines(g):[],its=ex.filter(x=>!x.oRet)
       <div class="row" style="margin-top:10px"><button type="button" class="pri sm" id="oRevOk">Looks right</button></div></div>`;
     $('#oRevOk').onclick=()=>{review=false;renderReview();$('#oRows').scrollIntoView({block:'start',behavior:'smooth'})}};
   const setDest=(i,v)=>{if(!rows[i]||rows[i].stock)return;rows[i].dest=v;draw();renderReview()};
-  $('#oReview').onclick=e=>{const b=e.target.closest('[data-dest] button');if(b)setDest(+b.closest('[data-dest]').dataset.dest,b.dataset.v)};
+  const setArea=(i,v)=>{if(!rows[i])return;rows[i].area=v;rows[i].areaSet=true;draw();renderReview()};
+  $('#oReview').onclick=e=>{const a=e.target.closest('[data-area] button');if(a){setArea(+a.closest('[data-area]').dataset.area,a.dataset.v);return}const b=e.target.closest('[data-dest] button');if(b)setDest(+b.closest('[data-dest]').dataset.dest,b.dataset.v)};
   draw();
   $('#oRows').oninput=e=>{const it=e.target.closest('.oitem'),f=e.target.dataset.f;if(!it||!f)return;const r=rows[+it.dataset.i];r[f]=e.target.value;
     if(f==='desc'&&r.autoCat!==false&&!r.old){const c=catFor(r.desc);if(c&&c!==r.cat){r.cat=c;it.querySelector('[data-f=cat]').value=c}}
+    if(f==='desc'&&!r.areaSet&&!r.stock){const a=ordArea(r.desc);if(a!==r.area){r.area=a;const ar=it.querySelector('[data-area]');if(ar)it.querySelector('.odl').innerHTML=destSel(r,+it.dataset.i)}}
     if(f==='cat')r.autoCat=false;sum()};
   $('#oRows').onchange=$('#oRows').oninput;
   $('#oRows').addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.tagName!=='INPUT')return;e.preventDefault();const all=$$('#oRows input,#oRows select'),i=all.indexOf(e.target);if(i>=0&&i<all.length-1)all[i+1].focus();else $('#oAdd').click()});
-  $('#oRows').onclick=e=>{const b=e.target.closest('[data-dest] button');if(b){const i=+b.closest('[data-dest]').dataset.dest;rows[i].destSet=true;setDest(i,b.dataset.v);return}
-    const d=e.target.closest('[data-odel]');if(!d)return;const i=+d.dataset.odel,r=rows[i];if(rows.length===1){rows=[{desc:'',qty:1,each:'',cat:'Tools',dest:''}];draw();return}rows.splice(i,1);draw();renderReview();toast('Item removed',{label:'Undo',fn:()=>{rows.splice(i,0,r);draw();renderReview()}})};
-  $('#oAdd').onclick=()=>{rows.push({desc:'',qty:1,each:'',cat:rows[rows.length-1]?.cat||'Tools',dest:''});draw();$$('#oRows .oitem').at(-1)?.querySelector('[data-f=desc]')?.focus()};
+  $('#oRows').onclick=e=>{const a=e.target.closest('[data-area] button');if(a){setArea(+a.closest('[data-area]').dataset.area,a.dataset.v);return}const b=e.target.closest('[data-dest] button');if(b){const i=+b.closest('[data-dest]').dataset.dest;rows[i].destSet=true;setDest(i,b.dataset.v);return}
+    const d=e.target.closest('[data-odel]');if(!d)return;const i=+d.dataset.odel,r=rows[i];if(rows.length===1){rows=[{desc:'',qty:1,each:'',cat:'Tools',dest:'',area:'Silversmithing'}];draw();return}rows.splice(i,1);draw();renderReview();toast('Item removed',{label:'Undo',fn:()=>{rows.splice(i,0,r);draw();renderReview()}})};
+  $('#oAdd').onclick=()=>{rows.push({desc:'',qty:1,each:'',cat:rows[rows.length-1]?.cat||'Tools',dest:'',area:'Silversmithing'});draw();$$('#oRows .oitem').at(-1)?.querySelector('[data-f=desc]')?.focus()};
   ['ship','disc','total','aud'].forEach(n=>F(n).addEventListener('input',sum));F('gst').addEventListener('change',sum);F('cur').addEventListener('change',()=>{sum();renderReview()});
   $('#oCurL').onclick=e=>{e.preventDefault();const c=$('#oCur'),open=c.style.display==='none';c.style.display=open?'':'none';if(open){if(!F('cur').value||F('cur').value==='AUD')F('cur').value='USD';if(reg&&isNew)F('gst').checked=false;F('aud').focus()}else{F('cur').value=''}$('#oCurL').textContent=open?'Invoice in '+F('cur').value+' (tap to remove)':'Invoice in another currency?';sum();renderReview()};
   F('abn').addEventListener('blur',()=>{const v=F('abn').value;if(v&&!abnOK(v))toast('That ABN doesn’t look right: check the digits');else if(v)F('abn').value=fmtABN(v)});
   F('supplier').addEventListener('change',()=>{const s=S.suppliers.find(x=>x.name.toLowerCase()===F('supplier').value.trim().toLowerCase());if(s?.abn&&!F('abn').value)F('abn').value=s.abn});
   const fill=(p,src)=>{const items=p.items.filter(x=>x.desc);if(!items.length&&!p.total){toast(`Couldn’t find any items in that ${src}. Type them in, or try pasting the text`);return 0}
     let ship=p.ship,disc=p.disc,gstAdded=false;const sup=F('supplier').value;
-    let nw=items.map(x=>{const c=catFor(x.desc)||'Tools';return{desc:x.desc,qty:x.qty,each:x.each,cat:c,dest:destFor(c)}});
+    let nw=items.map(x=>{const c=catFor(x.desc)||'Tools';return{desc:x.desc,qty:x.qty,each:x.each,cat:c,dest:destFor(c),area:ordArea(x.desc)}});
     const B0=nw.reduce((a,x)=>a+num(x.qty)*num(x.each),0),net=B0+ship-disc;
     if(p.total&&p.gst&&net>0&&Math.abs(net-p.total)>0.05&&Math.abs(net+p.gst-p.total)<0.06){const f=p.total/net;nw.forEach(x=>x.each=x.each*f);ship*=f;disc*=f;gstAdded=true}
     nw.forEach(x=>x.each=fmtE(x.each));
@@ -2258,7 +2262,7 @@ function orderEdit(g,preset){const ex=g?ordLines(g):[],its=ex.filter(x=>!x.oRet)
   if($('#oDel'))$('#oDel').onclick=async()=>{if(ex.some(x=>isLockedDate(x.date))){toast('That financial year is locked. Unlock it in Tax time to make changes.');return}if(!confirm(`Delete this whole order (${its.length} item${its.length===1?'':'s'}, ${money(ex.reduce((a,x)=>a+num(x.amount),0))})? Anything already in your stock or equipment list is kept.`))return;
     try{for(const x of ex)if((await remove('ledger',x.id))===false)throw 0}catch(e){toast('Couldn’t delete everything: is that financial year locked?');return}
     dlg.close();toast('Order deleted')};
-  $('#dform').onsubmit=async e=>{e.preventDefault();const date=F('date').value||today(),supplier=F('supplier').value.trim(),abn=F('abn').value.trim()?fmtABN(F('abn').value):'',ref=F('ref').value.trim(),pay=F('pay').value,gst=reg?F('gst').checked:true,area=F('area').value,cur=fxOn()?F('cur').value:'';
+  $('#dform').onsubmit=async e=>{e.preventDefault();const date=F('date').value||today(),supplier=F('supplier').value.trim(),abn=F('abn').value.trim()?fmtABN(F('abn').value):'',ref=F('ref').value.trim(),pay=F('pay').value,gst=reg?F('gst').checked:true,cur=fxOn()?F('cur').value:'';
     if(isLockedDate(date)||ex.some(x=>isLockedDate(x.date))){toast('That financial year is locked. Unlock it in Tax time to make changes.');return}
     const keep=rows.filter(r=>String(r.desc).trim()||num(r.each));if(!keep.length){toast('Add at least one item');return}
     const bad=keep.find(r=>!String(r.desc).trim());if(bad){toast('Every item needs a name');$$('#oRows [data-f=desc]')[rows.indexOf(bad)]?.focus();return}
@@ -2270,13 +2274,13 @@ function orderEdit(g,preset){const ex=g?ordLines(g):[],its=ex.filter(x=>!x.oRet)
     keep.forEach((r,i)=>{const q=num(r.qty)||1,base=q*num(r.each),last=i===keep.length-1,share=base/k.B,sh=last?sLeft:k.sh*share,dc=last?dLeft:k.dc*share;sLeft-=sh;dLeft-=dc;
       const fTot=base-dc+sh,amount=last?r2(aLeft):r2(fTot*rate);aLeft=r2(aLeft-amount);const shA=r2(sh*rate),price=r2(amount-shA),o=r.old||{},d=String(r.desc).trim(),catSame=o.cat===r.cat;
       out.push({...o,id:o.id||uid(),grp:oid,oIdx:i,type:'out',date,supplier,abn,pay,ref,gst:cur?false:gst,cat:r.cat,desc:q!==1?`${d} ×${fmtN(q)}`:d,oDesc:d,oQty:q,oEach:num(r.each),price,ship:shA||'',oDisc:r2(dc*rate)||'',amount,
-        oShip:k.sh||'',oDiscT:k.dc||'',oTotal:k.inv??'',oArea:area,oCur:cur,oAud:cur?r2(k.aud):'',...(cur?{fx:true,cur,famt:r2(fTot)}:{fx:false,cur:'',famt:''}),rcptRef:oid,rcpt:has,biz:o.biz??100,
+        oShip:k.sh||'',oDiscT:k.dc||'',oTotal:k.inv??'',oArea:lapOn?(r.area||'Silversmithing'):'Silversmithing',oCur:cur,oAud:cur?r2(k.aud):'',...(cur?{fx:true,cur,famt:r2(fTot)}:{fx:false,cur:'',famt:''}),rcptRef:oid,rcpt:has,biz:o.biz??100,
         asset:catSame&&o.asset!==undefined?o.asset:(['Equipment','Tools'].includes(r.cat)&&amount/q>=300),_dest:!r.stock&&r.dest?r.dest:''})});
     if(cur&&gst&&reg)setTimeout(()=>toast('Overseas orders usually have no Australian GST, so GST isn’t claimed on this one'),2600);
     const gone=its.filter(x=>!out.some(o=>o.id===x.id)),goneRets=rets.filter(x=>gone.some(y=>y.id===x.retOf));let made=0;
     try{for(const x of [...gone,...goneRets])if((await remove('ledger',x.id))===false)throw 0;
       for(const o of out){const{_dest,...rec}=o;
-        if(_dest){const n=stockFromItem(rec,_dest,{supplier,date,ref,area,oid});await put('stock',n);rec.stock=n.id;made++}
+        if(_dest){const n=stockFromItem(rec,_dest,{supplier,date,ref,area:rec.oArea,oid});await put('stock',n);rec.stock=n.id;made++}
         else if(rec.stock){const s=byId('stock',rec.stock),c=r2(rec.amount/(num(rec.oQty)||1));if(s&&Math.abs(num(s.cost)-c)>0.004)await put('stock',{...s,cost:c})}
         await put('ledger',rec)}
       for(const x of rets.filter(x=>!goneRets.includes(x)))if(x.supplier!==supplier||x.ref!==ref||x.abn!==abn)await put('ledger',{...x,supplier,ref,abn})}
