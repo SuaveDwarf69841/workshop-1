@@ -1276,7 +1276,7 @@ function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;
   editor({title:isNew?TT[cat]:'Edit '+rec.name,fields,rec,
     extra:`${compBlock}<h3 style="margin:18px 0 4px">${cat==='stone'?'Photos &amp; certificates':'Photos'}</h3>${photoBlock(rec.id,cat==='stone'?'Photo,Certificate,Receipt':jw?'Photo':'Photo,Receipt')}`,
     another:isNew?()=>stockEdit(null,cat):null,
-    onDel:isNew?null:()=>del('stock',rec.id,rec.name),
+    onDel:isNew?null:()=>cat==='equip'&&!rec.disp&&!['Consumable','Polish / compound'].includes(rec.kind)?equipGoneAsk(rec):del('stock',rec.id,rec.name),
     save:async o0=>{const{buy,abn,pay,gstIn,shipIn,...o}=o0;const shp=Math.max(0,num(shipIn));if(jw)readComps();const n={...rec,...o,cat};if(isNew)n.sku=nextSku();
       if(jw)n.comps=comps.filter(c=>c.item&&num(c.qty)>0).map(c=>{const x=byId('stock',c.item);return{item:c.item,qty:num(c.qty),cost:x?num(x.cost):num(c.cost),name:x?.name||c.name||'',unit:x?.unit||c.unit||'',cat:x?.cat||c.cat||''}});
       recost(n);
@@ -1288,7 +1288,7 @@ function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;
       await adjustStock(m,(jw?'Used in ':'Cut into ')+n.name);
       if(isNew&&buy&&!n.from&&isLockedDate(n.date))setTimeout(()=>toast('Saved. Not added to Money because that financial year is locked'),60);
       else if(isNew&&buy&&!n.from){const base=+(num(n.qty)*num(n.cost)).toFixed(2),tot=+(base+shp).toFixed(2);if(shp&&num(n.qty)>0){n.cost=+((base+shp)/num(n.qty)).toFixed(4);n.postIn=shp;await put('stock',n)}
-        const dd=v=>Date.parse((v||today())+'T00:00Z')/864e5,nw=String(n.name||'').toLowerCase().split(/\W+/).filter(t=>t.length>3),dupO=S.ledger.find(x=>x.grp&&!x.oRet&&!x.stock&&Math.abs(dd(x.date)-dd(n.date))<=21&&(!n.supplier||!x.supplier||x.supplier.toLowerCase()===String(n.supplier).toLowerCase())&&nw.some(t=>String(x.oDesc||'').toLowerCase().includes(t)));
+        const dd=v=>Date.parse((v||today())+'T00:00Z')/864e5,nw=String(n.name||'').toLowerCase().split(/\W+/).filter(t=>t.length>3),dupO=S.ledger.find(x=>x.grp&&!x.oRet&&!(x.stock&&byId('stock',x.stock))&&Math.abs(dd(x.date)-dd(n.date))<=21&&(!n.supplier||!x.supplier||x.supplier.toLowerCase()===String(n.supplier).toLowerCase())&&nw.some(t=>String(x.oDesc||'').toLowerCase().includes(t)));
         if(dupO&&confirm(`This looks like "${dupO.oDesc}" from your order${dupO.supplier?' from '+dupO.supplier:''} on ${fmtD(dupO.date)}, which is already counted in Money.\n\nOK: link them, so it’s only counted once.\nCancel: record it as a separate purchase.`)){await put('ledger',{...dupO,stock:n.id});await put('stock',{...n,led:dupO.id,cost:+(num(dupO.amount)/(num(n.qty)||1)).toFixed(4)});setTimeout(()=>toast('Linked to your order, so it’s only counted once'),60)}
         else if(tot>0){const ps=await getPhotos(n.id),lc={stone:'Rough',metal:'Silver & metals',equip:['Tools','Hand tool'].includes(n.kind)?'Tools':['Consumable','Polish / compound'].includes(n.kind)?'Consumables':'Equipment'}[cat]||'Other expense';
           await put('ledger',{id:uid(),date:n.date||today(),type:'out',amount:tot,price:base,...(shp?{ship:shp}:{}),cat:lc,desc:n.name+(num(n.qty)!==1?` (${fmtN(n.qty)} ${n.unit||''})`.replace(' )',')'):''),supplier:n.supplier||'',abn:fmtABN(abn),pay:pay||'',gst:!!gstIn,biz:100,asset:cat==='equip'&&tot>=300&&!['Consumable','Polish / compound'].includes(n.kind),rcptRef:n.id,rcpt:ps.some(isRcpt),stockId:n.id});
@@ -1331,9 +1331,9 @@ function stockRow(x,ap){const low=isLow(x),val=num(x.qty)*num(x.cost);
   <div class="r"><div class="qty"><button type="button" data-d="-1" aria-label="One less">−</button><b>${fmtN(x.qty)} ${esc(x.unit||'')}</b><button type="button" data-d="1" aria-label="One more">+</button></div><div class="s">${x.cost!==''&&x.cost!=null?money(val)+' at cost':''}${x.price?' · asking '+money(x.price):''}</div></div></div>`}
 const EMPTY={stone:'No stones yet. Add your first parcel of rough, or import a list from Tools.',jewel:'No jewellery yet. Add a piece and pick the stones and metal you used.',metal:'No metal or findings yet. Add sheet, wire, bezel strip, chain and findings.',equip:'No equipment yet. Add machines, laps and consumables.'};
 const areaOk=x=>x.cat!=='equip'||areaFor(x,ws);
-const stockFilt={};
+const stockFilt={};let showGone=false;
 function renderStock(){$('#stockTitle').textContent={stone:'Stones & rough',jewel:'Jewellery',metal:'Metals & findings',equip:(ws==='silver'?'Silversmithing':'Lapidary')+' equipment'}[stockCat];$('#addStock').textContent={stone:'Add stone or rough',jewel:'Add jewellery',metal:'Add metal or findings',equip:'Add equipment'}[stockCat];
-  const mine=S.stock.filter(x=>x.cat===stockCat&&areaOk(x)),val=mine.reduce((s,x)=>s+num(x.qty)*num(x.cost),0),low=mine.filter(isLow);
+  const all0=S.stock.filter(x=>x.cat===stockCat&&areaOk(x)),goneEq=stockCat==='equip'?all0.filter(x=>x.disp):[],mine=stockCat==='equip'&&!showGone?all0.filter(x=>!x.disp):all0,val=mine.reduce((s,x)=>s+num(x.qty)*num(x.cost),0),low=mine.filter(isLow);
   let t2='';if(sellable({cat:stockCat}))t2=`<div class="tile"><span>At asking price</span><b>${money(mine.reduce((a,x)=>a+num(x.qty)*num(x.price),0))}</b></div>`;
   else if(stockCat==='metal'){const sv=mine.reduce((a,x)=>a+spotVal(x),0);t2=`<div class="tile"><span>Silver &amp; gold at today’s price</span><b>${sv?money(sv):'–'}</b><small>${sv?'from prices in Settings':'add metal prices in Settings'}</small></div>`}
   $('#stockTiles').innerHTML=`<div class="tile"><span>${catLabel(stockCat)} at cost</span><b>${money(val)}</b></div>${t2}<div class="tile"><span>Items in stock</span><b>${mine.filter(x=>num(x.qty)>0).length}</b></div><div class="tile ${low.length?'warn':''}"><span>Running low</span><b>${low.length}</b></div>`;
@@ -1346,15 +1346,22 @@ function renderStock(){$('#stockTitle').textContent={stone:'Stones & rough',jewe
   let rows=mine.filter(x=>fOk(x)&&(z||!isFin(x)||num(x.qty)>0)&&(!q||[x.name,x.sku,x.material,x.metal2,x.loc,x.kind,x.style,x.shape,x.setting,x.enamel,x.enCol,x.finish,x.coll,x.origin,x.supplier,x.cert,x.size,x.stamp].join(' ').toLowerCase().includes(q)));
   rows.sort(srt==='new'?(a,b)=>(b.updated||0)-(a.updated||0):srt==='value'?(a,b)=>num(b.qty)*num(b.cost)-num(a.qty)*num(a.cost):srt==='qty'?(a,b)=>num(a.qty)-num(b.qty):(a,b)=>(a.name||'').localeCompare(b.name||''));
   stockRowsNow=rows;{const fa=Object.values(F).some(Boolean);const c=$('#stockFn');if(fa){const t=`Showing ${rows.length} of ${mine.length}`;if(c)c.textContent=t;else $('#stockF').insertAdjacentHTML('beforeend',`<span class="note" id="stockFn">${t}</span>`)}}
-  $('#stockList').innerHTML=rows.length?capRows('stockList',rows).map(x=>stockRow(x,ap)).join('')+moreBtn('stockList',rows):`<div class="empty">${q||Object.values(F).some(Boolean)?'Nothing matches. Try clearing the filters or search.':EMPTY[stockCat]}</div>`;
+  $('#stockList').innerHTML=(rows.length?capRows('stockList',rows).map(x=>stockRow(x,ap)).join('')+moreBtn('stockList',rows):'')+(goneEq.length?`<p class="note" style="margin:12px 0 0">${goneEq.length} item${goneEq.length===1?'':'s'} no longer in use (scrapped, sold, given away or lost)${showGone?' shown above':', kept for your accountant'}. <button type="button" class="linkbtn" id="showGone">${showGone?'Hide them':'Show them'}</button></p>`:'')||`<div class="empty">${q||Object.values(F).some(Boolean)?'Nothing matches. Try clearing the filters or search.':EMPTY[stockCat]}</div>`;
 }
 $('#stockF').addEventListener('change',e=>{const k=e.target.dataset.f;if(!k)return;(stockFilt[stockCat]=stockFilt[stockCat]||{})[k]=e.target.value;renderStock()});
 $('#stockF').addEventListener('click',e=>{if(e.target.id==='stockFclr'){stockFilt[stockCat]={};renderStock()}});
-$('#stockList').onclick=e=>{const it=e.target.closest('.item');if(!it)return;const rec=byId('stock',it.dataset.id);if(!rec)return;
+$('#stockList').onclick=e=>{if(e.target.id==='showGone'){showGone=!showGone;renderStock();return}const it=e.target.closest('.item');if(!it)return;const rec=byId('stock',it.dataset.id);if(!rec)return;
   if(selMode){sel.has(rec.id)?sel.delete(rec.id):sel.add(rec.id);it.classList.toggle('picked');drawSelBar();return}
   const b=e.target.closest('button[data-d]');if(b){adjustStock({[rec.id]:num(b.dataset.d)},num(b.dataset.d)>0?'Added one':'Removed one');return}stockView(rec)};
 
 
+/* deleting equipment: offer to keep it on the register instead */
+function equipGoneAsk(rec){openDlg('Did it break or get thrown out?',`<p style="margin-top:0">If <b>${esc(rec.name)}</b> broke, wore out or was thrown away, mark it as <b>scrapped</b> instead of deleting it. It leaves your equipment list but stays on the register with its purchase details, so your accountant can claim what’s left of its cost.</p>
+   <div class="form"><label>Date it went<input type="date" name="gdate" value="${today()}"></label></div><p class="note">Sold, given away or lost? Open it and set its Status instead.</p>`,
+   '<button type="button" class="danger" id="gDel">Delete anyway</button><span class="sp"></span><button type="submit" class="pri">Mark as scrapped</button>');
+  $('#gDel').onclick=()=>{dlg.close();del('stock',rec.id,rec.name)};
+  $('#dform').onsubmit=async e=>{e.preventDefault();const d=$('#dform [name=gdate]').value||today();try{await put('stock',{...rec,disp:'Scrapped',dispDate:d})}catch(err){return}dlg.close();
+    toast(`${rec.name} marked as scrapped`,{label:'Undo',fn:()=>put('stock',{...rec})})}}
 /* ---- select several stock items at once ---- */
 let selMode=false,sel=new Set(),stockRowsNow=[];
 document.body.insertAdjacentHTML('beforeend','<div class="selbar" id="selBar" hidden><b id="selN">0 selected</b><span class="sp"></span><button type="button" id="selAll">Select all</button><button type="button" id="selPrice">Price…</button><button type="button" id="selLoc">Location…</button><button type="button" id="selMin">Low-stock level…</button><button type="button" class="danger" id="selDel">Delete</button><button type="button" class="pri" id="selDone">Done</button></div>');
@@ -2172,8 +2179,8 @@ function stockFromItem(rec,dest,o){const nm=rec.oDesc,lo=nm.toLowerCase(),q=num(
   return{...base,cat:'equip',area:rec.cat==='Enamels'?'Silversmithing':o.area,unit:'pcs',kind:'Consumable'}}
 /* the order window */
 function orderEdit(g,preset){const ex=g?ordLines(g):[],its=ex.filter(x=>!x.oRet),rets=ex.filter(x=>x.oRet),h=its[0]||ex[0]||{},oid=g||('ord-'+uid()),isNew=!ex.length,reg=!!S.settings.gstReg,lapOn=!noLap();
-  const linkedDest=x=>{const s=x.stock&&byId('stock',x.stock);return s?(s.cat==='equip'&&s.kind!=='Consumable'?'equip':'stock'):''};
-  let rows=its.length?its.map(x=>({id:x.id,desc:x.oDesc||x.desc,qty:num(x.oQty)||1,each:fmtE(x.oEach!=null&&x.oEach!==''?num(x.oEach):num(x.price||x.amount)/(num(x.oQty)||1)),cat:x.cat||'Tools',dest:x.stock?linkedDest(x):'',stock:x.stock||'',retd:!!x.retd,area:x.oArea||ordArea(x.oDesc||x.desc),old:x})):[{desc:'',qty:1,each:'',cat:'Tools',dest:'',area:'Silversmithing'}];
+  const liveStock=x=>!!(x.stock&&byId('stock',x.stock)),linkedDest=x=>{const s=x.stock&&byId('stock',x.stock);return s?(s.cat==='equip'&&s.kind!=='Consumable'?'equip':'stock'):''};
+  let rows=its.length?its.map(x=>({id:x.id,desc:x.oDesc||x.desc,qty:num(x.oQty)||1,each:fmtE(x.oEach!=null&&x.oEach!==''?num(x.oEach):num(x.price||x.amount)/(num(x.oQty)||1)),cat:x.cat||'Tools',dest:liveStock(x)?linkedDest(x):'',stock:liveStock(x)?x.stock:'',retd:!!x.retd,area:x.oArea||ordArea(x.oDesc||x.desc),old:x})):[{desc:'',qty:1,each:'',cat:'Tools',dest:'',area:'Silversmithing'}];
   const fx0=!!h.oCur;
   const H0={date:h.date||preset?.date||today(),supplier:h.supplier||'',abn:h.abn||'',ref:h.ref||'',pay:h.pay||preset?.pay||PAYM[0],gst:h.gst!==undefined?!!h.gst:true,ship:h.oShip||'',disc:h.oDiscT||'',
     total:h.oTotal!==undefined&&h.oTotal!==''?h.oTotal:preset?.total!=null&&!fx0?r2(preset.total).toFixed(2):'',area:h.oArea||'Silversmithing',cur:h.oCur||'',aud:h.oAud||(preset?.total!=null?r2(preset.total).toFixed(2):'')};
@@ -2281,7 +2288,7 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
     try{for(const x of [...gone,...goneRets])if((await remove('ledger',x.id))===false)throw 0;
       for(const o of out){const{_dest,...rec}=o;
         if(_dest){const n=stockFromItem(rec,_dest,{supplier,date,ref,area:rec.oArea,oid});await put('stock',n);rec.stock=n.id;made++}
-        else if(rec.stock){const s=byId('stock',rec.stock),c=r2(rec.amount/(num(rec.oQty)||1));if(s&&Math.abs(num(s.cost)-c)>0.004)await put('stock',{...s,cost:c})}
+        else if(rec.stock){const s=byId('stock',rec.stock),c=r2(rec.amount/(num(rec.oQty)||1));if(!s)delete rec.stock;else if(Math.abs(num(s.cost)-c)>0.004)await put('stock',{...s,cost:c})}
         await put('ledger',rec)}
       for(const x of rets.filter(x=>!goneRets.includes(x)))if(x.supplier!==supplier||x.ref!==ref||x.abn!==abn)await put('ledger',{...x,supplier,ref,abn})}
     catch(err){if(!/locked/i.test(err?.message||''))toast('Couldn’t save everything. Please try again');return}
