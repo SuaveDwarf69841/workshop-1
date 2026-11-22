@@ -27,6 +27,41 @@ fi
 cp "$ROOT/workshop.keystore" "$B/app/workshop.keystore"
 cp "$ROOT/index.html" "$B/app/src/main/assets/index.html"
 
+# ---------- bundle the PDF and QR-code libraries and the fonts, so they work offline ----------
+ASSETS="$B/app/src/main/assets" python3 - <<'PY' || echo "Offline bundling skipped; the app will download these when online"
+import os, re, urllib.request
+A = os.environ["ASSETS"]; L = os.path.join(A, "lib"); os.makedirs(L, exist_ok=True)
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
+def get(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+        return r.read()
+libs = {"jspdf.umd.min.js": ["https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"],
+        "qrcode.min.js": ["https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js", "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"]}
+for name, urls in libs.items():
+    for u in urls:
+        try:
+            data = get(u)
+            if len(data) > 1000:
+                open(os.path.join(L, name), "wb").write(data); print("Bundled", name); break
+        except Exception as e:
+            print("Couldn't fetch", u, e)
+try:
+    page = os.path.join(A, "index.html"); html = open(page, encoding="utf-8").read()
+    m = re.search(r'<link href="(https://fonts\.googleapis\.com/css2[^"]+)" rel="stylesheet">', html)
+    if m:
+        css = get(m.group(1).replace("&amp;", "&")).decode("utf-8")
+        fonts = os.path.join(L, "fonts"); os.makedirs(fonts, exist_ok=True)
+        def swap(mm):
+            u = mm.group(1); fn = re.sub(r"[^A-Za-z0-9._-]", "_", u.split("/")[-1])
+            open(os.path.join(fonts, fn), "wb").write(get(u)); return "url(fonts/" + fn + ")"
+        css = re.sub(r"url\((https://fonts\.gstatic\.com/[^)]+)\)", swap, css)
+        open(os.path.join(L, "fonts.css"), "w", encoding="utf-8").write(css)
+        html = html.replace(m.group(0), '<link href="lib/fonts.css" rel="stylesheet">').replace('<link rel="preconnect" href="https://fonts.googleapis.com">', "")
+        open(page, "w", encoding="utf-8").write(html); print("Bundled fonts")
+except Exception as e:
+    print("Fonts not bundled:", e)
+PY
+
 # ---------- app name under the icon: put a name in app-name.txt to change it ----------
 APP_NAME="Workshop"
 if [ -f "$ROOT/app-name.txt" ]; then
@@ -114,6 +149,12 @@ cat > "$B/app/src/main/AndroidManifest.xml" <<'EOF'
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <queries>
+        <package android:name="com.squareup" />
+        <intent>
+            <action android:name="com.squareup.pos.action.CHARGE" />
+        </intent>
+    </queries>
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -243,6 +284,9 @@ public class MainActivity extends Activity {
     private static final String START = "https://" + HOST + "/assets/index.html";
     private static final int PICK_FILE = 42;
     private static final int CAMERA_PERM = 43;
+    private static final int SQ_CHARGE = 44;
+    /** Last answer from Square, kept until the page collects it (survives the screen being rebuilt). */
+    private static String squareAnswer = null;
     private PermissionRequest pendingCamera;
 
     private WebView web;
@@ -347,6 +391,30 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SQ_CHARGE) {
+            org.json.JSONObject o = new org.json.JSONObject();
+            try {
+                if (data == null) {
+                    o.put("ok", false);
+                    o.put("code", "NO_RESULT");
+                } else if (resultCode == RESULT_OK) {
+                    o.put("ok", true);
+                    o.put("client", data.getStringExtra("com.squareup.pos.CLIENT_TRANSACTION_ID"));
+                    o.put("server", data.getStringExtra("com.squareup.pos.SERVER_TRANSACTION_ID"));
+                    o.put("meta", data.getStringExtra("com.squareup.pos.REQUEST_METADATA"));
+                } else {
+                    o.put("ok", false);
+                    o.put("code", data.getStringExtra("com.squareup.pos.ERROR_CODE"));
+                    o.put("msg", data.getStringExtra("com.squareup.pos.ERROR_DESCRIPTION"));
+                    o.put("meta", data.getStringExtra("com.squareup.pos.REQUEST_METADATA"));
+                }
+            } catch (Exception e) {
+                // fall through with whatever was filled in
+            }
+            synchronized (MainActivity.class) { squareAnswer = o.toString(); }
+            if (web != null) web.evaluateJavascript("window.squareResult&&window.squareResult()", null);
+            return;
+        }
         if (requestCode != PICK_FILE || fileCallback == null) return;
         Uri[] result = null;
         if (resultCode == RESULT_OK && data != null) {
@@ -414,6 +482,91 @@ public class MainActivity extends Activity {
     /** Called from the page to save backups, invoices, labels and exports. */
     class Bridge {
         /** Opens email, text message, phone and web links in the phone's own apps. */
+        /** Opens Square Point of Sale to take a card payment. The answer is collected with squareTakeResult(). */
+        @JavascriptInterface
+        public String squareCharge(String clientId, int cents, String note, String meta) {
+            try {
+                PackageManager pm = getPackageManager();
+                String best = null;
+                long bestV = -1;
+                for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(new Intent("com.squareup.pos.action.CHARGE"), 0)) {
+                    String p = r.activityInfo.packageName;
+                    if (!p.startsWith("com.squareup")) continue;
+                    long v;
+                    try {
+                        android.content.pm.PackageInfo pi = pm.getPackageInfo(p, 0);
+                        v = Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+                    } catch (Exception e) {
+                        continue;
+                    }
+                    if (v > bestV) { bestV = v; best = p; }
+                }
+                if (best == null) return "notinstalled";
+                final Intent i = new Intent("com.squareup.pos.action.CHARGE");
+                i.setPackage(best);
+                i.putExtra("com.squareup.pos.CLIENT_ID", clientId);
+                i.putExtra("com.squareup.pos.TOTAL_AMOUNT", cents);
+                i.putExtra("com.squareup.pos.CURRENCY_CODE", "AUD");
+                i.putExtra("com.squareup.pos.NOTE", note);
+                i.putExtra("com.squareup.pos.API_VERSION", "v2.0");
+                i.putExtra("com.squareup.pos.SDK_VERSION", "point-of-sale-sdk-2.1");
+                i.putExtra("com.squareup.pos.REQUEST_METADATA", meta);
+                java.util.ArrayList<String> tenders = new java.util.ArrayList<>();
+                tenders.add("com.squareup.pos.TENDER_CARD");
+                i.putExtra("com.squareup.pos.TENDER_TYPES", tenders);
+                i.putExtra("com.squareup.pos.AUTO_RETURN_TIMEOUT_MS", 4000L);
+                synchronized (MainActivity.class) { squareAnswer = null; }
+                runOnUiThread(() -> {
+                    try {
+                        startActivityForResult(i, SQ_CHARGE);
+                    } catch (Exception e) {
+                        synchronized (MainActivity.class) { squareAnswer = "{\"ok\":false,\"code\":\"UNEXPECTED\",\"meta\":" + org.json.JSONObject.quote(meta) + "}"; }
+                        web.evaluateJavascript("window.squareResult&&window.squareResult()", null);
+                    }
+                });
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        /** Hands over Square's last answer once, then forgets it. */
+        @JavascriptInterface
+        public String squareTakeResult() {
+            synchronized (MainActivity.class) {
+                String r = squareAnswer;
+                squareAnswer = null;
+                return r == null ? "" : r;
+            }
+        }
+
+        /** Package name and SHA-1 fingerprint, which Square asks for when registering the app. */
+        @JavascriptInterface
+        public String appSigning() {
+            org.json.JSONObject o = new org.json.JSONObject();
+            try {
+                o.put("pkg", getPackageName());
+                PackageManager pm = getPackageManager();
+                android.content.pm.Signature[] sigs;
+                if (Build.VERSION.SDK_INT >= 28) {
+                    android.content.pm.PackageInfo pi = pm.getPackageInfo(getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+                    sigs = pi.signingInfo.getApkContentsSigners();
+                } else {
+                    sigs = pm.getPackageInfo(getPackageName(), PackageManager.GET_SIGNATURES).signatures;
+                }
+                byte[] d = java.security.MessageDigest.getInstance("SHA-1").digest(sigs[0].toByteArray());
+                StringBuilder b = new StringBuilder();
+                for (int k = 0; k < d.length; k++) {
+                    if (k > 0) b.append(':');
+                    b.append(String.format("%02X", d[k]));
+                }
+                o.put("sha1", b.toString());
+            } catch (Exception e) {
+                // leave sha1 out
+            }
+            return o.toString();
+        }
+
         /** "yes" if the phone can unlock the app with a fingerprint or face. */
         @JavascriptInterface
         public String canBiometric() {
@@ -497,6 +650,53 @@ public class MainActivity extends Activity {
                 return "ok";
             } catch (ActivityNotFoundException e) {
                 return "none";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        /** Sends a file (such as a receipt PDF) through email, messages or any app, with the recipient and message filled in. */
+        @JavascriptInterface
+        public String shareTo(String name, String base64, String mime, String app, String to, String subject, String text) {
+            try {
+                String safe = name.replaceAll("[\\\\/:*?\"<>|]", "-");
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                File dir = new File(getCacheDir(), "share");
+                if (!dir.exists()) dir.mkdirs();
+                File[] old = dir.listFiles();
+                // keep recent files: an email app may still be reading one that was shared a moment ago
+                long cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
+                if (old != null) for (File f : old) if (f.lastModified() < cutoff) f.delete();
+                File f = new File(dir, safe);
+                try (FileOutputStream o = new FileOutputStream(f)) {
+                    o.write(bytes);
+                }
+                Uri uri = androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType(mime);
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.setClipData(android.content.ClipData.newRawUri(safe, uri));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (subject != null && subject.length() > 0) send.putExtra(Intent.EXTRA_SUBJECT, subject);
+                if (text != null && text.length() > 0) send.putExtra(Intent.EXTRA_TEXT, text);
+                if ("email".equals(app)) {
+                    if (to != null && to.length() > 0) send.putExtra(Intent.EXTRA_EMAIL, to.split("\\s*,\\s*"));
+                    Intent mail = new Intent(send);
+                    mail.setSelector(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")));
+                    try {
+                        startActivity(mail);
+                        return "email";
+                    } catch (ActivityNotFoundException e) {
+                        // no email app answers the selector: fall back to the share menu
+                    }
+                } else if ("sms".equals(app)) {
+                    if (to != null && to.length() > 0) send.putExtra("address", to);
+                    if (text != null) send.putExtra("sms_body", text);
+                }
+                Intent chooser = Intent.createChooser(send, "Send with");
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(chooser);
+                return "share";
             } catch (Exception e) {
                 return "error";
             }
