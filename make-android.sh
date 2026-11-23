@@ -60,9 +60,13 @@ try:
              "tesseract-core-simd-lstm.wasm.js": "https://cdn.jsdelivr.net/npm/tesseract.js-core@%s/tesseract-core-simd-lstm.wasm.js" % cv,
              "tesseract-core-lstm.wasm.js": "https://cdn.jsdelivr.net/npm/tesseract.js-core@%s/tesseract-core-lstm.wasm.js" % cv,
              "eng.traineddata.gz": "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz"}
+    import gzip
     for name, u in files.items():
         data = get(u)
         if len(data) < 1000: raise Exception("too small: " + name)
+        if name.endswith(".gz"):
+            # Android's build unpacks .gz files and renames them, so store it unpacked under its plain name
+            data = gzip.decompress(data); name = name[:-3]
         open(os.path.join(T, name), "wb").write(data)
     print("Bundled picture reading (tesseract.js %s)" % tv)
 except Exception as e:

@@ -2523,10 +2523,17 @@ async function loadPdfJs(){if(window._pdfjs)return window._pdfjs;let err;for(con
 function grayJpeg(c){const x=c.getContext('2d'),im=x.getImageData(0,0,c.width,c.height),d=im.data;for(let i=0;i<d.length;i+=4){const g=d[i]*.299+d[i+1]*.587+d[i+2]*.114;d[i]=d[i+1]=d[i+2]=g}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',.7)}
 /* reading text from a picture (a photo, screenshot or a PDF that is only a picture) */
 function ocrPrep(src){const k=Math.min(3.5,Math.max(1,2400/src.width)),c=document.createElement('canvas');c.width=Math.round(src.width*k);c.height=Math.round(src.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality='high';g.drawImage(src,0,0,c.width,c.height);return c}
-async function ocrCanvases(cs,prog){await loadAny(TESS);let opt={};
-  if(ONDEV){const ok=await fetch('lib/tess/worker.min.js',{method:'HEAD'}).then(r=>r.ok).catch(()=>false);if(ok){const b=new URL('lib/tess/',location.href).href;opt={workerPath:b+'worker.min.js',corePath:b,langPath:b,workerBlobURL:false}}}
-  const w=await window.Tesseract.createWorker('eng',1,{...opt,logger:m=>{if(prog&&m&&m.status)prog(m)}});try{await w.setParameters({tessedit_pageseg_mode:'4',preserve_interword_spaces:'1'})}catch(e){}let out='';
-  try{for(const c of cs){const r=await w.recognize(c);out+=(r?.data?.text||'')+'\n'}}finally{try{await w.terminate()}catch(e){}}return out}
+const timeLimit=(p,ms,what)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(what+' took too long')),ms))]);
+async function ocrCanvases(cs,prog){await loadAny(TESS);
+  const run=async opt=>{const w=await timeLimit(window.Tesseract.createWorker('eng',1,{...opt,logger:m=>{if(prog&&m&&m.status)prog(m)}}),180000,'Starting the text reader');let out='';
+    try{try{await w.setParameters({tessedit_pageseg_mode:'4',preserve_interword_spaces:'1'})}catch(e){}
+      for(const c of cs){const r=await timeLimit(w.recognize(c),150000,'Reading the picture');out+=(r?.data?.text||'')+'\n'}}
+    finally{try{await w.terminate()}catch(e){}}return out};
+  /* the Android app carries the reader and its English file; if they're missing or fail, download them instead */
+  if(ONDEV){const ok=await fetch('lib/tess/eng.traineddata',{method:'HEAD'}).then(r=>r.ok).catch(()=>false);
+    if(ok){const b=new URL('lib/tess/',location.href).href;
+      try{return await run({workerPath:b+'worker.min.js',corePath:b,langPath:b,workerBlobURL:false,gzip:false,cacheMethod:'none'})}catch(e){noteErr('Picture reading (built in): '+(e&&e.message||e),'ocr',1)}}}
+  return await run({})}
 async function imgToCanvas(file){const u=URL.createObjectURL(file);try{const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);return c}finally{URL.revokeObjectURL(u)}}
 async function readPdfInvoice(file){const pdfjs=await loadPdfJs(),doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,lines=[],imgs=[],cans=[];
   for(let i=1;i<=Math.min(doc.numPages,6);i++){const pg=await doc.getPage(i),tc=await pg.getTextContent(),rows=[];
@@ -2805,7 +2812,7 @@ window.addEventListener('unhandledrejection',e=>noteErr(e.reason?.message||e.rea
 const errLog=()=>{try{return JSON.parse(localStorage.getItem(ERRK)||'[]')}catch(e){return[]}};
 /* ================= ABOUT, PRIVACY & ERASE ================= */
 /* ---- what's new: add an entry at the top for each update ---- */
-const BUILD='23 Nov 14:55';
+const BUILD='23 Nov 15:05';
 const CHANGES=[
  {v:'2.3',d:'2026-11-23',new:['<b>Calendar reminders</b> on your phone: tap the <b>bell</b> on the Calendar page. You get a morning summary on days with something on, a heads-up before jobs, invoices and deadlines are due, and a reminder the evening before a market. They show even when the app is closed, and tapping one opens the calendar.','Choose what you want reminding about (markets, jobs, approvals, invoices, servicing, birthdays, tax dates and your own entries) and when. Entries with a time can remind you shortly before. Your lock screen only shows that there’s a reminder, not what it’s about.'],
   fixed:['In the Android app, PDF invoices sometimes couldn’t be read, and never without the internet. They now read straight away, online or off.']},
