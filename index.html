@@ -2519,7 +2519,7 @@ const fmtE=v=>{const r=Math.round(num(v)*10000)/10000;return Math.abs(r*100-Math
 const JSQR=[...(ONDEV?['lib/jsQR.js']:[]),'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js','https://unpkg.com/jsqr@1.4.0/dist/jsQR.js'];
 const TESS=[...(ONDEV?['lib/tess/tesseract.min.js']:[]),'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js','https://unpkg.com/tesseract.js@5/dist/tesseract.min.js'];
 const PDFJS=[...(ONDEV?['lib/pdf.min.js']:[]),'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs','https://unpkg.com/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs'];
-async function loadPdfJs(){if(window._pdfjs)return window._pdfjs;let err;for(const u0 of PDFJS){try{const u=new URL(u0,location.href).href,m=await import(u);m.GlobalWorkerOptions.workerSrc=u.replace(/pdf\.min\.(m?js)$/,'pdf.worker.min.$1');window._pdfjs=m;return m}catch(e){err=e}}throw err||new Error('PDF reader unavailable')}
+async function loadPdfJs(){if(window._pdfjs)return window._pdfjs;let err;for(const u0 of PDFJS){try{const u=new URL(u0,location.href).href,m=await import(u);m.GlobalWorkerOptions.workerSrc=u.replace(/pdf\.min\.(m?js)$/,'pdf.worker.min.$1');window._pdfjs=m;return m}catch(e){err=e;noteErr('PDF reader '+u0.split('/').slice(-3).join('/')+': '+(e&&e.message||e),'pdf',1)}}const x=new Error('PDF reader unavailable');x.load=1;throw x}
 function grayJpeg(c){const x=c.getContext('2d'),im=x.getImageData(0,0,c.width,c.height),d=im.data;for(let i=0;i<d.length;i+=4){const g=d[i]*.299+d[i+1]*.587+d[i+2]*.114;d[i]=d[i+1]=d[i+2]=g}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',.7)}
 /* reading text from a picture (a photo, screenshot or a PDF that is only a picture) */
 function ocrPrep(src){const k=Math.min(3.5,Math.max(1,2400/src.width)),c=document.createElement('canvas');c.width=Math.round(src.width*k);c.height=Math.round(src.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality='high';g.drawImage(src,0,0,c.width,c.height);return c}
@@ -2734,13 +2734,14 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
     $('#oReview').scrollIntoView({block:'start',behavior:'smooth'});return items.length};
   const ocrRun=async cans=>{let last=0;const t0=Date.now();toast('Reading the text in the picture… The first time can take up to a minute.');
     try{const txt=await ocrCanvases(cans,m=>{if(m.status==='recognizing text'&&Date.now()-last>1500){last=Date.now();toast(`Reading the text in the picture… ${Math.round((m.progress||0)*100)}%`)}});ocrUsed=true;return txt}
-    catch(err){console.error(err);toast(navigator.onLine===false?'Reading pictures needs the internet the first time. Try again when you’re online, or type the items in':'Couldn’t read the text in that picture. Try Paste invoice text, or type the items in');return''}};
+    catch(err){console.error(err);noteErr('Picture reading: '+(err&&err.message||err),'ocr',1);toast(navigator.onLine===false?'Reading pictures needs the internet the first time. Try again when you’re online, or type the items in':'Couldn’t read the text in that picture. Try Paste invoice text, or type the items in');return''}};
   $('#oPdf').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;lockGrace=Date.now();
     if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|gif)$/i.test(f.name)){let c;try{c=await imgToCanvas(f)}catch(err){toast('Couldn’t open that picture');return}
       try{const data=await fileToJpeg(f,1600,.75,true),p={ref:oid,kind:'Receipt',data,date:today()};if(db)await db.collection('photos').doc(uid()).set(p);else await photoSave({id:uid(),...p});fillPhotos($('#dBody .photos'))}catch(err){}
       const txt=await ocrRun([ocrPrep(c)]);if(txt.trim()&&!fill(parseInvoice(txt),'picture'))toast('The picture is attached. Type the items in');return}
     toast('Reading the invoice…');
-    let res;try{res=await readPdfInvoice(f)}catch(err){toast('Couldn’t read that PDF here. Try Paste invoice text, or type the items in');return}
+    let res;try{res=await readPdfInvoice(f)}catch(err){noteErr('PDF '+(f.type||'?')+' '+f.size+'b: '+(err&&err.message||err),'pdf',1);
+      toast(err&&err.load?(navigator.onLine===false?'The PDF reader isn’t on this phone yet. Connect to the internet and try again':'The PDF reader couldn’t start on this phone. The details are in Settings → About & privacy'):'That file couldn’t be opened as a PDF. Try Paste invoice text, or type the items in');return}
     let text=res.text;if(!text.trim()&&res.cans.length)text=await ocrRun(res.cans);
     const n=text.trim()?fill(parseInvoice(text),'PDF'):0;
     if(res.imgs.length){try{for(const data of res.imgs){const p={ref:oid,kind:'Receipt',data,date:today()};if(db)await db.collection('photos').doc(uid()).set(p);else await photoSave({id:uid(),...p})}fillPhotos($('#dBody .photos'));if(!n)toast('The invoice is attached. Type the items in')}catch(err){}}
@@ -2796,14 +2797,15 @@ function returnItem(rec){const s=rec.stock&&byId('stock',rec.stock);
     dlg.close();toast(`Return of ${money(a)} recorded`)}}
 /* ================= SAFETY NET ================= */
 let errT=0;const ERRK='wsErrors';
-function noteErr(msg,src){msg=String(msg||'');if(!msg||/ResizeObserver|Script error\.?$|^load$|NotAllowedError|AbortError/i.test(msg))return;
+function noteErr(msg,src,quiet){msg=String(msg||'');if(!msg||/ResizeObserver|Script error\.?$|^load$|NotAllowedError|AbortError/i.test(msg))return;
   try{const L=JSON.parse(localStorage.getItem(ERRK)||'[]');L.unshift({t:new Date().toISOString(),m:msg.slice(0,300),s:String(src||'').slice(0,120),p:location.hash});localStorage.setItem(ERRK,JSON.stringify(L.slice(0,20)))}catch(e){}
-  if(Date.now()-errT>10000){errT=Date.now();setTimeout(()=>toast('Something didn’t work there. Your records are safe; please try again'),50)}}
+  if(!quiet&&Date.now()-errT>10000){errT=Date.now();setTimeout(()=>toast('Something didn’t work there. Your records are safe; please try again'),50)}}
 window.addEventListener('error',e=>{if(e.target&&e.target!==window)return;noteErr(e.message,(e.filename||'').split('/').pop()+':'+e.lineno)});
 window.addEventListener('unhandledrejection',e=>noteErr(e.reason?.message||e.reason,'promise'));
 const errLog=()=>{try{return JSON.parse(localStorage.getItem(ERRK)||'[]')}catch(e){return[]}};
 /* ================= ABOUT, PRIVACY & ERASE ================= */
 /* ---- what's new: add an entry at the top for each update ---- */
+const BUILD='23 Nov 14:55';
 const CHANGES=[
  {v:'2.3',d:'2026-11-23',new:['<b>Calendar reminders</b> on your phone: tap the <b>bell</b> on the Calendar page. You get a morning summary on days with something on, a heads-up before jobs, invoices and deadlines are due, and a reminder the evening before a market. They show even when the app is closed, and tapping one opens the calendar.','Choose what you want reminding about (markets, jobs, approvals, invoices, servicing, birthdays, tax dates and your own entries) and when. Entries with a time can remind you shortly before. Your lock screen only shows that there’s a reminder, not what it’s about.'],
   fixed:['In the Android app, PDF invoices sometimes couldn’t be read, and never without the internet. They now read straight away, online or off.']},
@@ -2842,13 +2844,13 @@ let wnDone=false;function whatsNewCheck(){if(wnDone)return;let seen=null;try{see
   if(locked||dlg.open||document.querySelector('dialog[open]')){setTimeout(whatsNewCheck,2500);return}
   wnDone=true;try{localStorage.setItem(SEENK,cur)}catch(e){}whatsNew(seen||'1.6')}
 function aboutHTML(){const where=ONDEV?'on this phone':'on this device';
-  return `<p style="margin-top:0"><b>${esc(appName())}</b> · version ${APP_VER} · <a href="#" id="wnShow">What’s new</a></p>
+  return `<p style="margin-top:0"><b>${esc(appName())}</b> · version ${APP_VER} <span class="note">(build ${BUILD})</span> · <a href="#" id="wnShow">What’s new</a></p>
    <p><b>Your records stay ${where}.</b> There’s no sign-up, no advertising and no tracking, and nothing is sent to the app’s maker. Back up regularly: if this ${ONDEV?'phone is lost or the app is uninstalled':'device is lost or its browser data is cleared'}, the records go with it.</p>
    <p class="note">The app only goes online when you ask it to: opening a supplier link, sending an email or text, backing up to Google Drive, taking a Square payment, or making your first PDF or QR code${ONDEV?' (the Android app has these built in, so they also work offline)':' (the free tools for these download once)'}.</p>
    <p class="note">Tax features help you keep records for your accountant. They aren’t tax, legal or financial advice. Supplier details and prices were researched in November 2026; check with the supplier before ordering.</p>
    <h3 style="margin:16px 0 4px">Start fresh</h3><p class="note" style="margin:0 0 8px">Deletes every record and photo. Your settings (business details, logo and app lock) are kept. This can’t be undone, so make a backup first.</p>
    <button type="button" class="danger" id="eraseAll">Delete all my records…</button>${errLog().length?`<h3 style="margin:16px 0 4px">Problems noticed</h3><p class="note" style="margin:0 0 8px">${errLog().length} recent error${errLog().length===1?'':'s'}, most recently ${fmtD(errLog()[0].t.slice(0,10))}. If something keeps going wrong, copy these details to whoever helps you with the app.</p><div class="row"><button type="button" class="sm" id="errCopy">Copy error details</button><button type="button" class="sm ghost" id="errClear">Clear</button></div>`:''}`}
-function bindAbout(){const b=$('#aboutSet');if(!b)return;b.innerHTML=aboutHTML();$('#wnShow').onclick=e=>{e.preventDefault();whatsNew(null)};$('#eraseAll').onclick=eraseAsk;if($('#errCopy'))$('#errCopy').onclick=()=>copyText(`${appName()} ${APP_VER} · ${navigator.userAgent}\n`+errLog().map(x=>`${x.t} ${x.p} ${x.m} (${x.s})`).join('\n'));if($('#errClear'))$('#errClear').onclick=()=>{try{localStorage.removeItem(ERRK)}catch(e){}bindAbout();toast('Cleared')}}
+function bindAbout(){const b=$('#aboutSet');if(!b)return;b.innerHTML=aboutHTML();$('#wnShow').onclick=e=>{e.preventDefault();whatsNew(null)};$('#eraseAll').onclick=eraseAsk;if($('#errCopy'))$('#errCopy').onclick=()=>copyText(`${appName()} ${APP_VER} · build ${BUILD} · ${ONDEV?'Android app':'web'} · ${navigator.userAgent}\n`+errLog().map(x=>`${x.t} ${x.p} ${x.m} (${x.s})`).join('\n'));if($('#errClear'))$('#errClear').onclick=()=>{try{localStorage.removeItem(ERRK)}catch(e){}bindAbout();toast('Cleared')}}
 function eraseAsk(){const n=COLS.reduce((a,c)=>a+(S[c]||[]).length,0),np=S.photos.length;
   openDlg('Delete all my records?',`<p style="margin-top:0">This deletes <b>${fmtN(n)} record${n===1?'':'s'}</b>${np?` and <b>${fmtN(np)} photo${np===1?'':'s'}</b>`:''}: stock, sales, customers, jobs, money, tax records, everything. Settings are kept.</p><p><b>It can’t be undone.</b> If you might want them later, back up first.</p><label class="full" style="display:block;margin-top:10px">Type <b>DELETE</b> to confirm<input id="erTxt" autocomplete="off" autocapitalize="characters" style="margin-top:6px"></label>`,
    '<button type="button" id="erBack">Back up first</button><span class="sp"></span><button type="submit" class="danger" id="erGo" disabled>Delete everything</button>');
