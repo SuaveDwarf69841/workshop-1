@@ -48,6 +48,26 @@ for name, urls in libs.items():
                 open(os.path.join(L, name), "wb").write(data); print("Bundled", name); break
         except Exception as e:
             print("Couldn't fetch", u, e)
+# text reading from pictures (receipts that are only a picture): bundled so it works offline; if anything is missing the app downloads it when online
+try:
+    import json, shutil
+    tv = json.loads(get("https://data.jsdelivr.com/v1/packages/npm/tesseract.js/resolved?specifier=5"))["version"]
+    dep = json.loads(get("https://cdn.jsdelivr.net/npm/tesseract.js@%s/package.json" % tv))["dependencies"]["tesseract.js-core"]
+    cv = re.sub(r"[^0-9.]", "", dep)
+    T = os.path.join(L, "tess"); os.makedirs(T, exist_ok=True)
+    files = {"tesseract.min.js": "https://cdn.jsdelivr.net/npm/tesseract.js@%s/dist/tesseract.min.js" % tv,
+             "worker.min.js": "https://cdn.jsdelivr.net/npm/tesseract.js@%s/dist/worker.min.js" % tv,
+             "tesseract-core-simd-lstm.wasm.js": "https://cdn.jsdelivr.net/npm/tesseract.js-core@%s/tesseract-core-simd-lstm.wasm.js" % cv,
+             "tesseract-core-lstm.wasm.js": "https://cdn.jsdelivr.net/npm/tesseract.js-core@%s/tesseract-core-lstm.wasm.js" % cv,
+             "eng.traineddata.gz": "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz"}
+    for name, u in files.items():
+        data = get(u)
+        if len(data) < 1000: raise Exception("too small: " + name)
+        open(os.path.join(T, name), "wb").write(data)
+    print("Bundled picture reading (tesseract.js %s)" % tv)
+except Exception as e:
+    print("Picture reading not bundled; the app will download it when online:", e)
+    shutil.rmtree(os.path.join(L, "tess"), ignore_errors=True)
 try:
     page = os.path.join(A, "index.html"); html = open(page, encoding="utf-8").read()
     m = re.search(r'<link href="(https://fonts\.googleapis\.com/css2[^"]+)" rel="stylesheet">', html)
@@ -151,6 +171,8 @@ cat > "$B/app/src/main/AndroidManifest.xml" <<'EOF'
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <queries>
         <package android:name="com.squareup" />
@@ -175,6 +197,14 @@ cat > "$B/app/src/main/AndroidManifest.xml" <<'EOF'
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver
+            android:name=".Reminders"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="au.workshop.app.files"
@@ -246,6 +276,122 @@ cat > "$B/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml" <<'EOF'
 </adaptive-icon>
 EOF
 
+cat > "$B/app/src/main/java/au/workshop/app/Reminders.java" <<'EOF'
+package au.workshop.app;
+
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Calendar reminders: the app hands over a list of times and messages, and Android shows each one when it's due, even if the app is closed. */
+public class Reminders extends BroadcastReceiver {
+    static final String CHANNEL = "reminders";
+    static final String PREFS = "reminders";
+    static final String ACTION = "au.workshop.app.REMIND";
+
+    static void channel(Context c) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        NotificationChannel ch = new NotificationChannel(CHANNEL, "Calendar reminders", NotificationManager.IMPORTANCE_DEFAULT);
+        ch.setDescription("Markets, jobs, deadlines and reminders from your calendar");
+        nm.createNotificationChannel(ch);
+    }
+
+    static PendingIntent alarm(Context c, int id, String title, String body) {
+        Intent i = new Intent(c, Reminders.class);
+        i.setAction(ACTION);
+        i.putExtra("id", id);
+        i.putExtra("title", title);
+        i.putExtra("body", body);
+        return PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Replaces every scheduled reminder with the list given (JSON: [{id, at, title, body}]). */
+    static void schedule(Context c, String json) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        try {
+            JSONArray old = new JSONArray(p.getString("list", "[]"));
+            for (int k = 0; k < old.length(); k++) {
+                JSONObject o = old.getJSONObject(k);
+                am.cancel(alarm(c, o.getInt("id"), "", ""));
+            }
+        } catch (Exception e) {
+            // nothing was scheduled before
+        }
+        JSONArray keep = new JSONArray();
+        long now = System.currentTimeMillis();
+        try {
+            JSONArray a = new JSONArray(json);
+            for (int k = 0; k < a.length() && keep.length() < 200; k++) {
+                JSONObject o = a.getJSONObject(k);
+                long at = o.getLong("at");
+                if (at <= now) continue;
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(c, o.getInt("id"), o.optString("title"), o.optString("body")));
+                keep.put(o);
+            }
+        } catch (Exception e) {
+            // a bad list schedules nothing
+        }
+        p.edit().putString("list", keep.toString()).apply();
+    }
+
+    static boolean allowed(Context c) {
+        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return false;
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        return nm != null && nm.areNotificationsEnabled();
+    }
+
+    @Override
+    public void onReceive(Context c, Intent in) {
+        String a = in.getAction();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(a) || "android.intent.action.MY_PACKAGE_REPLACED".equals(a)) {
+            schedule(c, c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("list", "[]"));
+            return;
+        }
+        if (!ACTION.equals(a) || !allowed(c)) return;
+        channel(c);
+        int id = in.getIntExtra("id", 0);
+        String title = in.getStringExtra("title"), body = in.getStringExtra("body");
+        Intent open = new Intent(c, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        open.putExtra("open", "calendar");
+        PendingIntent tap = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(c, CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentTitle(title == null || title.isEmpty() ? "Workshop" : title)
+                .setContentText(body == null ? "" : body)
+                .setStyle(new Notification.BigTextStyle().bigText(body == null ? "" : body))
+                .setAutoCancel(true)
+                .setContentIntent(tap)
+                .setColor(0xFF5B2D8F)
+                .setCategory(Notification.CATEGORY_REMINDER)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(new Notification.Builder(c, CHANNEL)
+                        .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                        .setColor(0xFF5B2D8F)
+                        .setContentTitle("Workshop")
+                        .setContentText("You have a calendar reminder")
+                        .build())
+                .build();
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.notify(id, n);
+    }
+}
+EOF
+
 cat > "$B/app/src/main/java/au/workshop/app/MainActivity.java" <<'EOF'
 package au.workshop.app;
 
@@ -290,6 +436,7 @@ public class MainActivity extends Activity {
     private static final int PICK_FILE = 42;
     private static final int CAMERA_PERM = 43;
     private static final int SQ_CHARGE = 44;
+    private static final int NOTIF_PERM = 45;
     /** Last answer from Square, kept until the page collects it (survives the screen being rebuilt). */
     private static String squareAnswer = null;
     private PermissionRequest pendingCamera;
@@ -389,7 +536,16 @@ public class MainActivity extends Activity {
         if (state != null) {
             web.restoreState(state);
         } else {
-            web.loadUrl(START);
+            boolean cal = getIntent() != null && "calendar".equals(getIntent().getStringExtra("open"));
+            web.loadUrl(cal ? START + "#calendar" : START);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null && "calendar".equals(intent.getStringExtra("open")) && web != null) {
+            web.evaluateJavascript("location.hash='calendar'", null);
         }
     }
 
@@ -438,6 +594,11 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == NOTIF_PERM) {
+            boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            if (web != null) web.evaluateJavascript("window.notifResult&&window.notifResult('" + (ok ? "granted" : "denied") + "')", null);
+            return;
+        }
         if (requestCode != CAMERA_PERM || pendingCamera == null) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
             pendingCamera.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
@@ -746,6 +907,47 @@ public class MainActivity extends Activity {
                 return "share";
             } catch (Exception e) {
                 return "error";
+            }
+        }
+
+        /** Calendar reminders: replaces the phone's scheduled reminders with this list. */
+        @JavascriptInterface
+        public String remindersSet(String json) {
+            try {
+                Reminders.channel(MainActivity.this);
+                Reminders.schedule(MainActivity.this, json);
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        /** "granted", "asked" (the permission prompt is showing) or "blocked" (turned off in the phone's settings). */
+        @JavascriptInterface
+        public String remindersPermission() {
+            if (Reminders.allowed(MainActivity.this)) return "granted";
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, NOTIF_PERM));
+                return "asked";
+            }
+            return "blocked";
+        }
+
+        @JavascriptInterface
+        public String remindersAllowed() {
+            return Reminders.allowed(MainActivity.this) ? "yes" : "no";
+        }
+
+        /** Opens this app's notification settings, for when notifications have been turned off. */
+        @JavascriptInterface
+        public void remindersSettings() {
+            try {
+                Intent i = new Intent("android.settings.APP_NOTIFICATION_SETTINGS");
+                i.putExtra("android.provider.extra.APP_PACKAGE", getPackageName());
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception e) {
+                // no settings screen on this phone
             }
         }
 

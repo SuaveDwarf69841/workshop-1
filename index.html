@@ -680,6 +680,7 @@ main,dialog{overflow-wrap:break-word}
 :root.zq600 .setnav{position:static;display:grid!important;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px;overflow:visible}:root.zq600 .setnav button{width:100%;padding:0 8px}
 @media(max-width:600px){.item .r{white-space:normal}}
 :root.zq600 .item .r{white-space:normal}
+.calbell{padding:0 12px;min-width:44px;display:inline-grid;place-items:center}.calbell svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}.calbell.on svg{fill:currentColor;fill-opacity:.18}
 </style>
 </head>
 <body>
@@ -825,7 +826,7 @@ main,dialog{overflow-wrap:break-word}
 </section>
 
 <section id="v-calendar">
-  <div class="head"><div class="ht"><h2>Calendar</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button id="calIcs">Add to phone calendar</button><button class="pri" id="calAdd">Add</button></div></div>
+  <div class="head"><div class="ht"><h2>Calendar</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button id="calRem" class="calbell" aria-label="Reminders" title="Reminders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.8h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></button><button id="calIcs">Add to phone calendar</button><button class="pri" id="calAdd">Add</button></div></div>
   <div class="row" style="margin-bottom:12px"><div class="seg" id="calSeg"><button data-v="month" class="on">Month</button><button data-v="timeline">Job timeline</button><button data-v="list">Coming up</button></div>
    <div class="row" id="calNav" style="margin-left:auto;flex-wrap:nowrap"><button class="sm" id="calPrev" aria-label="Previous month">‹</button><b id="calTitle" style="min-width:140px;text-align:center"></b><button class="sm" id="calNext" aria-label="Next month">›</button><button class="sm ghost" id="calToday">Today</button></div></div>
   <div class="chips" id="calF" style="margin-bottom:12px"><button data-f="all" class="on">Everything</button><button data-f="markets">Markets</button><button data-f="jobs">Jobs &amp; approvals</button><button data-f="mine">Deadlines &amp; reminders</button><button data-f="bday">Birthdays</button><button data-f="svc">Services</button></div>
@@ -1599,7 +1600,7 @@ function calItems(){const out=[],t=today();
   return out.filter(x=>calFilter==='all'||(calFilter==='jobs'?['job','appr','inv'].includes(x.type):calFilter==='markets'?x.type==='market':calFilter==='bday'?x.type==='bday':calFilter==='mine'?['deadline','reminder','other'].includes(x.type):x.type==='svc')).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'').localeCompare(b.time||''))}
 const calChip=(x,i)=>`<button type="button" class="cchip c-${CALT[x.type][1]}${x.done?' done':''}${x.late?' late':''}" data-ci="${i}" title="${esc(CALT[x.type][0]+': '+x.title)}">${x.time?`<b>${esc(x.time)}</b> `:''}${esc(x.title)}</button>`;
 let calShown=[];
-function renderCalendar(){$$('#calSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===calView));$$('#calF button').forEach(b=>b.classList.toggle('on',b.dataset.f===calFilter));
+function renderCalendar(){$('#calRem').classList.toggle('on',!!(S.settings.rem||{}).on);$$('#calSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===calView));$$('#calF button').forEach(b=>b.classList.toggle('on',b.dataset.f===calFilter));
   const all=calItems();calShown=all;const idx=new Map(all.map((x,i)=>[x,i]));const t=today();
   const [y,m]=calMonth.split('-').map(Number),first=new Date(y,m-1,1);$('#calTitle').textContent=first.toLocaleDateString('en-AU',{month:'long',year:'numeric'});
   $('#calNav').style.display=calView==='month'?'':'none';
@@ -1637,6 +1638,71 @@ $('#calIcs').onclick=async()=>{if(await saveFile(appName()+' calendar.ics',calIC
 $('#calBody').onclick=e=>{const c=e.target.closest('[data-ci]');if(c){e.stopPropagation();const x=calShown[+c.dataset.ci];if(x)x.open();return}
   if(e.target.id==='calAddDay'){calAddMenu(calDay);return}
   const d=e.target.closest('[data-day]');if(d){calDay=d.dataset.day;if(d.classList.contains('other'))calMonth=calDay.slice(0,7);renderCalendar();if(innerWidth<900)$('.cagenda')?.scrollIntoView({behavior:'smooth',block:'nearest'})}};
+
+/* ================= CALENDAR REMINDERS (phone notifications) ================= */
+const REM_DEF={on:false,time:'08:00',before:30,ahead:3,eve:true,types:{market:true,job:true,appr:true,inv:true,svc:true,bday:true,mine:true,tax:true}};
+const remCfg=()=>{const r=S.settings.rem||{};return {...REM_DEF,...r,types:{...REM_DEF.types,...(r.types||{})}}};
+const remBridge=()=>{try{return !!(window.AndroidBridge&&AndroidBridge.remindersSet)}catch(e){return false}};
+const remAllowed=()=>{try{return AndroidBridge.remindersAllowed?AndroidBridge.remindersAllowed()!=='no':true}catch(e){return true}};
+const remHash=s=>{let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return (h&0x7fffffff)||1};
+const remAt=(d,hm)=>{const[y,m,dd]=d.split('-').map(Number),[h,mi]=String(hm||'08:00').split(':').map(Number);return new Date(y,m-1,dd,h||0,mi||0).getTime()};
+const remGroup=x=>x.tax?'tax':['deadline','reminder','other'].includes(x.type)?'mine':x.type;
+const remHM=hm=>{const[h,mi]=String(hm).split(':').map(Number);return isNaN(h)?String(hm):`${(h%12)||12}${mi?':'+String(mi).padStart(2,'0'):''}${h<12?'am':'pm'}`};
+const remLabel=x=>(x.time?remHM(x.time)+' ':'')+({market:'Market: ',job:'Job due: '}[x.type]||'')+x.title;
+function remPlan(now){const c=remCfg();if(!c.on)return [];now=now||Date.now();const t=today(),end=addDays(t,45),keep=calFilter;
+  let all;try{calFilter='all';all=calItems()}finally{calFilter=keep}
+  const want=all.filter(x=>c.types[remGroup(x)]!==false),out=[],add=(key,at,title,body)=>{if(at>now+30000)out.push({id:remHash(key),at,title,body})};
+  const open=want.filter(x=>!x.done&&x.date>=t&&x.date<=end),ah=num(c.ahead);
+  /* 1. one morning notification: what's on today, plus a heads-up for things due in a few days */
+  const by={},soon={},day=d=>new Date(d+'T00:00').toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'short'});
+  open.forEach(x=>(by[x.date]=by[x.date]||[]).push(x));
+  if(ah>0)open.filter(x=>['deadline','job','appr','inv'].includes(x.type)&&x.date>t).forEach(x=>{const d=addDays(x.date,-ah);if(d>=t)(soon[d]=soon[d]||[]).push(x)});
+  const late=want.filter(x=>x.late&&!x.done&&x.date<t).length,when=ah===1?'tomorrow':ah===7?'in a week':`in ${ah} days`;
+  if(late&&!by[t]&&!soon[t])add('late|'+t,remAt(t,c.time),`${late} overdue`,'Open the calendar to catch up.');
+  [...new Set([...Object.keys(by),...Object.keys(soon)])].forEach(d=>{const xs=by[d]||[],ys=soon[d]||[],lines=xs.map(remLabel);
+    if(xs.length===1)lines[0]=xs[0].sub||CALT[xs[0].type][0];
+    if(!xs.length&&ys.length===1)lines.push(`${CALT[ys[0].type][0]} on ${day(ys[0].date)}${ys[0].sub?' · '+ys[0].sub:''}`);
+    else ys.forEach(y=>lines.push(`Due ${when} (${day(y.date)}): ${y.title}`));
+    if(d===t&&late)lines.push(late+' overdue: open the calendar to catch up');
+    const title=xs.length===1?'Today: '+remLabel(xs[0]):xs.length?`Today: ${xs.length} things on`:ys.length===1?`Due ${when}: ${ys[0].title}`:`${ys.length} things due ${when}`;
+    add('day|'+d,remAt(d,c.time),title,lines.join('\n'))});
+  /* 2. timed entries, a little before */
+  if(num(c.before)>0)open.filter(x=>x.time&&x.rec).forEach(x=>add('time|'+x.rec.id+'|'+x.date+x.time,remAt(x.date,x.time)-num(c.before)*60000,x.title,`At ${remHM(x.time)}${x.sub?' · '+x.sub:''}`));
+  /* 3. markets: the evening before */
+  if(c.eve)open.filter(x=>x.type==='market').forEach(x=>add('eve|'+x.date+'|'+x.title,remAt(addDays(x.date,-1),'18:00'),'Market tomorrow: '+x.title,'Check your stock, float, card reader and tags.'+(x.sub?' '+x.sub+'.':'')));
+  const seen=new Set();return out.sort((a,b)=>a.at-b.at).filter(r=>!seen.has(r.id)&&seen.add(r.id)).slice(0,90)}
+let remLast=null,remT=0;
+function remSync(force){if(!remBridge())return;clearTimeout(remT);remT=setTimeout(()=>{try{const j=JSON.stringify(remPlan());if(!force&&j===remLast)return;remLast=j;AndroidBridge.remindersSet(j)}catch(e){}},force?0:2500)}
+function remBootCheck(){if(!remBridge()||!remCfg().on||remAllowed())return;let k;try{k=localStorage.getItem('wsRemAsk')}catch(e){}if(k)return;try{localStorage.setItem('wsRemAsk','1')}catch(e){}
+  openDlg('Allow reminders?',`<p>Calendar reminders are switched on, but this phone hasn’t allowed notifications from the app yet.</p>`,`<button type="button" id="rbNo">Turn reminders off</button><span class="sp"></span><button type="button" class="pri" id="rbYes">Allow</button>`);
+  $('#rbNo').onclick=async()=>{await putSettings({rem:{...remCfg(),on:false}});dlg.close();remSync(true);toast('Reminders turned off')};
+  $('#rbYes').onclick=()=>{dlg.close();let r;try{r=AndroidBridge.remindersPermission()}catch(e){r='blocked'}if(r==='asked')window.notifResult=v=>{window.notifResult=null;toast(v==='granted'?'Reminders allowed':'Reminders stay off until you allow notifications')};else if(r!=='granted'){try{AndroidBridge.remindersSettings()}catch(e){}}}}
+function remSettings(){const c=remCfg(),app=remBridge();
+  if(!app){openDlg('Reminders',`<p>Reminders pop up on your phone for markets, jobs, deadlines and anything else on the calendar, even when the app is closed.</p><p class="note">They work in the Android app. In a web browser, use <b>Add to phone calendar</b> instead: your phone’s own calendar can then remind you.</p>`,'');return}
+  const T=[['market','Markets'],['job','Jobs due'],['appr','Pieces out on approval'],['inv','Unpaid invoices'],['svc','Equipment servicing'],['bday','Customer birthdays and anniversaries'],['mine','Your own deadlines and reminders'],['tax','Tax and BAS dates']];
+  openDlg('Reminders',`<div class="form">
+    ${c.on&&remAllowed()===false?`<p class="full" style="margin:0;padding:10px 12px;border-radius:10px;background:var(--soft)"><b>Your phone is blocking these.</b> Tap Save to allow them again.</p>`:''}<label class="check full"><input type="checkbox" id="rmOn" ${c.on?'checked':''}> <b>Send me reminders</b></label>
+    <div id="rmMore" class="full" style="display:${c.on?'contents':'none'}">
+    <label>Morning summary at<input type="time" id="rmTime" value="${esc(c.time)}"></label>
+    <label>Heads-up before due dates<select id="rmAhead">${[[0,'None'],[1,'1 day before'],[3,'3 days before'],[7,'A week before']].map(([v,l])=>`<option value="${v}"${num(c.ahead)===v?' selected':''}>${l}</option>`).join('')}</select></label>
+    <label>Entries with a time<select id="rmBefore">${[[0,'At the morning summary only'],[15,'15 minutes before'],[30,'30 minutes before'],[60,'1 hour before']].map(([v,l])=>`<option value="${v}"${num(c.before)===v?' selected':''}>${l}</option>`).join('')}</select></label>
+    <label class="check"><input type="checkbox" id="rmEve" ${c.eve?'checked':''}> Remind me the evening before a market</label>
+    <fieldset class="full" style="border:0;padding:0;margin:4px 0 0"><legend class="note" style="margin-bottom:4px">Remind me about</legend>${T.map(([k,l])=>`<label class="check"><input type="checkbox" data-rt="${k}" ${c.types[k]!==false?'checked':''}> ${l}</label>`).join('')}</fieldset>
+    </div></div><p class="note" id="rmNote" style="margin-top:10px">Reminders are planned 6 weeks ahead and topped up each time you open the app.</p>`,
+    `<button type="button" id="rmTest">Send a test</button><span class="sp"></span><button type="button" class="pri" id="rmSave">Save</button>`);
+  $('#rmOn').onchange=e=>{$('#rmMore').style.display=e.target.checked?'contents':'none'};
+  const read=()=>({on:$('#rmOn').checked,time:$('#rmTime').value||'08:00',ahead:num($('#rmAhead').value),before:num($('#rmBefore').value),eve:$('#rmEve').checked,types:Object.fromEntries($$('[data-rt]').map(b=>[b.dataset.rt,b.checked]))});
+  const perm=()=>new Promise(res=>{let r;try{r=AndroidBridge.remindersPermission()}catch(e){r='blocked'}
+    if(r==='granted')return res(true);
+    if(r==='asked'){window.notifResult=v=>{window.notifResult=null;res(v==='granted')};return}
+    res(false)});
+  const blocked=()=>{openDlg('Notifications are turned off',`<p>Your phone is blocking notifications from this app, so reminders can’t show.</p><p class="note">Open the app's notification settings and turn on <b>Calendar reminders</b>, then come back and save again.</p>`,`<span class="sp"></span><button type="button" class="pri" id="rmOpenSet">Open settings</button>`);$('#rmOpenSet').onclick=()=>{try{AndroidBridge.remindersSettings()}catch(e){}dlg.close()}};
+  $('#rmTest').onclick=async()=>{if(!await perm())return blocked();const at=Date.now()+8000;try{AndroidBridge.remindersSet(JSON.stringify([...JSON.parse(remLast||'[]'),{id:remHash('test'),at,title:'Reminders are on',body:'This is how your calendar reminders will look.'}]))}catch(e){}remLast=null;toast('A test reminder will pop up in a few seconds');setTimeout(()=>remSync(true),12000)};
+  $('#rmSave').onclick=async()=>{const v=read();if(v.on&&!await perm()){blocked();return}
+    await putSettings({rem:v});dlg.close();remSync(true);
+    if(!v.on){toast('Reminders turned off');return}
+    const n=remPlan().length;toast(n?`Reminders on · ${n} planned in the next 6 weeks`:'Reminders on · nothing coming up yet')}}
+$('#calRem').onclick=remSettings;
 
 /* ================= MARKET MODE ================= */
 let cart=[],mkEv='',mkLast='';
@@ -2451,16 +2517,24 @@ const ordLines=g=>S.ledger.filter(x=>x.grp===g).sort((a,b)=>num(a.oIdx)-num(b.oI
 const r2=v=>Math.round(num(v)*100)/100;
 const fmtE=v=>{const r=Math.round(num(v)*10000)/10000;return Math.abs(r*100-Math.round(r*100))<1e-6?r.toFixed(2):String(r)};
 const JSQR=[...(ONDEV?['lib/jsQR.js']:[]),'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js','https://unpkg.com/jsqr@1.4.0/dist/jsQR.js'];
+const TESS=[...(ONDEV?['lib/tess/tesseract.min.js']:[]),'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js','https://unpkg.com/tesseract.js@5/dist/tesseract.min.js'];
 const PDFJS=[...(ONDEV?['lib/pdf.min.js']:[]),'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs','https://unpkg.com/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs'];
 async function loadPdfJs(){if(window._pdfjs)return window._pdfjs;let err;for(const u of PDFJS){try{const m=await import(u);m.GlobalWorkerOptions.workerSrc=u.replace(/pdf\.min\.(m?js)$/,'pdf.worker.min.$1');window._pdfjs=m;return m}catch(e){err=e}}throw err||new Error('PDF reader unavailable')}
 function grayJpeg(c){const x=c.getContext('2d'),im=x.getImageData(0,0,c.width,c.height),d=im.data;for(let i=0;i<d.length;i+=4){const g=d[i]*.299+d[i+1]*.587+d[i+2]*.114;d[i]=d[i+1]=d[i+2]=g}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',.7)}
-async function readPdfInvoice(file){const pdfjs=await loadPdfJs(),doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,lines=[],imgs=[];
+/* reading text from a picture (a photo, screenshot or a PDF that is only a picture) */
+function ocrPrep(src){const k=Math.min(3.5,Math.max(1,2400/src.width)),c=document.createElement('canvas');c.width=Math.round(src.width*k);c.height=Math.round(src.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality='high';g.drawImage(src,0,0,c.width,c.height);return c}
+async function ocrCanvases(cs,prog){await loadAny(TESS);let opt={};
+  if(ONDEV){const ok=await fetch('lib/tess/worker.min.js',{method:'HEAD'}).then(r=>r.ok).catch(()=>false);if(ok){const b=new URL('lib/tess/',location.href).href;opt={workerPath:b+'worker.min.js',corePath:b,langPath:b,workerBlobURL:false}}}
+  const w=await window.Tesseract.createWorker('eng',1,{...opt,logger:m=>{if(prog&&m&&m.status)prog(m)}});try{await w.setParameters({tessedit_pageseg_mode:'4',preserve_interword_spaces:'1'})}catch(e){}let out='';
+  try{for(const c of cs){const r=await w.recognize(c);out+=(r?.data?.text||'')+'\n'}}finally{try{await w.terminate()}catch(e){}}return out}
+async function imgToCanvas(file){const u=URL.createObjectURL(file);try{const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);return c}finally{URL.revokeObjectURL(u)}}
+async function readPdfInvoice(file){const pdfjs=await loadPdfJs(),doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,lines=[],imgs=[],cans=[];
   for(let i=1;i<=Math.min(doc.numPages,6);i++){const pg=await doc.getPage(i),tc=await pg.getTextContent(),rows=[];
     tc.items.forEach(it=>{if(!it.str||!it.str.trim())return;const y=it.transform[5],x=it.transform[4];let r=rows.find(r=>Math.abs(r.y-y)<=3);if(!r){r={y,parts:[]};rows.push(r)}r.parts.push({x,s:it.str.trim()})});
     rows.sort((a,b)=>b.y-a.y).forEach(r=>lines.push(r.parts.sort((a,b)=>a.x-b.x).map(p=>p.s).join('   ')));
     if(i<=3){const v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.min(2.5,1600/v1.width)}),c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
-      try{await pg.render({canvas:c,canvasContext:ctx,viewport:vp}).promise;imgs.push(grayJpeg(c))}catch(e){}}}
-  return{text:lines.join('\n'),imgs}}
+      try{await pg.render({canvas:c,canvasContext:ctx,viewport:vp}).promise;cans.push(ocrPrep(c));imgs.push(grayJpeg(c))}catch(e){}}}
+  return{text:lines.join('\n'),imgs,cans}}
 /* read invoice text into items; works on text from a PDF or pasted from an email */
 const MONEY_RX=/-?\(?\$\s?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?\)?|-?\b\d{1,3}(?:,\d{3})*\.\d{2}\b/g;
 const mval=t=>{const n=parseFloat(String(t).replace(/[^0-9.]/g,''))||0;return /^-|\(/.test(String(t).trim())?-n:n};
@@ -2484,7 +2558,28 @@ function parseLocInvoice(T){const L=T.split('\n').map(l=>l.replace(/[\uE000-\uF8
     for(const[k,v]of parts){if(k==='t'){const t=v.trim().replace(/^(?:[^\w(]+|[a-z])\s+(?=[A-Z])/,'');if(!t||!/[a-z]{2}/i.test(t))continue;if(B.qty!=null&&B.amts.length>=2&&/^[A-Z]/.test(t)&&t.split(' ').length>=3)close();B.name.push(t)}
       else if(k==='q')B.qty=v;else if(k==='a'){if(v!=null)B.amts.push(v)}else if(k==='r')B.ref=v}}
   close();return items.length||refunded.length?{items,refunded}:null}
-function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:0,ref:'',abn:'',date:'',first:''};const T=String(text||'').replace(/\r/g,'');
+/* Shop app (Shopify) receipts: "Receipt", "Order #1234 • date", then each item's name, its line total, maybe a variant line and "×qty" */
+function shopJunk(t){let k=t.trim().split(/\s+/);while(k.length>1){const a=k[0],L=a.replace(/[^A-Za-z]/g,'');if((/^[1Il|]$/.test(a)&&/^[a-z]/.test(k[1]))||(!L&&!/\d/.test(a))||(a.length<=3&&/[^A-Za-z0-9]/.test(a))||(L.length===1&&a.length<=2))k.shift();else break}return k.join(' ').replace(/^[^A-Za-z0-9(#]+/,'').trim()}
+function parseShopReceipt(T){if(!/^\s*receipt\s*$/im.test(T)||!/order\s*#\s*\d{3,}/i.test(T)||!/^\s*subtotal\b/im.test(T))return null;
+  const L=T.split('\n').map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean);let i=L.findIndex(l=>/order\s*#\s*\d{3,}/i.test(l));const end=L.findIndex((l,j)=>j>i&&/^subtotal\b/i.test(l));if(i<0||end<0)return null;
+  const AM=/^(.*?)\s*(?:(USD|AUD|CAD|NZD|EUR|GBP|US|A)\s?\$?|\$)\s?(\d[\d,]*(?:[.,]\d{1,2})?)\s*$/i,AM2=/^(.*?[A-Za-z)\]].*?)\s+([3S8s§]?)(\d{1,4}\.\d{2})\s*$/,items=[];let cur=null,cy='';
+  const amt=v=>{let t=v.replace(/,(?=\d{3}\b)/g,'');if(/,\d{2}$/.test(t))t=t.replace(/,(\d{2})$/,'.$1');if(!/\./.test(t)&&t.length>=3)t=t.slice(0,-2)+'.'+t.slice(-2);return parseFloat(t)||0};
+  const close=()=>{if(cur&&cur.amt>0&&cur.name.length){const nm=cur.name.join(' ').replace(/\s+-\s*$/,'').replace(/\s+/g,' ').trim(),q=cur.qty||1;items.push({desc:(nm+(cur.vr?' – '+cur.vr:'')).slice(0,120),qty:q,each:+(cur.amt/q).toFixed(4),amt:cur.amt,alt:cur.alt})}cur=null};
+  for(const raw of L.slice(i+1,end)){const l=raw.replace(/\b([A-Z]{1,3}\$?)\s?O(?=[.,]\d\d\b)/g,'$10').replace(/\$\s?O(?=[.,]\d\d\b)/g,'$0');
+    const q=/^[x×X]\s?(\d{1,4})$/.exec(l);if(q){if(cur&&cur.amt!=null){cur.qty=+q[1];cur.qd=1}continue}
+    let a=AM.exec(l);if(!a){const b=AM2.exec(l);if(b){const s=/^[S§]$/i.test(b[2]);a=[b[0],b[1],'',s?b[3]:b[2]+b[3]];if(b[2]&&!s)a.alt=parseFloat(b[3])}}if(a){if(cur&&cur.amt!=null)close();if(!cur)cur={name:[],amt:null,qty:1,vr:''};const pre=shopJunk(a[1]);if(pre)cur.name.push(pre);cur.amt=amt(a[3]);cur.alt=a.alt;if(a[2]&&/^(USD|US)$/i.test(a[2]))cy='USD';else if(a[2]&&/^(CAD|NZD|EUR|GBP)$/i.test(a[2]))cy=a[2].toUpperCase();continue}
+    const t=shopJunk(l);if(!t||!/[A-Za-z0-9]/.test(t))continue;
+    if(!cur){cur={name:[t],amt:null,qty:1,vr:''};continue}
+    if(cur.amt==null){cur.name.push(t);continue}
+    if(!cur.vr&&!cur.qd&&(/^[\d(]/.test(t)||/^[a-z]/.test(t)||t.length<=12)){cur.vr=t;continue}
+    close();cur={name:[t],amt:null,qty:1,vr:''}}
+  close();{/* a "$" read as 3, S or 8 makes one price far too big: the subtotal shows which */
+    const sl=L.find(l=>/^subtotal\b/i.test(l)),sm=sl&&/(\d[\d,]*[.,]\d{2})\s*$/.exec(sl),sub=sm?amt(sm[1]):0;
+    if(sub){const tot=items.reduce((a,x)=>a+x.amt,0);if(Math.abs(tot-sub)>0.015){const f=items.find(x=>x.alt!=null&&Math.abs(tot-x.amt+x.alt-sub)<0.015);if(f){f.amt=f.alt;f.each=+(f.alt/f.qty).toFixed(4)}}}
+    items.forEach(x=>{delete x.amt;delete x.alt})}
+  const st=L.findIndex(l=>/^store$/i.test(l));let store='';if(st>=0&&L[st+1]){let k=L[st+1].split(' ').map(t=>t.replace(/[~"“”‘’(){}|\\[\]]/g,'')).filter(Boolean);while(k.length>2&&(/^[A-Z]{1,4}$/.test(k[0])||/^[A-Za-z]$/.test(k[0])||!/[A-Za-z]{2}/.test(k[0])))k.shift();store=shopJunk(k.join(' '))}
+  return items.length?{items,cur:cy,store}:null}
+function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:0,ref:'',abn:'',date:'',first:''};const T=String(text||'').replace(/\r/g,'').replace(/\b(USD|AUD|CAD|NZD|EUR|GBP)\s?(\$?)\s?O(?=[.,]\d\d\b)/g,'$1 $20').replace(/\b(USD|AUD|CAD|NZD|EUR|GBP)(?=\$?\d)/g,'$1 ');
   {const f=T.split('\n').map(l=>l.trim().split(/\s{3,}/)[0].replace(/\b(tax\s+invoice|invoice|receipt|order\s+confirmation)\b.*$/gi,'').replace(/\s+/g,' ').trim()).find(l=>/[a-z]{3}/i.test(l)&&!/\d{3}|@|www\.|http|abn|page|^(item|qty|description|product|date|bill|ship|sold)\b/i.test(l));if(f&&f.length<=60)out.first=f}
   const ab=T.match(/A\.?B\.?N\.?[:\s]*((?:\d\s*){11})/i);if(ab&&abnOK(ab[1]))out.abn=fmtABN(ab[1]);
   const rf=T.match(/(?:tax\s+invoice|invoice|order|receipt)\s*(?:no\.?|number|num|#|id)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/i)||T.match(/\b(?:web|order|invoice)\s*(?:no\.?|number)\s*[:#]?\s*#?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/i);if(rf)out.ref=rf[1];
@@ -2508,6 +2603,7 @@ function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:
     if(/^total\s*[:\-]?\s*(aud\s*)?\(?-?\$?\s?\d/.test(lo)){out.totalExact=Math.abs(last)}
     if(/\b(grand\s+total|total\s+(inc|incl|including|aud|due|paid|amount)|amount\s+(due|paid|payable)|balance\s+due|invoice\s+total|order\s+total|^total\b|\btotal$|\btotal\s*:)/.test(lo)){out.total=Math.max(out.total,Math.abs(last));continue}
     if(/\b(gst|tax)\b/.test(lo)&&vals.length<=2&&line.replace(MONEY_RX,'').replace(/[^a-z]/gi,'').length<30){out.gst=Math.max(out.gst,Math.abs(last));continue}
+    if(/\b(including|includes|incl\.?)\b.*\bin\s+(taxes|tax|gst)\b|\bgst\s+included\b/.test(lo)){out.gst=Math.abs(last);out.gstIn=true;continue}
     if(/\bnet\s+(total|payment|paid)\b/.test(lo)){out.net=Math.abs(last);continue}
     if(/\brefund(ed)?\b/.test(lo)&&vals.length<=2&&line.replace(MONEY_RX,'').replace(/[^a-z]/gi,'').length<30){out.refund=(out.refund||0)+Math.abs(last);continue}
     if(/\b(paid|payment|visa|mastercard|amex|paypal|afterpay|eftpos|card ending|change|tendered|refund)\b/.test(lo))continue;
@@ -2530,6 +2626,9 @@ function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:
     if(desc.length<3||/^(description|item|product|qty|quantity)\b/i.test(desc))continue;
     if(!(each>0))continue;out.items.push({desc:desc.slice(0,120),qty,each});wrapOK=true}
   const lo=parseLocInvoice(T);if(lo){out.items=lo.items;out.refunded=lo.refunded}
+  const sr=!lo&&parseShopReceipt(T);if(sr){out.items=sr.items;if(sr.cur)out.cur=sr.cur;if(sr.store)out.store=sr.store;
+    /* a screenshot often stops before the Total line: subtotal and shipping still give it */
+    if(!out.total&&out.sub)out.total=Math.round((out.sub+num(out.ship)-num(out.disc))*100)/100}
   return out}
 /* where an item goes as well as Money: nothing else, stock, or the equipment list */
 const EQ_CATS=['Equipment','Tools','Safety gear'],STOCK_CATS=['Rough','Silver & metals','Findings & chain'],CONS_CATS=['Consumables','Enamels'];
@@ -2568,7 +2667,7 @@ function orderEdit(g,preset){const ex=g?ordLines(g):[],its=ex.filter(x=>!x.oRet)
      <div class="oig"><label>Qty<input data-f="qty" type="number" inputmode="decimal" min="0" step="any" value="${esc(r.qty)}"></label><label>Price each<input data-f="each" type="number" inputmode="decimal" step="any" value="${esc(r.each)}" placeholder="0.00"></label><label class="oicat">Category<select data-f="cat">${catOpts(r.cat)}</select></label></div>
      <div class="odl">${destSel(r,i)}</div></div>`;
   openDlg(isNew?'New order':'Order'+(h.supplier?' from '+h.supplier:''),`<p class="note" style="margin-top:0">One invoice with several items. Each item keeps its own category, and postage and discounts are shared across them, so the items always add up to what you paid.${tipBtn('order')}</p>
-   <div class="row" style="margin:0 0 8px"><label class="btn" style="display:inline-flex;align-items:center">Read a PDF invoice<input type="file" id="oPdf" accept="application/pdf,.pdf" hidden></label><button type="button" id="oPaste">Paste invoice text</button></div>
+   <div class="row" style="margin:0 0 8px"><label class="btn" style="display:inline-flex;align-items:center">Read an invoice or receipt<input type="file" id="oPdf" accept="application/pdf,.pdf,image/*" hidden></label><button type="button" id="oPaste">Paste invoice text</button></div>
    <div id="oReview"></div><div id="oStat"></div>
    <div class="form"><label>Date<input type="date" name="date" value="${esc(H0.date)}"></label><label>Supplier<input name="supplier" list="supDL" value="${esc(H0.supplier)}" autocomplete="off"></label>
     <label>Supplier ABN<input name="abn" inputmode="numeric" value="${esc(H0.abn)}" placeholder="From the tax invoice"></label><label>Invoice / order no.<input name="ref" value="${esc(H0.ref)}"></label>
@@ -2596,7 +2695,7 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
   const addGst=()=>{const k=sum();const net=k.B+k.sh-k.dc;if(!(net>0))return;const f=k.inv/net;rows.forEach(r=>{if(num(r.each))r.each=fmtE(num(r.each)*f)});if(k.sh)F('ship').value=r2(k.sh*f).toFixed(2);if(k.dc)F('disc').value=r2(k.dc*f).toFixed(2);draw();renderReview();toast('GST added to each price')};
   $('#oSum').onclick=e=>{if(e.target.closest('[data-addgst]'))addGst()};$('#oStat').onclick=$('#oSum').onclick;
   /* the check screen shown after reading an invoice */
-  let review=false,revNote='';const renderReview=()=>{const R=$('#oReview');if(!review){R.innerHTML='';return}
+  let review=false,revNote='',ocrUsed=false;const renderReview=()=>{const R=$('#oReview');if(!review){R.innerHTML='';return}
     R.innerHTML=`<div class="card orev"><b>Found ${rows.length} item${rows.length===1?'':'s'}.</b> Where should each one go?${revNote}<div class="hist" style="margin-top:8px">${rows.map((r,i)=>`<div class="orv"><span><b>${esc(r.desc)}</b><br><small>${fmtN(num(r.qty))} × ${cs(r.each)} · ${esc(r.cat)}</small></span>${destSel(r,i)}</div>`).join('')}</div>
       <div class="row" style="margin-top:10px"><button type="button" class="pri sm" id="oRevOk">Looks right</button></div></div>`;
     $('#oRevOk').onclick=()=>{review=false;renderReview();$('#oRows').scrollIntoView({block:'start',behavior:'smooth'})}};
@@ -2618,7 +2717,7 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
   F('abn').addEventListener('blur',()=>{const v=F('abn').value;if(v&&!abnOK(v))toast('That ABN doesn’t look right: check the digits');else if(v)F('abn').value=fmtABN(v)});
   F('supplier').addEventListener('change',()=>{const s=S.suppliers.find(x=>x.name.toLowerCase()===F('supplier').value.trim().toLowerCase());if(s?.abn&&!F('abn').value)F('abn').value=s.abn});
   const fill=(p,src)=>{const items=p.items.filter(x=>x.desc);{const n0=items.reduce((a,x)=>a+num(x.qty)*num(x.each),0)+p.ship-p.disc,ok=c=>c>0&&(Math.abs(c-n0)<0.06||Math.abs(c-n0*1.1)<0.06||(p.gst&&Math.abs(c-n0-p.gst)<0.06));
-      const cands=[p.net,p.totalExact,p.total,p.refund&&p.total?p.total-p.refund:0,p.refund&&p.paid?p.paid-p.refund:0].filter(c=>c>0).map(c=>+c.toFixed(2));p.total=cands.find(ok)||p.net||p.totalExact||p.total||0}revNote=(p.refunded||[]).length?`<p class="note" style="margin:6px 0 0">Refunded by the supplier, so not added: ${p.refunded.map(r=>`${esc(r.desc)} × ${r.qty}`).join('; ')}.</p>`:'';if(!items.length&&!p.total){toast(`Couldn’t find any items in that ${src}. Type them in, or try pasting the text`);return 0}
+      const cands=[p.net,p.totalExact,p.total,p.refund&&p.total?p.total-p.refund:0,p.refund&&p.paid?p.paid-p.refund:0].filter(c=>c>0).map(c=>+c.toFixed(2));p.total=cands.find(ok)||p.net||p.totalExact||p.total||0}revNote=(ocrUsed?'<p class="note" style="margin:6px 0 0">Read from a picture, so check each name and price against the receipt.</p>':'')+((p.refunded||[]).length?`<p class="note" style="margin:6px 0 0">Refunded by the supplier, so not added: ${p.refunded.map(r=>`${esc(r.desc)} × ${r.qty}`).join('; ')}.</p>`:'');if(!items.length&&!p.total){toast(`Couldn’t find any items in that ${src}. Type them in, or try pasting the text`);return 0}
     let ship=p.ship,disc=p.disc,gstAdded=false;const sup=F('supplier').value;
     let nw=items.map(x=>{const c=catFor(x.desc)||'Tools';return{desc:x.desc,qty:x.qty,each:x.each,cat:c,dest:destFor(c),area:ordArea(x.desc)}});
     const B0=nw.reduce((a,x)=>a+num(x.qty)*num(x.each),0),net=B0+ship-disc;
@@ -2628,15 +2727,24 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
     if(ship&&!F('ship').value)F('ship').value=r2(ship).toFixed(2);if(disc&&!F('disc').value)F('disc').value=r2(disc).toFixed(2);if(p.total&&!F('total').value)F('total').value=r2(p.total).toFixed(2);
     if(p.ref&&!F('ref').value)F('ref').value=p.ref;if(p.abn&&!F('abn').value)F('abn').value=p.abn;if(p.date&&isNew&&p.date<=today())F('date').value=p.date;
     if(!sup&&p.abn){const s=S.suppliers.find(x=>String(x.abn||'').replace(/\D/g,'')===p.abn.replace(/\D/g,''));if(s)F('supplier').value=s.name}
-    if(!F('supplier').value&&src==='PDF'&&p.first)F('supplier').value=p.first;
+    if(!F('supplier').value&&p.store)F('supplier').value=p.store;if(!F('supplier').value&&src==='PDF'&&p.first)F('supplier').value=p.first;
+    if(p.cur&&p.cur!=='AUD'&&CURS.includes(p.cur)&&!fxOn()){$('#oCur').style.display='';F('cur').value=p.cur;$('#oCurL').textContent='Invoice in '+p.cur;if(p.total&&F('total').value===r2(p.total).toFixed(2)){}}
     draw();review=items.length>0;renderReview();const k=sum();
     toast(!items.length?'No items found, but the total was filled in':gstAdded?'The prices on this invoice were before GST, so GST has been added to each':k.inv!==null&&Math.abs(k.inv-k.tot)<0.015?`Found ${items.length} item${items.length===1?'':'s'}, and they match the total`:`Found ${items.length} item${items.length===1?'':'s'}. Check them against the invoice`);
     $('#oReview').scrollIntoView({block:'start',behavior:'smooth'});return items.length};
-  $('#oPdf').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;toast('Reading the invoice…');lockGrace=Date.now();
+  const ocrRun=async cans=>{let last=0;const t0=Date.now();toast('Reading the text in the picture… The first time can take up to a minute.');
+    try{const txt=await ocrCanvases(cans,m=>{if(m.status==='recognizing text'&&Date.now()-last>1500){last=Date.now();toast(`Reading the text in the picture… ${Math.round((m.progress||0)*100)}%`)}});ocrUsed=true;return txt}
+    catch(err){console.error(err);toast(navigator.onLine===false?'Reading pictures needs the internet the first time. Try again when you’re online, or type the items in':'Couldn’t read the text in that picture. Try Paste invoice text, or type the items in');return''}};
+  $('#oPdf').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;lockGrace=Date.now();
+    if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|gif)$/i.test(f.name)){let c;try{c=await imgToCanvas(f)}catch(err){toast('Couldn’t open that picture');return}
+      try{const data=await fileToJpeg(f,1600,.75,true),p={ref:oid,kind:'Receipt',data,date:today()};if(db)await db.collection('photos').doc(uid()).set(p);else await photoSave({id:uid(),...p});fillPhotos($('#dBody .photos'))}catch(err){}
+      const txt=await ocrRun([ocrPrep(c)]);if(txt.trim()&&!fill(parseInvoice(txt),'picture'))toast('The picture is attached. Type the items in');return}
+    toast('Reading the invoice…');
     let res;try{res=await readPdfInvoice(f)}catch(err){toast('Couldn’t read that PDF here. Try Paste invoice text, or type the items in');return}
-    const n=fill(parseInvoice(res.text),'PDF');
+    let text=res.text;if(!text.trim()&&res.cans.length)text=await ocrRun(res.cans);
+    const n=text.trim()?fill(parseInvoice(text),'PDF'):0;
     if(res.imgs.length){try{for(const data of res.imgs){const p={ref:oid,kind:'Receipt',data,date:today()};if(db)await db.collection('photos').doc(uid()).set(p);else await photoSave({id:uid(),...p})}fillPhotos($('#dBody .photos'));if(!n)toast('The invoice is attached. Type the items in')}catch(err){}}
-    else if(!res.text.trim())toast('That PDF looks like a scan with no text in it. Type the items in and attach a photo of it')};
+    else if(!text.trim())toast('That PDF looks like a scan with no text in it. Type the items in and attach a photo of it')};
   $('#oPaste').onclick=()=>{const box=$('#oPasteBox');if(box){box.remove();return}
     $('#oPaste').closest('.row').insertAdjacentHTML('afterend',`<div id="oPasteBox" style="margin:0 0 12px"><label class="full">Paste the invoice or order email here<textarea id="oPasteT" rows="6" placeholder="Open the invoice email, select all, copy, and paste it here"></textarea></label><div class="row" style="margin-top:6px"><button type="button" class="pri sm" id="oPasteGo">Find the items</button></div></div>`);
     $('#oPasteT').focus();$('#oPasteGo').onclick=()=>{const t=$('#oPasteT').value;if(!t.trim()){toast('Paste the invoice text first');return}if(fill(parseInvoice(t),'text'))$('#oPasteBox').remove()}};
@@ -2697,6 +2805,9 @@ const errLog=()=>{try{return JSON.parse(localStorage.getItem(ERRK)||'[]')}catch(
 /* ================= ABOUT, PRIVACY & ERASE ================= */
 /* ---- what's new: add an entry at the top for each update ---- */
 const CHANGES=[
+ {v:'2.3',d:'2026-11-23',new:['<b>Calendar reminders</b> on your phone: tap the <b>bell</b> on the Calendar page. You get a morning summary on days with something on, a heads-up before jobs, invoices and deadlines are due, and a reminder the evening before a market. They show even when the app is closed, and tapping one opens the calendar.','Choose what you want reminding about (markets, jobs, approvals, invoices, servicing, birthdays, tax dates and your own entries) and when. Entries with a time can remind you shortly before. Your lock screen only shows that there’s a reminder, not what it’s about.']},
+ {v:'2.2',d:'2026-11-23',new:['<b>Shop app receipts</b> can now be read when you add an order: the store, order number, date, every item with its quantity, postage and total. Receipts in US dollars are marked as USD, so you only need to add what your bank charged in A$.','The order window now reads <b>photos and screenshots</b> of receipts, and PDFs that are only a picture, by reading the text in the image.'],
+  fixed:['Hallmark and metal stamps went into Postage. They now go into Tools.','Moonstone, lapis, turquoise, jasper, agate and other stones (including preforms and parcels sold by the carat) now go into your stones.']},
  {v:'2.1',d:'2026-11-23',new:['<b>Digital receipts at the market:</b> after each sale, tap <b>Send receipt</b> to text or email the buyer a receipt PDF with your logo and every piece they bought.','When you send a receipt to someone new, you can add them to your customers in the same step. The sale is linked to them.']},
  {v:'2.0',d:'2026-11-23',new:['<b>Scan to sell:</b> print tags with a QR code or barcode for your jewellery and stones (open a piece and tap <b>Label</b>). At the market, tap <b>Scan</b> and point the phone at each tag. Each piece and its price is added to the sale, and you can keep scanning without closing the camera.','Card payments sent to Square now list the pieces and their codes, so your Square records show what sold.','Four label styles: <b>cut-out tags</b> with a QR code to tie on with thread (85 per A4 sheet), <b>fold-over barcode tags</b> that fold over a chain or ring and cut out with straight lines (38 per sheet), standard labels and small price labels. Print one per item or one for every piece. Pieces without a code are given one automatically.','Tick several items in Stock and tap <b>Labels…</b> to print just those.'],
   fixed:['Scanning works on every phone, even ones that can’t read codes by themselves, and it works offline.','Scanning a piece that’s at a shop on consignment now says so, instead of adding it to the sale.']},
@@ -3205,7 +3316,7 @@ const HELP={
  'designs-silver':{t:'Jewellery designs',what:'Your jewellery designs: stone sizes, metals, notes and sketches.',
   how:['Tap <b>New design</b>, choose the type (ring, pendant…) and enter the stone size it takes.','Open a design to see the stones in your stock that fit it, and tap <b>Make</b> to start the piece.'],tips:['Bezel length for the stone is worked out for you.']},
  calendar:{t:'Calendar',what:'Markets, job due dates, approvals due back, machine services and your own deadlines and reminders, all in one place.',
-  how:['<b>Month</b> shows everything on a calendar. Tap a day to see its list, and tap an entry to open it.','<b>Job timeline</b> draws each open job as a bar from the day it came in to its due date, so you can see what overlaps. Red bars are overdue. Purple diamonds mark markets.','<b>Coming up</b> lists everything from today on, including anything overdue.','Tap <b>Add</b> for a deadline, a reminder, a market (with its stall fee) or a new job.','Tap <b>Add to phone calendar</b> to save a calendar file. Open it and the dates go into your phone’s or computer’s calendar.'],
+  how:['<b>Month</b> shows everything on a calendar. Tap a day to see its list, and tap an entry to open it.','<b>Job timeline</b> draws each open job as a bar from the day it came in to its due date, so you can see what overlaps. Red bars are overdue. Purple diamonds mark markets.','<b>Coming up</b> lists everything from today on, including anything overdue.','Tap <b>Add</b> for a deadline, a reminder, a market (with its stall fee) or a new job.','Tap the <b>bell</b> to get phone notifications: a morning summary on days with something on, a heads-up before due dates, and a reminder the evening before a market. Choose what you want reminding about. (Android app.)','Tap <b>Add to phone calendar</b> to save a calendar file. Open it and the dates go into your phone’s or computer’s calendar.'],
   tips:['Jobs, markets and services appear automatically. You never enter them twice.','Deadlines due within a week show under Needs attention, and Pip will remind you.']},
  money:{t:'Money',what:'Income, expenses and GST, plus reports on what sells and what it costs you.',
   how:['Bought several things on one invoice? Tap <b>Add order</b>. Read the PDF invoice to fill it in, or paste the order email, then choose which items go into your stock or equipment. Each item keeps its own category, postage and discounts are shared across them, and the receipt is attached once. To return one item, open the order’s item from Money and tap <b>Return this item</b>.','Tap <b>Add expense</b> for anything you spend (rough, tools, fees, fuel). Add the supplier, take a photo of the receipt, and tick GST if the price included it. Tap any <b>ⓘ</b> in the form to see why each detail matters.','Stock you buy (rough, metal, equipment) is added here automatically when you add it to stock with a cost, and so are wish-list items you mark as bought.','Sales go into the ledger by themselves.','The <b>Tax records check</b> shows any expense that is missing a receipt, supplier or ABN.','Switch to <b>Reports</b> for a profit &amp; loss statement and GST summary for your BAS, files for your accountant, best sellers, channel results, metal and rough used, market days and equipment depreciation.','Use the period list to choose the month, quarter or financial year.'],
@@ -3453,7 +3564,7 @@ async function scanCode(onFound,keep){
   const hit=code=>{const now=Date.now();if(now-(seen.get(code)||0)<2500)return;seen.set(code,now);const x=findCode(code);
     if(!x){msg(`No item with code “${code}”.`);toast('No item with that code');return}navigator.vibrate?.(60);
     if(!keep){end();dlg.close();onFound(x);return}const r=onFound(x);if(r!==false){$('#scList')?.insertAdjacentHTML('afterbegin',`<div><span>${esc(x.name)}</span><b>${x.price?money(x.price):''}</b></div>`);msg(`Added ${x.name}. Scan the next one, or tap Done.`)}};
-  $('#dform').onsubmit=e=>{e.preventDefault();const v=$('#scT').value.trim();if(v){seen.delete(v);hit(v);$('#scT').value=''}};
+  $('#dform').onsubmit=e=>{e.preventDefault();const el=$('#scT');if(!el)return;const v=el.value.trim();if(v){el.value='';seen.delete(v);hit(v)}};
   if($('#scDone'))$('#scDone').onclick=()=>dlg.close();
   if(!md){$('#scT').focus();return}
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});const v=$('#scV');if(!v){end();return}v.srcObject=stream;await v.play();
@@ -3688,7 +3799,7 @@ const TIPS={
  fx:'Enter <b>Total paid</b> in Australian dollars: the amount that actually left your account (check your bank statement, as it includes the conversion and any fees). Overseas sellers usually don’t charge GST, so GST is unticked. If GST was added (some marketplaces do this), tick it again. Parcels worth over $1,000 can have GST and duty charged at the border: record that as its own expense under <b>Import GST &amp; duty</b>.',
  logo:'Your logo is printed at the top of invoices, quotes, receipts and your tax records pack. A PNG with a transparent background looks best. It’s resized automatically, so any photo or image file works.',
  rep:'For regular costs like a phone plan, software subscription, insurance or stall rent. Workshop adds a copy on each due date, so it’s never missed. Each copy still needs its own receipt or invoice for your records. To stop it, set this back to “Doesn’t repeat”.',
- order:'Use an order when one invoice covers several things. Each item keeps its own category and price for tax, postage and discounts are shared across the items, and the receipt is attached once for all of them. Read a PDF invoice to fill it in, then check the items. <b>Stock</b> is what goes into the pieces you sell (silver, findings, stones). <b>Consumables</b> are used up as you work (flux, pickle, enamels, polish) and get running-low reminders. <b>Equipment</b> is tools and machines you keep. <b>Expense only</b> just records the cost. To return one item later, open it from Money and tap Return this item.',
+ order:'Use an order when one invoice covers several things. Each item keeps its own category and price for tax, postage and discounts are shared across the items, and the receipt is attached once for all of them. Tap <b>Read an invoice or receipt</b> and pick a PDF, a photo or a screenshot (Shop app receipts included), or paste the email, then check the items. Pictures are read by the app itself, so check each line against the receipt. <b>Stock</b> is what goes into the pieces you sell (silver, findings, stones). <b>Consumables</b> are used up as you work (flux, pickle, enamels, polish) and get running-low reminders. <b>Equipment</b> is tools and machines you keep. <b>Expense only</b> just records the cost. To return one item later, open it from Money and tap Return this item.',
  sqapp:'Square gives you this when you register the app on its developer website. It lets the Square app know the payment request really comes from your app. Use the <b>production</b> Application ID, starting with sq0idp-. Tap <b>How to set it up</b> below for the steps.',
  appname:'The name shown at the top of the app, on the lock screen, and on backup and calendar files. Leave it blank to use “Workshop”. The name under the app icon on your phone is set when the app is built (see the README that came with the app).',
  applock:'Asks for your PIN, fingerprint or face when the app opens, and again after you’ve been away from it. It keeps your customers and finances private if someone picks up your phone. If you forget the PIN, you’ll need a backup to get back in, so keep your Google Drive backups up to date.',
@@ -3705,7 +3816,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-tip]');if(
 
 /* suggest an expense category from what was bought and who from */
 const CATSUG=[['Selling fees',/\b(etsy|ebay|paypal|square|stripe|shopify)\b.*\bfee|\bcommission\b|\btransaction fee/],['Bank & merchant fees',/\bbank fee|account fee|merchant|eftpos fee|card fee/],
- ['Packaging',/\bbox(es)?\b|gift bag|packing tape|packaging tape|\bbags?\b|pouch|packag|tissue|ribbon|mailer|padded|bubble wrap|jewellery card/],['Postage',/\bpost(age)?\b|auspost|australia post|sendle|courier|shipping|\bstamps?\b|parcel post|parcel fee|postage label/],
+ ['Packaging',/\bbox(es)?\b|gift bag|packing tape|packaging tape|\bbags?\b|pouch|packag|tissue|ribbon|mailer|padded|bubble wrap|jewellery card/],['Postage',/^(?!.*\b(hallmark|hallmarking|punch(es)?|metal stamps?|steel stamps?|design stamps?|letter stamps?|number stamps?|stamping)\b)(?:\bpost(age)?\b|auspost|australia post|sendle|courier|shipping|\bstamps?\b|parcel post|parcel fee|postage label)/],
  ['Stationery & office',/stationery|officeworks|\bpens?\b|\bpaper\b|printer|\bink\b|toner|envelope|\blabels?\b|notebook|folder/],['Marketing',/business cards?|flyer|\bads?\b|advert|promot|banner|sticker/],
  ['Software & subscriptions',/adobe|canva|subscription|software|\bapp\b|google workspace|microsoft|dropbox|lightroom/],['Website & online shop',/domain|website|hosting|squarespace|wix|shopify plan|etsy listing/],
  ['Phone & internet',/\bphone\b|mobile plan|internet|\bnbn\b|telstra|optus|vodafone|aussie broadband/],['Rent & power',/\brent\b|electric|\bpower\b|synergy|alinta|gas bill|water bill/],
@@ -3715,8 +3826,8 @@ const CATSUG=[['Selling fees',/\b(etsy|ebay|paypal|square|stripe|shopify)\b.*\bf
  ['Display & market gear',/display|\bstand\b|gazebo|\btable\b|tablecloth|\bbusts?\b|\btray\b|signage|cash box/],['Photography & props',/photo|lightbox|light box|camera|backdrop|tripod/],
  ['Motor vehicle',/\bfuel\b|petrol|diesel|\brego\b|car service|tyres?|\bcar\b/],['Travel & accommodation',/flight|hotel|accommodation|airbnb|parking|\btoll\b/],
  ['Consumables',/borax|saw blades?|\bblades?\b|emery|steel wool|pumice|sanding|\bburs?\b|\bburrs?\b|polishing cloth|(?<!ultrasonic )\bcleaner\b|cleaning (dip|solution|fluid)|\bdip\b|liver of sulph|steel shot|tumbl(ing|er) media|ceramic media|bristle|radial disc|drill bits?|\bmica\b|alundum|abrasive|wet and dry|\bpickle\b|\bflux\b|rouge|tripoli|cerium|diamond paste|dop wax|butane|gas canister|oxy|acetylene|propane|polishing compound|polishing paste|paste compound|\bdialux\b|polishing bars?|\bfelt\b|\bmops?\b|tumble ?polish|kiln wash|separator/],
- ['Rough',/^(?!.*\b(burs?|drills?|paste|compound|wheels?|discs?|saws?|files?|laps?|tweezers?|gauges?|setters?|pushers?|scoops?|trays?|boxes|sifters?|burnishers?|gravers?|pliers|mandrels?|tools?|holders?|sizers?)\b).*\b(ruby|rubies|sapphires?|emeralds?|garnets?|topaz|amethysts?|alexandrite|spinels?|cubic zirconia|cz|moissanite|tourmalines?|peridots?|citrines?|aquamarines?|tanzanite|iolite|gemstones?|cabochons?|lab[- ]grown|lab[- ]created|faceted)\b/i],
- ['Tools',/soldering block|charcoal block|ring sizers?|\bgauge\b|pusher|mallet|glass brush|trivet|sifters?|firing fork|kiln fork|spatula|anvil|\btongs\b|burnisher|ring clamp|bench block|saw frame|bench pin/],
+ ['Rough',/^(?!.*\b(burs?|drills?|paste|compound|wheels?|discs?|saws?|files?|laps?|tweezers?|gauges?|setters?|pushers?|scoops?|trays?|boxes|sifters?|burnishers?|gravers?|pliers|mandrels?|tools?|holders?|sizers?|kilns?|clocks?|timers?|lamps?|machines?|tumblers?|saws?)\b).*\b(ruby|rubies|sapphires?|emeralds?|garnets?|topaz|amethysts?|alexandrite|spinels?|cubic zirconia|cz|moissanite|tourmalines?|peridots?|citrines?|aquamarines?|tanzanite|iolite|gemstones?|cabochons?|lab[- ]grown|lab[- ]created|faceted|moonstones?|lapis|lazuli|turquoise|jasper|agate|opals?|chrysoprase|labradorite|malachite|chalcedony|carnelian|obsidian|jade|quartz|amazonite|sodalite|rhodochrosite|sunstone|tigers? ?eye|preform(ed|s)?|\d+\+? ?carats?|\d+(\.\d+)? ?ct\b|rough|slabs?)\b/i],
+ ['Tools',/hallmark|stamping|metal stamps?|steel stamps?|design stamps?|letter (stamps?|punch(es)?)|number (stamps?|punch(es)?)|soldering block|charcoal block|ring sizers?|\bgauge\b|pusher|mallet|glass brush|trivet|sifters?|firing fork|kiln fork|spatula|anvil|\btongs\b|burnisher|ring clamp|bench block|saw frame|bench pin/],
  ['Enamels',/\benamels?\b(?!l)|counter ?enamel|\bklyr|\bfrit\b|liquid enamel|painting enamel|\bflux for enamel/],
  ['Equipment',/machine|digital scales?|\bscales\b|kiln shelf|\blap\b|kiln|rolling mill|\btorch\b|flex ?shaft|cabbing|tumbler|\bsaw\b(?! blades?| frame)|polishing motor|ultrasonic|drill press/],
  ['Tools',/plier|\bfiles?\b|hammer|mandrel|tweezer|\btools?\b|saw frame|bench pin|bench block|burnisher|scribe|ring clamp|dapping|\bpunch(es)?\b|calipers?|\bshears\b|snips/],
@@ -4367,7 +4478,7 @@ $('#addWish').onclick=()=>wishEdit();$('#wlQ').oninput=renderWish;
 $('#wlSeg').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;wlMode=b.dataset.v;renderWish()};
 $('#wlTiles').onclick=e=>{const a=e.target.closest('[data-noprice]');if(!a)return;e.preventDefault();const w=(S.wants||[]).find(x=>!x.bought&&(x.price===''||x.price==null));if(w){wishEdit(w);setTimeout(()=>{const el=$('#dform [name=price]');el?.focus();el?.closest('label')?.classList.add('flash')},200)}};
 $('#wlList').onclick=e=>{const it=e.target.closest('.item');if(it){const w=byId('wants',it.dataset.id);if(w)wishView(w)}};
-function render(){if(applyPrefs())return;setTimeout(runRepeats,1500);if(!wnDone)setTimeout(whatsNewCheck,1800);if(!areaFixed)setTimeout(fixAreas,2000);if(!sqBoot){sqBoot=true;setTimeout(sqBootCheck,1200)}$('#bizName').textContent=(S.settings.appName||'').trim()||S.settings.name||'Workshop';if(!lockBoot&&lockOn()){lockBoot=true;lockNow()}if(/ · /.test(document.title))document.title=document.title.replace(/ · [^·]*$/,' · '+appName());refreshCustDL();({home:renderHome,stock:renderStock,sales:renderSales,jobs:renderJobs,customers:renderCustomers,designs:renderDesigns,money:renderMoney,market:renderMarket,calendar:renderCalendar,wishlist:renderWish,taxtime:renderTaxTime,lap:renderLap,silver:renderSilver,guide:renderGuide,tools:()=>{}})[tab]();clearTimeout(palT);palT=setTimeout(palUpdate,250)}
+function render(){if(applyPrefs())return;setTimeout(runRepeats,1500);if(!wnDone)setTimeout(whatsNewCheck,1800);if(!areaFixed)setTimeout(fixAreas,2000);if(!sqBoot){sqBoot=true;setTimeout(sqBootCheck,1200);setTimeout(function rb(){if(dlg.open||locked||document.querySelector('dialog[open]')){setTimeout(rb,3000);return}remBootCheck()},4500)}$('#bizName').textContent=(S.settings.appName||'').trim()||S.settings.name||'Workshop';if(!lockBoot&&lockOn()){lockBoot=true;lockNow()}if(/ · /.test(document.title))document.title=document.title.replace(/ · [^·]*$/,' · '+appName());refreshCustDL();({home:renderHome,stock:renderStock,sales:renderSales,jobs:renderJobs,customers:renderCustomers,designs:renderDesigns,money:renderMoney,market:renderMarket,calendar:renderCalendar,wishlist:renderWish,taxtime:renderTaxTime,lap:renderLap,silver:renderSilver,guide:renderGuide,tools:()=>{}})[tab]();clearTimeout(palT);palT=setTimeout(palUpdate,250);remSync()}
 let palT;
 let rt;const renderSoon=()=>{clearTimeout(rt);rt=setTimeout(render,30)};
 route();
