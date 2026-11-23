@@ -2542,6 +2542,39 @@ async function readPdfInvoice(file){const pdfjs=await loadPdfJs(),doc=await pdfj
     if(i<=3){const v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.min(2.5,1600/v1.width)}),c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
       try{await pg.render({canvas:c,canvasContext:ctx,viewport:vp}).promise;cans.push(ocrPrep(c));imgs.push(grayJpeg(c))}catch(e){}}}
   return{text:lines.join('\n'),imgs,cans}}
+/* receipts read from a picture: the items should add up to the subtotal, and subtotal − discount + shipping should equal the total.
+   When they don't, the picture is read again at other sizes and the readings that add up are kept. */
+const rcAmt=x=>num(x.qty)*num(x.each),rcEq=(a,b)=>Math.abs(a-b)<0.015;
+const rcTax=p=>p.gst&&!p.gstIn?num(p.gst):0;
+const rcItemsOK=p=>!p.sub||rcEq(p.items.reduce((a,x)=>a+rcAmt(x),0),p.sub);
+const rcSumOK=p=>!p.sub||!p.total||rcEq(p.sub-num(p.disc)+num(p.ship)+rcTax(p),p.total);
+const rcOK=p=>p&&p.items.length&&rcItemsOK(p)&&rcSumOK(p)&&!p.items.some(x=>x.qu);
+function rcCombine(ps){ps=ps.filter(p=>p&&p.items.length);if(!ps.length)return null;
+  const vote=a=>{const c=new Map();a.filter(v=>v!=null&&v!=='').forEach(v=>c.set(v,(c.get(v)||0)+1));return [...c.entries()].sort((x,y)=>y[1]-x[1]).map(x=>x[0])};
+  const n=vote(ps.map(p=>p.items.length))[0],same=ps.filter(p=>p.items.length===n),base=JSON.parse(JSON.stringify(same.find(rcItemsOK)||same[0]));
+  /* quantities: a missed "×3" reads as 1, so a larger count seen in any reading wins */
+  base.items.forEach((x,i)=>{const qs=same.map(p=>num(p.items[i].qty)).filter(q=>q>1),q=qs.length?vote(qs)[0]:1,a=rcAmt(x);x.qty=q;x.each=+(a/q).toFixed(4)});
+  const subs=vote(same.map(p=>p.sub).filter(v=>v>0));
+  /* item prices: try the readings of each item until they add up to the subtotal */
+  if(subs.length&&!rcItemsOK({...base,sub:subs[0]})){const opts=base.items.map((x,i)=>vote(same.map(p=>+rcAmt(p.items[i]).toFixed(2))));let tries=0,found=null;
+    const go=(i,acc,pick)=>{if(found||++tries>20000)return;if(i===opts.length){const s=subs.find(s=>rcEq(acc,s));if(s!=null)found={pick:pick.slice(),s};return}for(const v of opts[i]){pick.push(v);go(i+1,acc+v,pick);pick.pop()}};
+    go(0,0,[]);if(found){found.pick.forEach((v,i)=>{const x=base.items[i];x.each=+(v/num(x.qty)).toFixed(4)});base.sub=found.s}}
+  else if(subs.length)base.sub=subs.find(s=>rcEq(base.items.reduce((a,x)=>a+rcAmt(x),0),s))??subs[0];
+  /* summary: pick the discount, shipping and total readings that agree */
+  if(!rcSumOK(base)){const D=vote(same.map(p=>num(p.disc))),H=vote(same.map(p=>num(p.ship))),T=vote([...same.map(p=>num(p.total)),...same.map(p=>num(p.payAmt))].filter(v=>v>0));
+    outer:for(const t of T)for(const d of D)for(const h of H)if(rcEq(base.sub-d+h+rcTax(base),t)){base.disc=d;base.ship=h;base.total=t;break outer}}
+  return rcFix(base)}
+/* last resort: when one summary figure still disagrees, work it out from the others */
+function rcFix(p){if(!p||!p.sub||!p.items.length||rcSumOK(p))return p;
+  const tax=rcTax(p),tot=p.payAmt&&(!p.total||rcEq(p.payAmt,p.total)||p.total>p.sub*3)?p.payAmt:p.total;if(!tot)return p;
+  const d=+(p.sub+num(p.ship)+tax-tot).toFixed(2),h=+(tot-p.sub+num(p.disc)-tax).toFixed(2),t=+(p.sub-num(p.disc)+num(p.ship)+tax).toFixed(2);
+  const dig=v=>String(Math.round(num(v)*100)),near=(a,b)=>{a=dig(a);b=dig(b);if(a===b)return true;let x=0;for(let i=0;i<Math.max(a.length,b.length);i++)if(a[i]!==b[i])x++;return x<=1||a.replace(/0+$/,'')===b.replace(/0+$/,'')};
+  if(d>=0&&d<p.sub&&(num(p.disc)>=p.sub*0.5||near(p.disc,d))){p.disc=d;p.total=tot;p.rcFixed='discount'}
+  else if(h>=0&&h<p.sub&&(num(p.ship)>=p.sub*0.5||near(p.ship,h))){p.ship=h;p.total=tot;p.rcFixed='shipping'}
+  else if(p.payAmt&&rcEq(p.payAmt,t)){p.total=t;p.rcFixed='total'}
+  else if(d>=0&&d<p.sub*0.5&&num(p.disc)>0){p.disc=d;p.total=tot;p.rcFixed='discount'}
+  return p}
+function rcScale(c,k){const o=document.createElement('canvas');o.width=Math.round(c.width*k);o.height=Math.round(c.height*k);const g=o.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(c,0,0,o.width,o.height);return o}
 /* read invoice text into items; works on text from a PDF or pasted from an email */
 const MONEY_RX=/-?\(?\$\s?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?\)?|-?\b\d{1,3}(?:,\d{3})*\.\d{2}\b/g;
 const mval=t=>{const n=parseFloat(String(t).replace(/[^0-9.]/g,''))||0;return /^-|\(/.test(String(t).trim())?-n:n};
@@ -2566,26 +2599,34 @@ function parseLocInvoice(T){const L=T.split('\n').map(l=>l.replace(/[\uE000-\uF8
       else if(k==='q')B.qty=v;else if(k==='a'){if(v!=null)B.amts.push(v)}else if(k==='r')B.ref=v}}
   close();return items.length||refunded.length?{items,refunded}:null}
 /* Shop app (Shopify) receipts: "Receipt", "Order #1234 • date", then each item's name, its line total, maybe a variant line and "×qty" */
-function shopJunk(t){let k=t.trim().split(/\s+/);while(k.length>1){const a=k[0],L=a.replace(/[^A-Za-z]/g,'');if((/^[1Il|]$/.test(a)&&/^[a-z]/.test(k[1]))||(!L&&!/\d/.test(a))||(a.length<=3&&/[^A-Za-z0-9]/.test(a))||(L.length===1&&a.length<=2))k.shift();else break}return k.join(' ').replace(/^[^A-Za-z0-9(#]+/,'').trim()}
+function shopJunk(t){let k=t.trim().split(/\s+/);const MEAS=/^\d+(?:[.,]\d+)?\s?(?:mm|cm|m|g|grams?|ct|kg|metres?|meters?)\b|^\d+(?:[.,]\d+)?(?:mm|cm|m|g)\b/i;
+  while(k.length>1){const a=k[0],L=a.replace(/[^A-Za-z]/g,''),n=k[1];
+    if((/^[1Il|]$/.test(a)&&/^[a-z]/.test(n))||(!L&&!/\d/.test(a))||(a.length<=3&&/[^A-Za-z0-9]/.test(a))||(L.length===1&&a.length<=2)
+      ||(a.length<=3&&!MEAS.test(a)&&MEAS.test(n)) /* bits of a product photo before "1.8mm …" */
+      ||(/^[A-Za-z]{2}$/.test(a)&&/^[A-Z][a-z]{2,}/.test(n)&&!/^(UV|AA|AB|EU|UK|US|XL|XS|No|Mr|Ms|Dr|St|Mt)$/.test(a)))k.shift();else break}
+  return k.join(' ').replace(/^[^A-Za-z0-9(#]+/,'').replace(/[^A-Za-z0-9)\]%"']+$/,'').trim()}
 function parseShopReceipt(T){if(!/^\s*receipt\s*$/im.test(T)||!/order\s*#\s*\d{3,}/i.test(T)||!/^\s*subtotal\b/im.test(T))return null;
   const L=T.split('\n').map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean);let i=L.findIndex(l=>/order\s*#\s*\d{3,}/i.test(l));const end=L.findIndex((l,j)=>j>i&&/^subtotal\b/i.test(l));if(i<0||end<0)return null;
   const AM=/^(.*?)\s*(?:(USD|AUD|CAD|NZD|EUR|GBP|US|A)\s?\$?|\$)\s?(\d[\d,]*(?:[.,]\d{1,2})?)\s*$/i,AM2=/^(.*?[A-Za-z)\]].*?)\s+([3S8s§]?)(\d{1,4}\.\d{2})\s*$/,items=[];let cur=null,cy='';
   const amt=v=>{let t=v.replace(/,(?=\d{3}\b)/g,'');if(/,\d{2}$/.test(t))t=t.replace(/,(\d{2})$/,'.$1');if(!/\./.test(t)&&t.length>=3)t=t.slice(0,-2)+'.'+t.slice(-2);return parseFloat(t)||0};
-  const close=()=>{if(cur&&cur.amt>0&&cur.name.length){const nm=cur.name.join(' ').replace(/\s+-\s*$/,'').replace(/\s+/g,' ').trim(),q=cur.qty||1;items.push({desc:(nm+(cur.vr?' – '+cur.vr:'')).slice(0,120),qty:q,each:+(cur.amt/q).toFixed(4),amt:cur.amt,alt:cur.alt})}cur=null};
+  const close=()=>{if(cur&&cur.amt>0&&cur.name.length){const nm=cur.name.join(' ').replace(/\s+-\s*$/,'').replace(/\s+/g,' ').replace(/\b[il](?=mm\b)/g,'1').trim(),q=cur.qty||1;items.push({desc:(nm+(cur.vr?' – '+cur.vr.replace(/\b[il](?=mm\b)/g,'1'):'')).slice(0,120),qty:q,each:+(cur.amt/q).toFixed(4),amt:cur.amt,alt:cur.alt,qu:cur.qu})}cur=null};
   for(const raw of L.slice(i+1,end)){const l=raw.replace(/\b([A-Z]{1,3}\$?)\s?O(?=[.,]\d\d\b)/g,'$10').replace(/\$\s?O(?=[.,]\d\d\b)/g,'$0');
-    const q=/^[x×X]\s?(\d{1,4})$/.exec(l);if(q){if(cur&&cur.amt!=null){cur.qty=+q[1];cur.qd=1}continue}
+    const q=/^(?:\S{1,4}\s+){0,2}[x×X«*]\s?(\d{1,3})$/.exec(l);if(q){if(cur&&cur.amt!=null){cur.qty=+q[1];cur.qd=1}continue}
+    if(/^(?:\S{1,4}\s+){0,2}[x×X«*]\s?[^\s\d]$/.test(l)&&cur&&cur.amt!=null&&!cur.qd){cur.qu=1;cur.qd=1;continue} /* "×?": a quantity that couldn't be read */
     let a=AM.exec(l);if(!a){const b=AM2.exec(l);if(b){const s=/^[S§]$/i.test(b[2]);a=[b[0],b[1],'',s?b[3]:b[2]+b[3]];if(b[2]&&!s)a.alt=parseFloat(b[3])}}if(a){if(cur&&cur.amt!=null)close();if(!cur)cur={name:[],amt:null,qty:1,vr:''};const pre=shopJunk(a[1]);if(pre)cur.name.push(pre);cur.amt=amt(a[3]);cur.alt=a.alt;if(a[2]&&/^(USD|US)$/i.test(a[2]))cy='USD';else if(a[2]&&/^(CAD|NZD|EUR|GBP)$/i.test(a[2]))cy=a[2].toUpperCase();continue}
-    const t=shopJunk(l);if(!t||!/[A-Za-z0-9]/.test(t))continue;
+    const t=shopJunk(l);if(!t||!/[A-Za-z0-9]{3}/.test(t))continue;
     if(!cur){cur={name:[t],amt:null,qty:1,vr:''};continue}
     if(cur.amt==null){cur.name.push(t);continue}
+    if(!cur.vr&&!cur.qd&&/^[A-Z][a-z]/.test(t)&&!/[\d\/]/.test(t)&&t.length<=30&&cur.name.length&&!/[.)]$/.test(cur.name[cur.name.length-1])){cur.name.push(t);cur.qd=0;continue} /* a name that wraps onto the next line */
     if(!cur.vr&&!cur.qd&&(/^[\d(]/.test(t)||/^[a-z]/.test(t)||t.length<=12)){cur.vr=t;continue}
     close();cur={name:[t],amt:null,qty:1,vr:''}}
   close();{/* a "$" read as 3, S or 8 makes one price far too big: the subtotal shows which */
     const sl=L.find(l=>/^subtotal\b/i.test(l)),sm=sl&&/(\d[\d,]*[.,]\d{2})\s*$/.exec(sl),sub=sm?amt(sm[1]):0;
     if(sub){const tot=items.reduce((a,x)=>a+x.amt,0);if(Math.abs(tot-sub)>0.015){const f=items.find(x=>x.alt!=null&&Math.abs(tot-x.amt+x.alt-sub)<0.015);if(f){f.amt=f.alt;f.each=+(f.alt/f.qty).toFixed(4)}}}
     items.forEach(x=>{delete x.amt;delete x.alt})}
+  let pay=0;{const pm=L.findIndex(l=>/^payment method/i.test(l));if(pm>=0)for(const l of L.slice(pm+1,pm+5)){const mm=/\$\s?(\d[\d,]*[.,]\d{2})\s*$/.exec(l);if(mm){pay=amt(mm[1]);break}}}
   const st=L.findIndex(l=>/^store$/i.test(l));let store='';if(st>=0&&L[st+1]){let k=L[st+1].split(' ').map(t=>t.replace(/[~"“”‘’(){}|\\[\]]/g,'')).filter(Boolean);while(k.length>2&&(/^[A-Z]{1,4}$/.test(k[0])||/^[A-Za-z]$/.test(k[0])||!/[A-Za-z]{2}/.test(k[0])))k.shift();store=shopJunk(k.join(' '))}
-  return items.length?{items,cur:cy,store}:null}
+  return items.length?{items,cur:cy,store,pay}:null}
 function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:0,ref:'',abn:'',date:'',first:''};const T=String(text||'').replace(/\r/g,'').replace(/\b(USD|AUD|CAD|NZD|EUR|GBP)\s?(\$?)\s?O(?=[.,]\d\d\b)/g,'$1 $20').replace(/\b(USD|AUD|CAD|NZD|EUR|GBP)(?=\$?\d)/g,'$1 ');
   {const f=T.split('\n').map(l=>l.trim().split(/\s{3,}/)[0].replace(/\b(tax\s+invoice|invoice|receipt|order\s+confirmation)\b.*$/gi,'').replace(/\s+/g,' ').trim()).find(l=>/[a-z]{3}/i.test(l)&&!/\d{3}|@|www\.|http|abn|page|^(item|qty|description|product|date|bill|ship|sold)\b/i.test(l));if(f&&f.length<=60)out.first=f}
   const ab=T.match(/A\.?B\.?N\.?[:\s]*((?:\d\s*){11})/i);if(ab&&abnOK(ab[1]))out.abn=fmtABN(ab[1]);
@@ -2633,7 +2674,7 @@ function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:
     if(desc.length<3||/^(description|item|product|qty|quantity)\b/i.test(desc))continue;
     if(!(each>0))continue;out.items.push({desc:desc.slice(0,120),qty,each});wrapOK=true}
   const lo=parseLocInvoice(T);if(lo){out.items=lo.items;out.refunded=lo.refunded}
-  const sr=!lo&&parseShopReceipt(T);if(sr){out.items=sr.items;if(sr.cur)out.cur=sr.cur;if(sr.store)out.store=sr.store;
+  const sr=!lo&&parseShopReceipt(T);if(sr){out.items=sr.items;if(sr.cur)out.cur=sr.cur;if(sr.store)out.store=sr.store;if(sr.pay)out.payAmt=sr.pay;out.shop=1;
     /* a screenshot often stops before the Total line: subtotal and shipping still give it */
     if(!out.total&&out.sub)out.total=Math.round((out.sub+num(out.ship)-num(out.disc))*100)/100}
   return out}
@@ -2724,11 +2765,11 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
   F('abn').addEventListener('blur',()=>{const v=F('abn').value;if(v&&!abnOK(v))toast('That ABN doesn’t look right: check the digits');else if(v)F('abn').value=fmtABN(v)});
   F('supplier').addEventListener('change',()=>{const s=S.suppliers.find(x=>x.name.toLowerCase()===F('supplier').value.trim().toLowerCase());if(s?.abn&&!F('abn').value)F('abn').value=s.abn});
   const fill=(p,src)=>{const items=p.items.filter(x=>x.desc);{const n0=items.reduce((a,x)=>a+num(x.qty)*num(x.each),0)+p.ship-p.disc,ok=c=>c>0&&(Math.abs(c-n0)<0.06||Math.abs(c-n0*1.1)<0.06||(p.gst&&Math.abs(c-n0-p.gst)<0.06));
-      const cands=[p.net,p.totalExact,p.total,p.refund&&p.total?p.total-p.refund:0,p.refund&&p.paid?p.paid-p.refund:0].filter(c=>c>0).map(c=>+c.toFixed(2));p.total=cands.find(ok)||p.net||p.totalExact||p.total||0}revNote=(ocrUsed?'<p class="note" style="margin:6px 0 0">Read from a picture, so check each name and price against the receipt.</p>':'')+((p.refunded||[]).length?`<p class="note" style="margin:6px 0 0">Refunded by the supplier, so not added: ${p.refunded.map(r=>`${esc(r.desc)} × ${r.qty}`).join('; ')}.</p>`:'');if(!items.length&&!p.total){toast(`Couldn’t find any items in that ${src}. Type them in, or try pasting the text`);return 0}
+      const cands=[p.net,p.totalExact,p.total,p.refund&&p.total?p.total-p.refund:0,p.refund&&p.paid?p.paid-p.refund:0].filter(c=>c>0).map(c=>+c.toFixed(2));p.total=cands.find(ok)||p.net||p.totalExact||p.total||0}revNote=(ocrUsed?'<p class="note" style="margin:6px 0 0">Read from a picture, so check each name and price against the receipt.</p>':'')+(p.rcFixed?`<p class="note" style="margin:6px 0 0">The ${p.rcFixed} on the receipt was hard to read, so it was worked out from the other figures. Check it.</p>`:'')+((p.refunded||[]).length?`<p class="note" style="margin:6px 0 0">Refunded by the supplier, so not added: ${p.refunded.map(r=>`${esc(r.desc)} × ${r.qty}`).join('; ')}.</p>`:'');if(!items.length&&!p.total){toast(`Couldn’t find any items in that ${src}. Type them in, or try pasting the text`);return 0}
     let ship=p.ship,disc=p.disc,gstAdded=false;const sup=F('supplier').value;
     let nw=items.map(x=>{const c=catFor(x.desc)||'Tools';return{desc:x.desc,qty:x.qty,each:x.each,cat:c,dest:destFor(c),area:ordArea(x.desc)}});
     const B0=nw.reduce((a,x)=>a+num(x.qty)*num(x.each),0),net=B0+ship-disc;
-    if(p.total&&net>0&&Math.abs(net-p.total)>0.05&&((p.gst&&Math.abs(net+p.gst-p.total)<0.06)||((p.gst||p.exTotal)&&Math.abs(net*1.1-p.total)<0.06))){const f=p.total/net;nw.forEach(x=>x.each=x.each*f);ship*=f;disc*=f;gstAdded=true}
+    if(!p.gstIn&&p.total&&net>0&&Math.abs(net-p.total)>0.05&&((p.gst&&Math.abs(net+p.gst-p.total)<0.06)||((p.gst||p.exTotal)&&Math.abs(net*1.1-p.total)<0.06))){const f=p.total/net;nw.forEach(x=>x.each=x.each*f);ship*=f;disc*=f;gstAdded=true}
     nw.forEach(x=>x.each=fmtE(x.each));
     const blank=rows.every(r=>!r.desc&&!num(r.each));rows=blank?nw:rows.concat(nw);
     if(ship&&!F('ship').value)F('ship').value=r2(ship).toFixed(2);if(disc&&!F('disc').value)F('disc').value=r2(disc).toFixed(2);if(p.total&&!F('total').value)F('total').value=r2(p.total).toFixed(2);
@@ -2742,15 +2783,18 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
   const ocrRun=async cans=>{let last=0;const t0=Date.now();toast('Reading the text in the picture… The first time can take up to a minute.');
     try{const txt=await ocrCanvases(cans,m=>{if(m.status==='recognizing text'&&Date.now()-last>1500){last=Date.now();toast(`Reading the text in the picture… ${Math.round((m.progress||0)*100)}%`)}});ocrUsed=true;return txt}
     catch(err){console.error(err);noteErr('Picture reading: '+(err&&err.message||err),'ocr',1);toast(navigator.onLine===false?'Reading pictures needs the internet the first time. Try again when you’re online, or type the items in':'Couldn’t read the text in that picture. Try Paste invoice text, or type the items in');return''}};
+  const ocrParse=async cans=>{const t1=await ocrRun(cans);if(!t1.trim())return null;const p1=parseInvoice(t1);if(!p1.items.length||!p1.sub||rcOK(p1))return rcFix(p1);
+    const all=[p1];for(const k of [0.8,1.25]){toast('Double-checking the numbers…');const t=await ocrRun(cans.map(c=>rcScale(c,k)));if(!t.trim())continue;all.push(parseInvoice(t));const b=rcCombine(all);if(rcOK(b))return b}
+    return rcCombine(all)||rcFix(p1)};
   $('#oPdf').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;lockGrace=Date.now();
     if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|gif)$/i.test(f.name)){let c;try{c=await imgToCanvas(f)}catch(err){toast('Couldn’t open that picture');return}
       try{const data=await fileToJpeg(f,1600,.75,true),p={ref:oid,kind:'Receipt',data,date:today()};if(db)await db.collection('photos').doc(uid()).set(p);else await photoSave({id:uid(),...p});fillPhotos($('#dBody .photos'))}catch(err){}
-      const txt=await ocrRun([ocrPrep(c)]);if(txt.trim()&&!fill(parseInvoice(txt),'picture'))toast('The picture is attached. Type the items in');return}
+      const pp=await ocrParse([ocrPrep(c)]);if(pp&&!fill(pp,'picture'))toast('The picture is attached. Type the items in');return}
     toast('Reading the invoice…');
     let res;try{res=await readPdfInvoice(f)}catch(err){noteErr('PDF '+(f.type||'?')+' '+f.size+'b: '+(err&&err.message||err),'pdf',1);
       toast(err&&err.load?(navigator.onLine===false?'The PDF reader isn’t on this phone yet. Connect to the internet and try again':'The PDF reader couldn’t start on this phone. The details are in Settings → About & privacy'):'That file couldn’t be opened as a PDF. Try Paste invoice text, or type the items in');return}
-    let text=res.text;if(!text.trim()&&res.cans.length)text=await ocrRun(res.cans);
-    const n=text.trim()?fill(parseInvoice(text),'PDF'):0;
+    let text=res.text,pp=null;if(!text.trim()&&res.cans.length){pp=await ocrParse(res.cans);if(pp)text='x'}
+    const n=pp?fill(pp,'PDF'):text.trim()?fill(parseInvoice(text),'PDF'):0;
     if(res.imgs.length){try{for(const data of res.imgs){const p={ref:oid,kind:'Receipt',data,date:today()};if(db)await db.collection('photos').doc(uid()).set(p);else await photoSave({id:uid(),...p})}fillPhotos($('#dBody .photos'));if(!n)toast('The invoice is attached. Type the items in')}catch(err){}}
     else if(!text.trim())toast('That PDF looks like a scan with no text in it. Type the items in and attach a photo of it')};
   $('#oPaste').onclick=()=>{const box=$('#oPasteBox');if(box){box.remove();return}
@@ -2812,12 +2856,12 @@ window.addEventListener('unhandledrejection',e=>noteErr(e.reason?.message||e.rea
 const errLog=()=>{try{return JSON.parse(localStorage.getItem(ERRK)||'[]')}catch(e){return[]}};
 /* ================= ABOUT, PRIVACY & ERASE ================= */
 /* ---- what's new: add an entry at the top for each update ---- */
-const BUILD='23 Nov 15:05';
+const BUILD='23 Nov 15:45';
 const CHANGES=[
  {v:'2.3',d:'2026-11-23',new:['<b>Calendar reminders</b> on your phone: tap the <b>bell</b> on the Calendar page. You get a morning summary on days with something on, a heads-up before jobs, invoices and deadlines are due, and a reminder the evening before a market. They show even when the app is closed, and tapping one opens the calendar.','Choose what you want reminding about (markets, jobs, approvals, invoices, servicing, birthdays, tax dates and your own entries) and when. Entries with a time can remind you shortly before. Your lock screen only shows that there’s a reminder, not what it’s about.'],
   fixed:['In the Android app, PDF invoices sometimes couldn’t be read, and never without the internet. They now read straight away, online or off.']},
- {v:'2.2',d:'2026-11-23',new:['<b>Shop app receipts</b> can now be read when you add an order: the store, order number, date, every item with its quantity, postage and total. Receipts in US dollars are marked as USD, so you only need to add what your bank charged in A$.','The order window now reads <b>photos and screenshots</b> of receipts, and PDFs that are only a picture, by reading the text in the image.'],
-  fixed:['Hallmark and metal stamps went into Postage. They now go into Tools.','Moonstone, lapis, turquoise, jasper, agate and other stones (including preforms and parcels sold by the carat) now go into your stones.']},
+ {v:'2.2',d:'2026-11-23',new:['<b>Shop app receipts</b> can now be read when you add an order: the store, order number, date, every item with its quantity, postage and total. Receipts in US dollars are marked as USD, so you only need to add what your bank charged in A$.','The order window now reads <b>photos and screenshots</b> of receipts, and PDFs that are only a picture, by reading the text in the image. It checks that the items add up to the subtotal and the total, and reads the picture again if they don’t.'],
+  fixed:['Hallmark and metal stamps went into Postage. They now go into Tools. Soldering tripods and solder picks went into Photography and Silver. They now go into Tools too.','Moonstone, lapis, turquoise, jasper, agate and other stones (including preforms and parcels sold by the carat) now go into your stones.']},
  {v:'2.1',d:'2026-11-23',new:['<b>Digital receipts at the market:</b> after each sale, tap <b>Send receipt</b> to text or email the buyer a receipt PDF with your logo and every piece they bought.','When you send a receipt to someone new, you can add them to your customers in the same step. The sale is linked to them.']},
  {v:'2.0',d:'2026-11-23',new:['<b>Scan to sell:</b> print tags with a QR code or barcode for your jewellery and stones (open a piece and tap <b>Label</b>). At the market, tap <b>Scan</b> and point the phone at each tag. Each piece and its price is added to the sale, and you can keep scanning without closing the camera.','Card payments sent to Square now list the pieces and their codes, so your Square records show what sold.','Four label styles: <b>cut-out tags</b> with a QR code to tie on with thread (85 per A4 sheet), <b>fold-over barcode tags</b> that fold over a chain or ring and cut out with straight lines (38 per sheet), standard labels and small price labels. Print one per item or one for every piece. Pieces without a code are given one automatically.','Tick several items in Stock and tap <b>Labels…</b> to print just those.'],
   fixed:['Scanning works on every phone, even ones that can’t read codes by themselves, and it works offline.','Scanning a piece that’s at a shop on consignment now says so, instead of adding it to the sale.']},
@@ -3826,14 +3870,14 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-tip]');if(
 
 /* suggest an expense category from what was bought and who from */
 const CATSUG=[['Selling fees',/\b(etsy|ebay|paypal|square|stripe|shopify)\b.*\bfee|\bcommission\b|\btransaction fee/],['Bank & merchant fees',/\bbank fee|account fee|merchant|eftpos fee|card fee/],
- ['Packaging',/\bbox(es)?\b|gift bag|packing tape|packaging tape|\bbags?\b|pouch|packag|tissue|ribbon|mailer|padded|bubble wrap|jewellery card/],['Postage',/^(?!.*\b(hallmark|hallmarking|punch(es)?|metal stamps?|steel stamps?|design stamps?|letter stamps?|number stamps?|stamping)\b)(?:\bpost(age)?\b|auspost|australia post|sendle|courier|shipping|\bstamps?\b|parcel post|parcel fee|postage label)/],
+ ['Packaging',/(?<!light |shadow |display |tool |storage )\bbox(es)?\b|gift bag|packing tape|packaging tape|\bbags?\b|pouch|packag|tissue|ribbon|mailer|padded|bubble wrap|jewellery card/],['Postage',/^(?!.*\b(hallmark|hallmarking|punch(es)?|metal stamps?|steel stamps?|design stamps?|letter stamps?|number stamps?|stamping)\b)(?:\bpost(age)?\b|auspost|australia post|sendle|courier|shipping|\bstamps?\b|parcel post|parcel fee|postage label)/],
  ['Stationery & office',/stationery|officeworks|\bpens?\b|\bpaper\b|printer|\bink\b|toner|envelope|\blabels?\b|notebook|folder/],['Marketing',/business cards?|flyer|\bads?\b|advert|promot|banner|sticker/],
  ['Software & subscriptions',/adobe|canva|subscription|software|\bapp\b|google workspace|microsoft|dropbox|lightroom/],['Website & online shop',/domain|website|hosting|squarespace|wix|shopify plan|etsy listing/],
  ['Phone & internet',/\bphone\b|mobile plan|internet|\bnbn\b|telstra|optus|vodafone|aussie broadband/],['Rent & power',/\brent\b|electric|\bpower\b|synergy|alinta|gas bill|water bill/],
  ['Market & stall fees',/\bstall\b|market fee|site fee|pitch fee/],['Insurance',/insur/],['Accounting & bookkeeping',/accountant|bookkeep|tax agent|\bxero\b|\bmyob\b|quickbooks/],
  ['Memberships & licences',/membership|licen[cs]e|\bguild\b|association|asic|abn/],['Training & books',/course|\bclass\b|lesson|tuition|\bbooks?\b|magazine|tutorial/],
  ['Safety gear',/gloves|goggles|safety glasses|\bmask\b|respirator|ear ?muffs|apron|first aid|fire extinguisher/],['Repairs & maintenance',/repair|servic(e|ing)|maintenance|replacement part/],
- ['Display & market gear',/display|\bstand\b|gazebo|\btable\b|tablecloth|\bbusts?\b|\btray\b|signage|cash box/],['Photography & props',/photo|lightbox|light box|camera|backdrop|tripod/],
+ ['Display & market gear',/display|\bstand\b|gazebo|\btable\b|tablecloth|\bbusts?\b|\btray\b|signage|cash box/],['Tools',/soldering tripod|tripod with mesh|mesh screen|solder(ing)? pick|titanium pick|third hand|cross[- ]?lock tweezer/],['Photography & props',/photo|lightbox|light box|camera|backdrop|tripod/],
  ['Motor vehicle',/\bfuel\b|petrol|diesel|\brego\b|car service|tyres?|\bcar\b/],['Travel & accommodation',/flight|hotel|accommodation|airbnb|parking|\btoll\b/],
  ['Consumables',/borax|saw blades?|\bblades?\b|emery|steel wool|pumice|sanding|\bburs?\b|\bburrs?\b|polishing cloth|(?<!ultrasonic )\bcleaner\b|cleaning (dip|solution|fluid)|\bdip\b|liver of sulph|steel shot|tumbl(ing|er) media|ceramic media|bristle|radial disc|drill bits?|\bmica\b|alundum|abrasive|wet and dry|\bpickle\b|\bflux\b|rouge|tripoli|cerium|diamond paste|dop wax|butane|gas canister|oxy|acetylene|propane|polishing compound|polishing paste|paste compound|\bdialux\b|polishing bars?|\bfelt\b|\bmops?\b|tumble ?polish|kiln wash|separator/],
  ['Rough',/^(?!.*\b(burs?|drills?|paste|compound|wheels?|discs?|saws?|files?|laps?|tweezers?|gauges?|setters?|pushers?|scoops?|trays?|boxes|sifters?|burnishers?|gravers?|pliers|mandrels?|tools?|holders?|sizers?|kilns?|clocks?|timers?|lamps?|machines?|tumblers?|saws?)\b).*\b(ruby|rubies|sapphires?|emeralds?|garnets?|topaz|amethysts?|alexandrite|spinels?|cubic zirconia|cz|moissanite|tourmalines?|peridots?|citrines?|aquamarines?|tanzanite|iolite|gemstones?|cabochons?|lab[- ]grown|lab[- ]created|faceted|moonstones?|lapis|lazuli|turquoise|jasper|agate|opals?|chrysoprase|labradorite|malachite|chalcedony|carnelian|obsidian|jade|quartz|amazonite|sodalite|rhodochrosite|sunstone|tigers? ?eye|preform(ed|s)?|\d+\+? ?carats?|\d+(\.\d+)? ?ct\b|rough|slabs?)\b/i],
