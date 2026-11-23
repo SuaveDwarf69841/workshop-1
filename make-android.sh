@@ -38,7 +38,8 @@ def get(url):
 libs = {"jspdf.umd.min.js": ["https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"],
         "qrcode.min.js": ["https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js", "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"],
         "pdf.min.js": ["https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs", "https://unpkg.com/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs"],
-        "pdf.worker.min.js": ["https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/pdf.worker.min.mjs", "https://unpkg.com/pdfjs-dist@6.2.108/legacy/build/pdf.worker.min.mjs"]}
+        "pdf.worker.min.js": ["https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/pdf.worker.min.mjs", "https://unpkg.com/pdfjs-dist@6.2.108/legacy/build/pdf.worker.min.mjs"],
+        "jsQR.js": ["https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js", "https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"]}
 for name, urls in libs.items():
     for u in urls:
         try:
@@ -273,7 +274,9 @@ import android.webkit.WebViewClient;
 import androidx.webkit.WebViewAssetLoader;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
@@ -718,6 +721,107 @@ public class MainActivity extends Activity {
                 File f = new File(dir, safe);
                 try (FileOutputStream o = new FileOutputStream(f)) {
                     o.write(bytes);
+                }
+                Uri uri = androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType(mime);
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.putExtra(Intent.EXTRA_TITLE, safe);
+                send.putExtra(Intent.EXTRA_SUBJECT, safe);
+                send.setClipData(android.content.ClipData.newRawUri(safe, uri));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                if ("drive".equals(target)) {
+                    Intent drive = new Intent(send);
+                    drive.setPackage("com.google.android.apps.docs");
+                    try {
+                        startActivity(drive);
+                        return "drive";
+                    } catch (ActivityNotFoundException e) {
+                        // Google Drive isn't installed: use the share menu instead
+                    }
+                }
+                Intent chooser = Intent.createChooser(send, "Save backup to");
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(chooser);
+                return "share";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        /* Large files (backups with photos) arrive in pieces, so a big backup can't run the phone out of memory. */
+        private File bigFile;
+
+        @JavascriptInterface
+        public String fileStart(String name) {
+            try {
+                File dir = new File(getCacheDir(), "big");
+                if (!dir.exists()) dir.mkdirs();
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) f.delete();
+                bigFile = new File(dir, name.replaceAll("[\\\\/:*?\"<>|]", "-"));
+                new FileOutputStream(bigFile).close();
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        @JavascriptInterface
+        public String fileAppend(String base64) {
+            if (bigFile == null) return "error";
+            try (FileOutputStream o = new FileOutputStream(bigFile, true)) {
+                o.write(Base64.decode(base64, Base64.DEFAULT));
+                return "ok";
+            } catch (Exception e) {
+                return "error";
+            }
+        }
+
+        private void copyStream(InputStream in, OutputStream out) throws java.io.IOException {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
+
+        /** Finishes a file sent in pieces: saves it to Downloads/Workshop, and for "drive" or "share" also opens Google Drive or the share menu. */
+        @JavascriptInterface
+        public String fileFinish(String mime, String target) {
+            if (bigFile == null || !bigFile.exists()) return "error";
+            String safe = bigFile.getName();
+            String where;
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Downloads.DISPLAY_NAME, safe);
+                    v.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Workshop");
+                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) return "error";
+                    try (OutputStream o = getContentResolver().openOutputStream(uri); InputStream in = new FileInputStream(bigFile)) {
+                        if (o == null) return "error";
+                        copyStream(in, o);
+                    }
+                    where = "Downloads/Workshop";
+                } else {
+                    File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    if (dir == null) return "error";
+                    if (!dir.exists()) dir.mkdirs();
+                    try (OutputStream o = new FileOutputStream(new File(dir, safe)); InputStream in = new FileInputStream(bigFile)) {
+                        copyStream(in, o);
+                    }
+                    where = "Android/data/au.workshop.app/files/Download";
+                }
+                if (!"drive".equals(target) && !"share".equals(target)) return where;
+                File dir = new File(getCacheDir(), "share");
+                if (!dir.exists()) dir.mkdirs();
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) f.delete();
+                File f = new File(dir, safe);
+                if (!bigFile.renameTo(f)) {
+                    try (OutputStream o = new FileOutputStream(f); InputStream in = new FileInputStream(bigFile)) {
+                        copyStream(in, o);
+                    }
                 }
                 Uri uri = androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
                 Intent send = new Intent(Intent.ACTION_SEND);

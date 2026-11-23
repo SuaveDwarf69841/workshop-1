@@ -940,7 +940,7 @@ main,dialog{overflow-wrap:break-word}
       <div class="out" data-o="bezel"></div>
     </div>
     <div class="card" id="c-lab">
-      <h3>Labels<button type="button" class="info" data-help="c-lab" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></h3><p class="note">A sheet of 24 labels (A4, 3 × 8, 63.5 × 33.9 mm) with a QR code, name, weight, price and SKU. Typing the SKU in the search box finds the item.</p>
+      <h3>Labels<button type="button" class="info" data-help="c-lab" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></h3><p class="note">Sheets of labels with a QR code, name, price and SKU: 24 standard or 65 small price labels per A4 page. In market mode, tap <b>Scan</b> and point the phone at a label to add that piece to the sale.</p>
       <div class="row" style="margin:10px 0"><select id="labSel" class="auto" aria-label="What to print labels for"><option value="fin">Finished stones &amp; jewellery</option><option value="all">Everything for sale in stock</option><option value="pick">Choose items…</option></select></div>
       <button class="pri" id="labBtn">Make label sheet (PDF)</button>
     </div>
@@ -1005,6 +1005,9 @@ const ONDEV=location.host==='appassets.androidplatform.net';const JSPDF=[...(OND
 const loadAny=async us=>{for(const u of us){try{await loadScript(u);return}catch(e){}}throw new Error('load')};
 
 /* ================= storage ================= */
+/* equipment added from an invoice in an older version may be missing its workshop: take it from the order line */
+let areaFixed=false;async function fixAreas(){if(areaFixed||!S.stock.length)return;areaFixed=true;if(noLap())return;
+  for(const x of S.stock.filter(x=>x.cat==='equip'&&!x.area&&x.led)){const l=byId('ledger',x.led);if(l&&l.oArea)try{await put('stock',{...x,area:l.oArea})}catch(e){}}}
 function loadLocal(){DV++;try{const j=JSON.parse(localStorage.getItem('lapi')||'null');if(j){[...COLS,'photos'].forEach(c=>S[c]=j[c]||[]);S.settings={...S.settings,...(j.settings||{})}}}catch(e){}}
 /* photos live in IndexedDB, which has far more room than the main record store */
 const PDB=(()=>{let dbp=null;const open=()=>dbp||(dbp=new Promise((ok,no)=>{try{const r=indexedDB.open('workshop-photos',2);r.onupgradeneeded=()=>{const d=r.result,st=d.objectStoreNames.contains('photos')?r.transaction.objectStore('photos'):d.createObjectStore('photos',{keyPath:'id'});if(!st.indexNames.contains('ref'))st.createIndex('ref','ref')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}}));
@@ -1019,7 +1022,7 @@ async function loadPhotosLocal(){try{const legacy=S.photos.filter(p=>p.data);con
 async function photoSave(p){if(PDB.ok){try{await PDB.put(p);S.photos.push(pMeta(p));return}catch(e){PDB.ok=false}}S.photos.push(p);saveLocal()}
 async function photoDel(id){S.photos=S.photos.filter(p=>p.id!==id);if(PDB.ok){try{await PDB.del(id);return}catch(e){}}saveLocal()}
 let svT;const saveSoon=()=>{clearTimeout(svT);svT=setTimeout(saveLocal,60)};addEventListener('pagehide',()=>{if(svT){clearTimeout(svT);saveLocal()}});
-function saveLocal(){svT=0;try{const o=PDB.ok?{...S,photos:[]}:S;localStorage.setItem('lapi',JSON.stringify(o))}catch(e){toast('Storage is full. Make a backup, then remove some old photos')}}
+let savedLen=0;function saveLocal(){svT=0;try{const o=PDB.ok?{...S,photos:[]}:S,j=JSON.stringify(o);localStorage.setItem('lapi',j);savedLen=j.length}catch(e){toast('Storage is full. Make a backup, then remove some old photos')}}
 const clean=o=>{const b={...o};delete b.id;delete b._new;Object.keys(b).forEach(k=>b[k]===undefined&&delete b[k]);return b};
 async function put(c,obj){
   if(!lockBypass&&LOCKC.includes(c)&&(S.settings.locked||[]).length){const old=obj.id&&byId(c,obj.id);if(isLockedDate(obj.date)||isLockedDate(old?.date)){toast('That financial year is locked. Unlock it in Tax time to make changes.');throw new Error('That financial year is locked')}}
@@ -1039,10 +1042,17 @@ async function putSettings(o){S.settings={...S.settings,...o};DV++;
   if(db){try{await db.doc('settings/main').set(S.settings)}catch(e){toast('Could not save settings')}}else saveLocal();render();calc()}
 async function adjustStock(map,why){for(const[id,d]of Object.entries(map)){if(!d)continue;const r=byId('stock',id);if(!r)continue;
   const q=Math.max(0,+(num(r.qty)+d).toFixed(4));const log=[{d:today(),q:+d.toFixed(4),w:why},...(r.log||[])].slice(0,80);await put('stock',{...r,qty:q,log})}}
+/* Android: send big files (backups with photos) in pieces, so they can't run the phone out of memory */
+async function bridgeBig(name,data,mime,target){if(!(window.AndroidBridge&&AndroidBridge.fileStart))return null;if(AndroidBridge.fileStart(name)!=='ok')return'error';
+  const CH=786432,send=u8=>{let bin='';for(let i=0;i<u8.length;i+=32768)bin+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));return AndroidBridge.fileAppend(btoa(bin))};
+  if(typeof data==='string'){const enc=new TextEncoder();for(let i=0;i<data.length;){let j=Math.min(data.length,i+CH);const c=data.charCodeAt(j-1);if(j<data.length&&c>=0xD800&&c<=0xDBFF)j--;if(send(enc.encode(data.slice(i,j)))!=='ok')return'error';i=j;await new Promise(r=>setTimeout(r))}}
+  else{const u8=data instanceof ArrayBuffer?new Uint8Array(data):new Uint8Array(data.buffer,data.byteOffset,data.byteLength);for(let i=0;i<u8.length;i+=CH)if(send(u8.subarray(i,i+CH))!=='ok')return'error'}
+  return AndroidBridge.fileFinish(mime,target||'')}
 async function saveFile(name,data){
   if(!dl&&window.claude?.use)try{dl=await window.claude.use('downloads')}catch(e){}
   if(!dl){const ext=(name.split('.').pop()||'').toLowerCase(),type={pdf:'application/pdf',csv:'text/csv',json:'application/json',ics:'text/calendar',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}[ext]||'application/octet-stream';
-    try{if(window.AndroidBridge){let b64;if(typeof data==='string')b64=btoa(unescape(encodeURIComponent(data)));else{const u8=data instanceof ArrayBuffer?new Uint8Array(data):new Uint8Array(data.buffer,data.byteOffset,data.byteLength);let bin='';for(let i=0;i<u8.length;i+=32768)bin+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));b64=btoa(bin)}
+    try{if(window.AndroidBridge&&AndroidBridge.fileStart&&(data.length||data.byteLength||0)>1500000){const where=await bridgeBig(name,data,type,'');if(where==='error'){toast('Could not save the file');return false}toast('Saved to '+where);return true}
+      if(window.AndroidBridge){let b64;if(typeof data==='string')b64=btoa(unescape(encodeURIComponent(data)));else{const u8=data instanceof ArrayBuffer?new Uint8Array(data):new Uint8Array(data.buffer,data.byteOffset,data.byteLength);let bin='';for(let i=0;i<u8.length;i+=32768)bin+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));b64=btoa(bin)}
       const where=AndroidBridge.saveFile(name,b64,type);if(where==='error'){toast('Could not save the file');return false}toast('Saved to '+where);return true}
     const blob=new Blob([data],{type}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Saved to your Downloads');return true}catch(e){toast('Could not save the file');return false}}
   try{await dl.save({filename:name,data});return true}catch(e){if(e.code!=='declined')toast(e.code==='rate_limited'?'A download is already waiting for you':'Could not download the file');return false}
@@ -1165,6 +1175,7 @@ function alerts(){const A=[],t=today(),soon=addDays(t,7);
   S.jobs.filter(j=>j.kind!=='appr'&&!['Collected','Cancelled'].includes(j.status)&&j.due).forEach(j=>{if(j.due<t)A.push(['bad',`Job <b>${esc(j.title)}</b> was due ${fmtD(j.due)}`,'Open',()=>jobView(j)]);else if(j.due<=soon)A.push(['warn',`Job <b>${esc(j.title)}</b> due ${fmtD(j.due)}`,'Open',()=>jobView(j)])});
   S.jobs.filter(j=>j.kind==='appr'&&j.status==='Out'&&j.due&&j.due<=t).forEach(j=>A.push(['bad',`Approval with <b>${esc(custName(j.customer)||j.who||'customer')}</b> due back ${fmtD(j.due)}`,'Open',()=>apprView(j)]));
   {const m=new Map();conOut().filter(k=>daysOut(k)>90).forEach(k=>m.set(k.shop,(m.get(k.shop)||0)+1));m.forEach((n,id)=>{const c=byId('customers',id);if(c)A.push(['warn',`<b>${n}</b> piece${n>1?'s have':' has'} been at <b>${esc(c.name)}</b> over 90 days`,'Check',()=>conShop(c)])})}
+  if(!db&&savedLen*2>7e6)A.push(['warn',`Your records are using <b>${(savedLen*2/1048576).toFixed(1)} MB</b> of about 10 MB this app can store. Make a backup, then clear old bank statement lines in Tax time.`,'Settings',()=>openSettings()]);
   const od=S.sales.filter(s=>!s.paid&&s.due&&s.due<t);if(od.length)A.push(['bad',`<b>${od.length}</b> invoice${od.length>1?'s are':' is'} overdue · ${money(od.reduce((a,s)=>a+saleCalc(s).due,0))}`,'Remind',()=>od.length===1?receiptMsg(od[0]):(location.hash='sales',setTimeout(()=>{$('#salesPeriod').value='all';$('#salesQ').value='unpaid';renderSales()},50))]);
   const unpaid=S.sales.filter(s=>!s.paid&&!(s.due&&s.due<t));if(unpaid.length)A.push(['warn',`<b>${unpaid.length}</b> unpaid invoice${unpaid.length>1?'s':''} · ${money(unpaid.reduce((a,s)=>a+saleCalc(s).due,0))}`,'View',()=>{location.hash='sales';$('#salesPeriod').value='all';$('#salesQ').value='unpaid';renderSales()}]);
   S.stock.filter(x=>x.cat==='equip'&&num(x.svcDays)>0).forEach(x=>{const nx=addDays(x.svcLast||x.date||t,num(x.svcDays));if(nx<=soon)A.push([nx<t?'bad':'warn',`Service <b>${esc(x.name)}</b> ${nx<t?'overdue':'due'} ${fmtD(nx)}`,'Open',()=>stockView(x)])});
@@ -1331,7 +1342,7 @@ function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;
     $('#dBody').onclick=e=>{const r=e.target.dataset.crm;if(r!=null){readComps();comps.splice(+r,1);draw()}}}
 }
 function stockRow(x,ap){const low=isLow(x),val=num(x.qty)*num(x.cost);
-  return `<div class="item${selMode?' selmode':''}${sel.has(x.id)?' picked':''}" data-id="${x.id}">${selMode?`<span class="selbox" aria-hidden="true"></span>`:''}${thumbHTML(x)}<div class="grow1"><div class="t">${x.fav?'<span class="fav" title="Favourite">★</span>':''}${esc(x.name)}${low?'<span class="pill warn">Low</span>':''}${ap.has(x.id)?'<span class="pill pri">On approval</span>':''}${outQ(x.id)?`<span class="pill pri">${outQ(x.id)>=num(x.qty)?'At a shop':fmtN(outQ(x.id))+' at a shop'}</span>`:''}${num(x.qty)===0&&isFin(x)?'<span class="pill">Sold out</span>':''}</div>
+  return `<div class="item${selMode?' selmode':''}${sel.has(x.id)?' picked':''}" data-id="${x.id}">${selMode?`<span class="selbox" aria-hidden="true"></span>`:''}${thumbHTML(x)}<div class="grow1"><div class="t">${x.fav?'<span class="fav" title="Favourite">★</span>':''}${esc(x.name)}${low?'<span class="pill warn">Low</span>':''}${ap.has(x.id)?'<span class="pill pri">On approval</span>':''}${outQ(x.id)?`<span class="pill pri">${outQ(x.id)>=num(x.qty)?'At a shop':fmtN(outQ(x.id))+' at a shop'}</span>`:''}${num(x.qty)===0&&isFin(x)?'<span class="pill">Sold out</span>':''}${x.cat==='equip'&&!noLap()&&(!x.area||x.area==='Both')?'<span class="pill">Both workshops</span>':''}</div>
   <div class="s">${esc([x.sku,x.cat==='jewel'&&x.style?x.style+' '+(x.kind||'').toLowerCase():x.kind,x.cat==='jewel'&&x.metal2?x.material+' + '+x.metal2:x.material,x.shape,x.cat==='jewel'&&x.enamel?'enamelled':'',x.size,x.dims,x.loc].filter(Boolean).join(' · '))}</div></div>
   <div class="r"><div class="qty"><button type="button" data-d="-1" aria-label="One less">−</button><b>${fmtN(x.qty)} ${esc(x.unit||'')}</b><button type="button" data-d="1" aria-label="One more">+</button></div><div class="s">${x.cost!==''&&x.cost!=null?money(val)+' at cost':''}${x.price?' · asking '+money(x.price):''}</div></div></div>`}
 const EMPTY={stone:'No stones yet. Add your first parcel of rough, or import a list from Tools.',jewel:'No jewellery yet. Add a piece and pick the stones and metal you used.',metal:'No metal or findings yet. Add sheet, wire, bezel strip, chain and findings.',equip:'No equipment yet. Add machines, laps and consumables.'};
@@ -1369,9 +1380,9 @@ function equipGoneAsk(rec){openDlg('Did it break or get thrown out?',`<p style="
     toast(`${rec.name} marked as scrapped`,{label:'Undo',fn:()=>put('stock',{...rec})})}}
 /* ---- select several stock items at once ---- */
 let selMode=false,sel=new Set(),stockRowsNow=[];
-document.body.insertAdjacentHTML('beforeend','<div class="selbar" id="selBar" hidden><b id="selN">0 selected</b><span class="sp"></span><button type="button" id="selAll">Select all</button><button type="button" id="selPrice">Price…</button><button type="button" id="selLoc">Location…</button><button type="button" id="selMin">Low-stock level…</button><button type="button" id="selShop">To a shop…</button><button type="button" class="danger" id="selDel">Delete</button><button type="button" class="pri" id="selDone">Done</button></div>');
+document.body.insertAdjacentHTML('beforeend','<div class="selbar" id="selBar" hidden><b id="selN">0 selected</b><span class="sp"></span><button type="button" id="selAll">Select all</button><button type="button" id="selPrice">Price…</button><button type="button" id="selLoc">Location…</button><button type="button" id="selMin">Low-stock level…</button><button type="button" id="selLab">Labels…</button><button type="button" id="selShop">To a shop…</button><button type="button" id="selArea">Workshop…</button><button type="button" class="danger" id="selDel">Delete</button><button type="button" class="pri" id="selDone">Done</button></div>');
 function setSel(on){selMode=on;sel.clear();document.documentElement.classList.toggle('selecting',on);$('#selBtn').textContent=on?'Cancel':'Select';drawSelBar();renderStock()}
-function drawSelBar(){$('#selBar').hidden=!selMode;$('#selN').textContent=`${sel.size} selected`;['selPrice','selLoc','selMin','selDel','selShop'].forEach(i=>$('#'+i).disabled=!sel.size);$('#selShop').hidden=!['stone','jewel'].includes(stockCat);$('#selAll').textContent=sel.size&&sel.size>=stockRowsNow.length?'Select none':'Select all'}
+function drawSelBar(){$('#selBar').hidden=!selMode;$('#selN').textContent=`${sel.size} selected`;['selPrice','selLoc','selMin','selDel','selShop','selArea','selLab'].forEach(i=>$('#'+i).disabled=!sel.size);$('#selLab').hidden=!['stone','jewel'].includes(stockCat);$('#selArea').hidden=stockCat!=='equip'||noLap();$('#selShop').hidden=!['stone','jewel'].includes(stockCat);$('#selAll').textContent=sel.size&&sel.size>=stockRowsNow.length?'Select none':'Select all'}
 $('#selBtn').onclick=()=>setSel(!selMode);$('#selDone').onclick=()=>setSel(false);
 $('#selAll').onclick=()=>{if(sel.size>=stockRowsNow.length)sel.clear();else stockRowsNow.forEach(x=>sel.add(x.id));renderStock();drawSelBar()};
 const picked=()=>[...sel].map(id=>byId('stock',id)).filter(Boolean);
@@ -1385,6 +1396,8 @@ const bulkField=(title,label,key,type)=>()=>{const xs=picked();openDlg(`${title}
   $('#dform').onsubmit=async e=>{e.preventDefault();const v=type==='number'?($('#bfV').value===''?'':num($('#bfV').value)):$('#bfV').value.trim();dlg.close();await bulkPut(xs.map(x=>({...x,[key]:v})),`Updated ${xs.length} item${xs.length>1?'s':''}`)}};
 $('#selLoc').onclick=bulkField('Set location','Location (e.g. Drawer 3, Display case)','loc','text');
 $('#selShop').onclick=()=>{const ap=onAppr(),xs=picked().filter(x=>sellable(x)&&availQ(x,ap)>0);if(!xs.length){toast('None of those can go to a shop. They’re sold out, already at a shop or on approval.');return}conSend(xs)};
+$('#selLab').onclick=()=>{const xs=picked().filter(sellable);if(!xs.length){toast('Pick items that are for sale');return}labels(xs)};
+$('#selArea').onclick=()=>{const xs=picked();if(!xs.length)return;openDlg(`Which workshop for ${xs.length} item${xs.length>1?'s':''}?`,`<p class="note" style="margin-top:0">Choose where these show up. <b>Both</b> shows them in Lapidary and Silversmithing.</p><div class="seg odest" id="baV" style="margin-top:8px">${['Silversmithing','Lapidary','Both'].map(v=>`<button type="button" data-v="${v}">${v}</button>`).join('')}</div>`,'');$('#baV').onclick=async e=>{const b=e.target.closest('[data-v]');if(!b)return;dlg.close();await bulkPut(xs.map(x=>({...x,area:b.dataset.v})),`${xs.length} item${xs.length>1?'s':''} moved to ${b.dataset.v==='Both'?'both workshops':b.dataset.v}`)}};
 $('#selMin').onclick=bulkField('Set low-stock level','Warn me when quantity drops below','min','number');
 $('#selDel').onclick=async()=>{const xs=picked();if(!xs.length)return;for(const x of xs)await remove('stock',x.id);sel.clear();renderStock();drawSelBar();toast(`Deleted ${xs.length} item${xs.length>1?'s':''}`,{label:'Undo',fn:async()=>{for(const x of xs)await put('stock',x);toast('Items restored')}})};
 ['#stockQ','#stockSort','#stockZero'].forEach(s=>$(s).addEventListener('input',renderStock));$('#addStock').onclick=()=>stockEdit(null,stockCat);
@@ -1392,7 +1405,7 @@ function stockView(x){x=byId('stock',x.id)||x;const st=x.cat==='stone',jw=x.cat=
   const sold=S.sales.flatMap(s=>(s.lines||[]).filter(l=>l.item===x.id).map(l=>({s,l}))),des=x.design&&byId('designs',x.design);
   let dep='';if(eq&&num(x.life)>0&&num(x.cost)){const yrs=(Date.now()-new Date((x.date||today())+'T00:00'))/(365.25*864e5),tot=num(x.cost)*num(x.qty),bv=Math.max(0,tot*(1-yrs/num(x.life)));dep=money(bv)}
   const nx=eq&&num(x.svcDays)>0?addDays(x.svcLast||x.date||today(),num(x.svcDays)):'';
-  const meta=[['SKU',x.sku],[jw?'Piece':'Type',jw&&x.style?`${x.kind||''} · ${x.style}`:x.kind],[st?'Material':jw||mt?'Metal':'Brand / model',jw&&x.metal2?`${x.material} and ${x.metal2}`:x.material],['Shape',x.shape],['Setting',jw?x.setting:''],['Enamel',jw&&x.enamel?x.enamel+(x.enCol?` · ${x.enCol}`:''):''],['Finish',jw?x.finish:''],['Collection',jw?x.coll:''],['Stamp',x.stamp],[mt?'Size / gauge':'Ring size / length',x.size],['Quantity',fmtN(x.qty)+' '+(x.unit||'')],['Cost per unit',x.cost!==''&&x.cost!=null?money(x.cost):''],['Value at cost',money(num(x.qty)*num(x.cost))],
+  const meta=[['SKU',x.sku],[jw?'Piece':'Type',jw&&x.style?`${x.kind||''} · ${x.style}`:x.kind],[st?'Material':jw||mt?'Metal':'Brand / model',jw&&x.metal2?`${x.material} and ${x.metal2}`:x.material],['Shape',x.shape],['Setting',jw?x.setting:''],['Enamel',jw&&x.enamel?x.enamel+(x.enCol?` · ${x.enCol}`:''):''],['Finish',jw?x.finish:''],['Collection',jw?x.coll:''],['Stamp',x.stamp],[mt?'Size / gauge':'Ring size / length',x.size],['Workshop',eq&&!noLap()?(!x.area||x.area==='Both'?'Both (Lapidary and Silversmithing)':x.area):''],['Quantity',fmtN(x.qty)+' '+(x.unit||'')],['Cost per unit',x.cost!==''&&x.cost!=null?money(x.cost):''],['Value at cost',money(num(x.qty)*num(x.cost))],
     ['At today’s metal price',mt&&spotVal(x)?money(spotVal(x)):''],['Asking price',x.price?money(x.price):''],['Size',x.dims],['Cut to design',st&&x.design?byId('designs',x.design)?.name:''],['Weight',x.weight?fmtN(x.weight)+' g':''],[st?'Origin':'Serial / condition',st||eq?x.origin:''],['Disclosure',sellable(x)?discl(x):''],['Certificate',x.cert],['Location',x.loc],['Supplier',x.supplier],[jw?'Made':'Bought / made',fmtD(x.date)],
     ['Book value',dep],['Next service',nx?fmtD(nx):'']].filter(m=>m[1]);
   const mats=(x.comps||[]).reduce((a,c)=>a+num(c.qty)*num(c.cost),0),sg=sugg(num(x.cost));
@@ -1626,7 +1639,7 @@ $('#calBody').onclick=e=>{const c=e.target.closest('[data-ci]');if(c){e.stopProp
   const d=e.target.closest('[data-day]');if(d){calDay=d.dataset.day;if(d.classList.contains('other'))calMonth=calDay.slice(0,7);renderCalendar();if(innerWidth<900)$('.cagenda')?.scrollIntoView({behavior:'smooth',block:'nearest'})}};
 
 /* ================= MARKET MODE ================= */
-let cart=[],mkEv='';
+let cart=[],mkEv='',mkLast='';
 const curEvent=()=>byId('events',mkEv)||[...S.events].filter(e=>e.date===today()).sort((a,b)=>(b.updated||0)-(a.updated||0))[0];
 const evFields=[{k:'name',l:'Market',req:1,list:'evDL',ph:'e.g. Fremantle Markets'},{k:'date',l:'Date',t:'date',def:today()},{k:'fee',l:'Stall fee',t:'number'},{k:'gst',l:'Stall fee includes GST',t:'check',def:true},{k:'float',l:'Cash float',t:'number'},{k:'notes',l:'Notes',t:'area',full:1,ph:'Weather, crowd, what sold well'}];
 function eventEdit(rec,after){const isNew=!rec||!!rec._new;rec=rec||{id:uid(),_new:1};editor({title:isNew?'Start a market day':'Edit market day',fields:evFields,rec,onDel:isNew?null:()=>del('events',rec.id,'Market day'),save:async o=>{await put('events',{...rec,...o});mkEv=rec.id;if(after)after()}})}
@@ -1640,7 +1653,9 @@ function drawGrid(){const q=$('#mkQ').value.toLowerCase(),ap=onAppr();const xs=S
   const MAXT=150,more=xs.length-MAXT;
   $('#mkGrid').innerHTML=xs.length?xs.slice(0,MAXT).map(x=>{const left=availQ(x,ap)-inCart(x.id);return `<button type="button" class="tilebtn" data-add="${x.id}" ${left<=0?'disabled':''}>${x.thumb?`<img class="mthumb" src="${x.thumb}" alt="">`:''}<span class="t">${x.fav?'<span class="fav">★</span>':''}${esc(x.name)}</span><span class="s">${esc([x.sku,num(x.qty)>1||!isFin(x)?fmtN(left)+' '+(x.unit||'')+' left':''].filter(Boolean).join(' · '))}</span><b>${x.price?money(x.price):'No price set'}</b></button>`}).join('')+(more>0?`<div class="empty" style="grid-column:1/-1">${fmtN(more)} more. Search by name or SKU to find them.</div>`:''):'<div class="empty">Nothing in stock matches.</div>'}
 function drawCart(){const tot=cart.reduce((a,l)=>a+num(l.qty)*num(l.price),0);
-  $('#mkCart').innerHTML=(cart.length?`<div class="hist">${cart.map((l,i)=>`<div><span>${esc(l.desc)}${num(l.qty)>1?' × '+fmtN(l.qty):''}</span><span class="row" style="flex-wrap:nowrap;gap:4px"><input type="number" step="any" inputmode="decimal" data-cp="${i}" value="${esc(l.price)}" style="width:96px;min-height:38px" aria-label="Price"><button type="button" class="sm ghost" data-cr="${i}" aria-label="Remove">×</button></span></div>`).join('')}</div>`:'<p class="note">Tap items to add them to this sale. You can change a price for a discount.</p>')+`<div class="out"><span class="note">Total</span><div class="big" id="mkTot">${money(tot)}</div></div>`;
+  const ls=!cart.length&&mkLast&&byId('sales',mkLast);
+  $('#mkCart').innerHTML=(ls?`<div class="row" style="align-items:center;gap:8px;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--soft)"><span><b>Sale ${ls.no} recorded</b> · ${money(saleCalc(ls).total)}${byId('customers',ls.customer)?' · '+esc(byId('customers',ls.customer).name):''}</span><span class="sp"></span><button type="button" class="sm" id="mkRc">Send receipt</button></div>`:'')+(cart.length?`<div class="hist">${cart.map((l,i)=>`<div><span>${esc(l.desc)}${num(l.qty)>1?' × '+fmtN(l.qty):''}</span><span class="row" style="flex-wrap:nowrap;gap:4px"><input type="number" step="any" inputmode="decimal" data-cp="${i}" value="${esc(l.price)}" style="width:96px;min-height:38px" aria-label="Price"><button type="button" class="sm ghost" data-cr="${i}" aria-label="Remove">×</button></span></div>`).join('')}</div>`:'<p class="note">Tap items to add them to this sale. You can change a price for a discount.</p>')+`<div class="out"><span class="note">Total</span><div class="big" id="mkTot">${money(tot)}</div></div>`;
+  if($('#mkRc'))$('#mkRc').onclick=()=>{const x=byId('sales',mkLast);if(x)receiptMsg(x)};
   $('#mkCard').textContent=sqReady()?'Card · Square':'Card';$('#mkCash').disabled=$('#mkCard').disabled=$('#mkXfer').disabled=!cart.length;$('#mkDisc').disabled=$('#mkClear').disabled=!cart.length}
 function drawSum(ev){const s=evStats(ev);$('#mkSum').innerHTML=`<h3>${ev.date===today()?'Today so far':'This market'}</h3>${kv([['Sales',s.n],['Takings','<b>'+money(s.take)+'</b>'],['Cash',money(s.cash)],['Card',money(s.card)],...(s.xfer?[['Transfer',money(s.xfer)]]:[]),...(num(ev.float)?[['Cash in tin (with float)',money(num(ev.float)+s.cash)]]:[]),['Stall fee',money(s.fee)],['Profit after stall fee',`<b class="${s.net<0?'neg':'pos'}">${money(s.net)}</b>`]])}${s.n?'<button type="button" class="sm" id="mkShare" style="margin-top:10px">Share results</button>':''}`;if($('#mkShare'))$('#mkShare').onclick=()=>mkResults(ev)}
 /* ---- market results: see and share how a market went ---- */
@@ -1706,7 +1721,7 @@ $('#mkQ').oninput=drawGrid;$('#sqFile').onchange=e=>{const f=e.target.files[0];e
 $('#mkGrid').onclick=e=>{const b=e.target.closest('[data-add]');if(!b)return;const x=byId('stock',b.dataset.add);if(!x)return;const ex=cart.find(l=>l.item===x.id);if(ex)ex.qty=num(ex.qty)+1;else cart.push(lineFor(x,1));drawGrid();drawCart()};
 $('#mkCart').oninput=e=>{const i=e.target.dataset.cp;if(i!=null){cart[+i].price=num(e.target.value);$('#mkTot').textContent=money(cart.reduce((a,l)=>a+num(l.qty)*num(l.price),0))}};
 $('#mkCart').onclick=e=>{const i=e.target.dataset.cr;if(i!=null){cart.splice(+i,1);drawCart();drawGrid()}};
-$('#mkScan').onclick=()=>scanCode(x=>{if(!sellable(x)||num(x.qty)-inCart(x.id)<=0){toast(x.name+' is not available to sell');return}const ex=cart.find(l=>l.item===x.id);if(ex)ex.qty=num(ex.qty)+1;else cart.push(lineFor(x,1));drawGrid();drawCart();toast('Added '+x.name)});
+$('#mkScan').onclick=()=>scanCode(x=>{if(!sellable(x)||availQ(x)-inCart(x.id)<=0){toast(x.name+(outQ(x.id)?' is at a shop on consignment':' is not available to sell'));return false}const ex=cart.find(l=>l.item===x.id);if(ex)ex.qty=num(ex.qty)+1;else cart.push(lineFor(x,1));drawGrid();drawCart();toast('Added '+x.name)},true);
 $('#mkCustom').onclick=()=>{openDlg('Custom item','<div class="form"><label class="full">Description<input id="cuD" placeholder="e.g. Tumbled stones"></label><label>Price each<input id="cuP" type="number" step="any" inputmode="decimal"></label><label>Qty<input id="cuQ" type="number" value="1"></label></div>','<span class="sp"></span><button type="submit" class="pri">Add to sale</button>');
   $('#dform').onsubmit=e=>{e.preventDefault();const d=$('#cuD').value.trim();if(!d){toast('Add a description');return}cart.push({item:'',desc:d,qty:num($('#cuQ').value)||1,price:num($('#cuP').value)});dlg.close();drawCart()}};
 async function mkPay(pay,extra){const ev=curEvent();if(!ev||!cart.length)return;
@@ -1715,7 +1730,7 @@ async function mkPay(pay,extra){const ev=curEvent();if(!ev||!cart.length)return;
   const customer=await resolveCust($('#mkCust').value);const ch=channels().find(c=>/market/i.test(c.name))?.name||'Markets';
   const s={id:uid(),date:ev.date,no:nextInv(),customer,channel:ch,event:ev.id,pay,lines:L,fees:pay==='Card'&&num(S.settings.cardFee)?+(tot*num(S.settings.cardFee)/100).toFixed(2):'',gst:!!S.settings.gstReg,paid:true,...(extra||{})};
   const m={};L.forEach(l=>{if(l.item)m[l.item]=(m[l.item]||0)-l.qty});
-  try{await put('sales',s);await adjustStock(m,'Sale '+s.no);cart=[];$('#mkCust').value='';renderMarket();
+  try{await put('sales',s);await adjustStock(m,'Sale '+s.no);cart=[];mkLast=s.id;$('#mkCust').value='';renderMarket();
     toast(`${extra?.sqTx?'Square card':pay} sale of ${money(tot)} recorded`,{label:'Undo',fn:async()=>{await remove('sales',s.id);const r={};L.forEach(l=>{if(l.item)r[l.item]=(r[l.item]||0)+l.qty});await adjustStock(r,'Sale '+s.no+' undone');toast('Sale undone')}})}catch(e){drawCart()}}
 $('#mkCash').onclick=()=>{if(!cart.length)return;cashTender(cart.reduce((a,l)=>a+num(l.qty)*num(l.price),0),()=>mkPay('Cash'))};$('#mkCard').onclick=()=>{if(sqReady())sqCharge();else mkPay('Card')};$('#mkXfer').onclick=()=>mkPay('Transfer');
 /* ================= SQUARE ================= */
@@ -1728,7 +1743,7 @@ const SQ_ERR={TRANSACTION_CANCELED:'Payment cancelled in Square. Nothing was rec
 let sqBusy=0;function sqCharge(){const ev=curEvent();if(!ev||!cart.length||Date.now()-sqBusy<2500)return;sqBusy=Date.now();const tot=cart.reduce((a,l)=>a+num(l.qty)*num(l.price),0),cents=Math.round(tot*100);
   if(cents<=0){toast('The total needs to be more than '+money(0));return}
   const p={meta:uid(),ev:ev.id,cart:JSON.parse(JSON.stringify(cart)),cust:$('#mkCust').value,tot,at:Date.now()};try{localStorage.setItem(SQK,JSON.stringify(p))}catch(e){}
-  lockGrace=Date.now();let r;try{r=AndroidBridge.squareCharge(sqId(),cents,((S.settings.name||appName())+' · '+ev.name).slice(0,400),p.meta)}catch(e){r='error'}
+  lockGrace=Date.now();let r;try{r=AndroidBridge.squareCharge(sqId(),cents,(ev.name+': '+cart.map(l=>`${num(l.qty)>1?fmtN(l.qty)+' × ':''}${String(l.desc||'Item').split(' – ')[0]}${l.item&&byId('stock',l.item)?.sku?' ('+byId('stock',l.item).sku+')':''} ${money(num(l.qty)*num(l.price))}`).join('; ')).slice(0,400),p.meta)}catch(e){r='error'}
   if(r==='ok')return;localStorage.removeItem(SQK);
   if(r==='notinstalled'){openDlg('Square app not found',`<p style="margin-top:0">To take card payments through Square, install the <b>Square Point of Sale</b> app on this phone and sign in.</p><p class="note">Took the payment another way? You can record it as a card sale now.</p>`,'<button type="button" id="sqStore">Get Square</button><span class="sp"></span><button type="button" class="pri" id="sqAnyway">Record card sale</button>');
     $('#sqStore').onclick=()=>{lockGrace=Date.now();try{AndroidBridge.openLink('https://play.google.com/store/apps/details?id=com.squareup')}catch(e){}};$('#sqAnyway').onclick=()=>{dlg.close();mkPay('Card')};return}
@@ -2315,17 +2330,75 @@ $('[data-gauge]').innerHTML='<option value="">—</option>'+Array.from({length:1
 const fracUS=u=>{const q=Math.round(u*4)/4,w=Math.floor(q),f=q-w;return(w||(f?'':'0'))+(['','¼','½','¾'][Math.round(f*4)])};
 $('[data-rsize]').innerHTML=Array.from({length:52},(_,i)=>{const L=String.fromCharCode(65+Math.floor(i/2))+(i%2?'½':''),c=37.5+i*0.625,id=c/Math.PI,us=(id-11.63)/0.8128;return `<option value="${c.toFixed(3)}" ${L==='N'?'selected':''}>${L} · ${id.toFixed(1)} mm${us>0?' · about US '+fracUS(us):''}</option>`}).join('');
 $('#calcs').addEventListener('input',e=>{if(e.target.dataset.def)e.target.dataset.auto='0';if(e.target.dataset.k==='ga'&&e.target.value)$('#c-metal [data-k=th]').value=gaugeMM(+e.target.value).toFixed(2);if(e.target.dataset.k)calc()});
-/* labels */
-async function labels(items){if(!items.length){toast('No items to label');return}toast('Preparing labels…');
+/* Code 128 barcodes: drawn on fold-over tags, and read from the camera on phones that can't read barcodes themselves */
+const C128=('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112').split(' ');
+const C128IX=new Map(C128.slice(0,106).map((p,i)=>[p,i]));
+function c128(text){text=String(text).replace(/[^\x20-\x7e]/g,'');const m=/(\d\d)+$/.exec(text),tail=m&&m[0].length>=4?m[0]:'',head=text.slice(0,text.length-tail.length),codes=[];
+  if(head){codes.push(104);for(const ch of head)codes.push(ch.charCodeAt(0)-32);if(tail)codes.push(99)}else codes.push(105);
+  for(let i=0;i<tail.length;i+=2)codes.push(+tail.slice(i,i+2));
+  let sum=codes[0];for(let i=1;i<codes.length;i++)sum+=codes[i]*i;codes.push(sum%103,106);
+  return codes.map(c=>C128[c]).join('').split('').map(Number)}
+const c128key=(g,mods)=>{const u=g.reduce((a,b)=>a+b,0)/mods;return g.map(w=>Math.max(1,Math.min(4,Math.round(w/u)))).join('')};
+/* edge-to-edge measures (bar+space pairs) survive ink spread and blur much better than single widths */
+const C128E=new Map();C128.slice(0,106).forEach((p,i)=>{const w=[...p].map(Number),e=[0,1,2,3].map(j=>w[j]+w[j+1]).join(',');if(!C128E.has(e))C128E.set(e,[]);C128E.get(e).push([i,w[0]+w[2]+w[4]])});
+const c128sym=g=>{const t=g.reduce((a,b)=>a+b,0),u=t/11,e=[0,1,2,3].map(j=>Math.max(2,Math.min(7,Math.round((g[j]+g[j+1])/u)))).join(','),c=C128E.get(e);if(!c)return null;if(c.length===1)return c[0][0];
+  const b=(g[0]+g[2]+g[4])/u;return c.reduce((a,x)=>Math.abs(x[1]-b)<Math.abs(a[1]-b)?x:a)[0]};
+/* runs alternate space, bar, space, bar… starting with the space before the first bar */
+function dec128(runs){
+  for(let k=1;k+6<runs.length;k+=2){const st=c128sym(runs.slice(k,k+6));if(st!==103&&st!==104&&st!==105)continue;
+    const u=runs.slice(k,k+6).reduce((a,b)=>a+b,0)/11;if(runs[k-1]<u*4&&k>1)continue;
+    const codes=[st];let p=k+6,ok=false;
+    while(p+6<=runs.length){if(p+7<=runs.length&&c128key(runs.slice(p,p+7),13)==='2331112'){ok=true;break}const c=c128sym(runs.slice(p,p+6));if(c==null)break;codes.push(c);p+=6}
+    if(!ok||codes.length<3)continue;const chk=codes.pop();let sum=codes[0];for(let i=1;i<codes.length;i++)sum+=codes[i]*i;if(sum%103!==chk)continue;
+    let set=codes[0]===105?'C':codes[0]===103?'A':'B',out='';
+    for(const c of codes.slice(1)){if(c===99){set='C';continue}if(c===100){set='B';continue}if(c===101){set='A';continue}out+=set==='C'?String(c).padStart(2,'0'):String.fromCharCode(c+32)}
+    if(out)return out}
+  return''}
+/* g: grey pixels (0–255), w × h. Tries several rows and columns, both ways round */
+function scan1D(g,w,h){const lines=[];
+  for(const f of [.5,.44,.56,.38,.62,.3,.7])lines.push(Array.from({length:w},(_,x)=>g[Math.round(h*f)*w+x]));
+  for(const f of [.5,.42,.58])lines.push(Array.from({length:h},(_,y)=>g[y*w+Math.round(w*f)]));
+  for(const L0 of lines){const L=[];for(let i=0;i<L0.length-1;i++)L.push(L0[i],(L0[i]+L0[i+1])/2);L.push(L0[L0.length-1]);
+    const n=L.length,pre=[0];for(let i=0;i<n;i++)pre.push(pre[i]+L[i]);
+    for(const W2 of [Math.max(16,Math.round(n/14)),Math.max(30,Math.round(n/6))]){
+      const bits=L.map((v,i)=>{const a=Math.max(0,i-W2),b=Math.min(n,i+W2);return v<(pre[b]-pre[a])/(b-a)-2?1:0});
+      for(const seq of [bits,bits.slice().reverse()]){const runs=[];let cur=0,len=0;for(const b of seq){if(b===cur)len++;else{runs.push(len);cur=b;len=1}}runs.push(len);
+        const r=dec128(runs);if(r)return r}}}
+  return''}
+/* labels: a QR code (the item's SKU) that market mode can scan, plus name and price */
+const LABS={tag:{n:'Cut-out tags for your pieces: 85 per A4 sheet of plain paper (38 × 16 mm), with a dot to punch for thread',W:38,H:16,L:10,T:12.5,G:0,cols:5,rows:17,qr:12,tag:1},
+  fold:{n:'Fold-over tags with a barcode: 38 per A4 sheet (80 × 14 mm). Cut along the straight lines and fold in half over a chain or ring. On sticker paper the halves stick together.',W:80,H:14,L:25,T:15.5,G:0,cols:2,rows:19,fold:1},
+  std:{n:'Standard labels: 24 per A4 sheet (63.5 × 33.9 mm, like Avery L7159)',W:63.5,H:33.9,L:7.2,T:15.1,G:2.5,cols:3,rows:8,qr:24},
+  small:{n:'Small price labels: 65 per A4 sheet (38.1 × 21.2 mm, like Avery L7651)',W:38.1,H:21.2,L:4.7,T:10.7,G:2.5,cols:5,rows:13,qr:16}};
+function labels(items){items=items.filter(Boolean);if(!items.length){toast('No items to label');return}
+  const sz=LABS[S.settings.labSize]?S.settings.labSize:'tag',many=items.some(x=>num(x.qty)>1);
+  openDlg(`Labels for ${items.length} item${items.length>1?'s':''}`,`<div class="form">${Object.entries(LABS).map(([k,v])=>`<label class="check full"><input type="radio" name="labSz" value="${k}" ${k===sz?'checked':''}> ${v.n}</label>`).join('')}
+    ${many?'<label class="check full"><input type="checkbox" id="labEach"> A label for every piece in stock (not just one per item)</label>':''}</div>
+    <p class="note">Each label has a QR code that market mode’s <b>Scan</b> button reads, so the piece and its price go straight into the sale.${items.some(x=>!x.sku)?' Items without a code are given one now.':''}</p>`,'<span class="sp"></span><button type="button" class="pri" id="labGo2">Make labels (PDF)</button>');
+  $('#labGo2').onclick=async()=>{const k=$('[name=labSz]:checked').value,each=$('#labEach')?.checked;if(k!==S.settings.labSize)putSettings({labSize:k});dlg.close();
+    for(const x of items)if(!x.sku){const sku=nextSku();await put('stock',{...x,sku});x.sku=sku}
+    const list=each?items.flatMap(x=>Array.from({length:Math.max(1,Math.min(200,Math.round(num(x.qty))))},()=>x)):items;await labelPDF(list,LABS[k])}}
+async function labelPDF(items,F){toast('Preparing labels…');
   try{await loadAny(JSPDF);let qrOk=true;try{await loadAny(QRLIB)}catch(e){qrOk=false}
-    const{jsPDF}=window.jspdf,p=new jsPDF({unit:'mm',format:'a4'}),W=63.5,H=33.9,L=7.2,T=15.1,G=2.5;
-    items.forEach((x,i)=>{const k=i%24;if(i&&!k)p.addPage();const cx=L+(k%3)*(W+G),cy=T+Math.floor(k/3)*H;let tx=cx+3;
-      if(qrOk){const q=window.qrcode(0,'M');q.addData(x.sku||x.name);q.make();const n=q.getModuleCount(),sz=24,m=sz/n;p.setFillColor(0,0,0);
-        for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))p.rect(cx+3+c*m,cy+5+r*m,m+.02,m+.02,'F');tx=cx+3+sz+3}
-      const tw=cx+W-3-tx;p.setFont('helvetica','bold');p.setFontSize(8.5);p.text(p.splitTextToSize(x.name,tw).slice(0,2),tx,cy+8);
-      p.setFont('helvetica','normal');p.setFontSize(7.5);p.text(p.splitTextToSize([x.material,x.dims].filter(Boolean).join(' · '),tw).slice(0,1),tx,cy+15.5);p.setFontSize(6.5);p.text(p.splitTextToSize(discl(x),tw).slice(0,1),tx,cy+19);p.setFontSize(7.5);
-      p.text(`${fmtN(x.qty)} ${x.unit||''}`,tx,cy+22.5);if(x.price){p.setFont('helvetica','bold');p.setFontSize(10);p.text(moneyP(x.price),tx,cy+26.5)}
-      p.setFont('helvetica','normal');p.setFontSize(7);p.text(x.sku||'',tx,cy+30.5)});
+    const{jsPDF}=window.jspdf,p=new jsPDF({unit:'mm',format:'a4'}),per=F.cols*F.rows,small=F.H<25;
+    items.forEach((x,i)=>{const k=i%per;if(i&&!k)p.addPage();const cx=F.L+(k%F.cols)*(F.W+F.G),cy=F.T+Math.floor(k/F.cols)*(F.H+(F.VG||0));let tx=cx+2;
+      if(F.fold){const hw=F.W/2;p.setDrawColor(170,170,170);p.setLineWidth(.12);p.rect(cx,cy,F.W,F.H,'S');p.setLineDashPattern([.8,.8],0);p.line(cx+hw,cy+1,cx+hw,cy+F.H-1);p.setLineDashPattern([],0);
+        const code=String(x.sku||x.id),m=c128(code),tot=m.reduce((a,b)=>a+b,0),mw=Math.min(.33,(hw-6)/tot),bw=tot*mw;let bx=cx+(hw-bw)/2,bar=true;p.setFillColor(0,0,0);
+        for(const w of m){if(bar)p.rect(bx,cy+1.6,w*mw,8.4,'F');bx+=w*mw;bar=!bar}
+        p.setTextColor(0,0,0);p.setFont('helvetica','normal');p.setFontSize(6);p.text(code,cx+hw/2,cy+12.6,{align:'center'});
+        const tx=cx+hw+2.5,tw=hw-4.5;p.setFont('helvetica','bold');const pr=x.price?moneyP(x.price):'';let fs=11;p.setFontSize(fs);while(fs>7&&p.getTextWidth(pr)>tw){fs-=.5;p.setFontSize(fs)}if(pr)p.text(pr,tx,cy+5.8);
+        p.setFont('helvetica','normal');p.setFontSize(6.5);p.text(p.splitTextToSize(x.name,tw).slice(0,2),tx,cy+9.4,{lineHeightFactor:1.15});return}
+      if(F.tag){p.setDrawColor(185,185,185);p.setLineWidth(.15);p.setLineDashPattern([1,1],0);p.rect(cx,cy,F.W,F.H,'S');p.setLineDashPattern([],0);p.setDrawColor(150,150,150);p.setLineWidth(.2);p.circle(cx+2.2,cy+F.H/2,.9,'S');tx=cx+5.4;
+        if(qrOk){const q=window.qrcode(0,'M');q.addData(String(x.sku||x.id));q.make();const n=q.getModuleCount(),m=F.qr/n,oy=cy+(F.H-F.qr)/2;p.setFillColor(0,0,0);for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))p.rect(tx+c*m,oy+r*m,m+.02,m+.02,'F');tx+=F.qr+2.2}
+        const tw=cx+F.W-1.2-tx;p.setTextColor(0,0,0);p.setFont('helvetica','bold');const pr=x.price?moneyP(x.price):'';let fs=10;p.setFontSize(fs);while(fs>7&&p.getTextWidth(pr)>tw){fs-=.5;p.setFontSize(fs)}if(pr)p.text(pr,tx,cy+5.6);
+        p.setFont('helvetica','normal');p.setFontSize(6);p.text(p.splitTextToSize(x.name,tw).slice(0,2),tx,cy+9,{lineHeightFactor:1.15});p.text(x.sku||'',tx,cy+F.H-1.8);return}
+      if(qrOk){const q=window.qrcode(0,'M');q.addData(String(x.sku||x.id));q.make();const n=q.getModuleCount(),m=F.qr/n,oy=cy+(F.H-F.qr)/2;p.setFillColor(0,0,0);
+        for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))p.rect(cx+2+c*m,oy+r*m,m+.02,m+.02,'F');tx=cx+2+F.qr+2}
+      const tw=cx+F.W-1.5-tx;p.setTextColor(0,0,0);
+      if(small){p.setFont('helvetica','bold');p.setFontSize(6.5);p.text(p.splitTextToSize(x.name,tw).slice(0,2),tx,cy+5);if(x.price){p.setFontSize(9.5);p.text(moneyP(x.price),tx,cy+13.5)}p.setFont('helvetica','normal');p.setFontSize(6);p.text(x.sku||'',tx,cy+17.5)}
+      else{p.setFont('helvetica','bold');p.setFontSize(8.5);p.text(p.splitTextToSize(x.name,tw).slice(0,2),tx,cy+8);
+        p.setFont('helvetica','normal');p.setFontSize(7.5);p.text(p.splitTextToSize([x.material,x.dims].filter(Boolean).join(' · '),tw).slice(0,1),tx,cy+15.5);p.setFontSize(6.5);p.text(p.splitTextToSize(discl(x),tw).slice(0,1),tx,cy+19);
+        if(x.price){p.setFont('helvetica','bold');p.setFontSize(10);p.text(moneyP(x.price),tx,cy+26.5)}p.setFont('helvetica','normal');p.setFontSize(7);p.text(x.sku||'',tx,cy+30.5)}});
     await saveFile('Labels.pdf',p.output('arraybuffer'))}catch(e){toast('The PDF tool could not load. Check your connection and try again.')}}
 $('#labBtn').onclick=()=>{const v=$('#labSel').value,inS=S.stock.filter(x=>sellable(x)&&num(x.qty)>0);
   if(v!=='pick'){labels(v==='fin'?inS.filter(isFin):inS);return}
@@ -2377,6 +2450,7 @@ $('#setBtn').onclick=openSettings;$('#setBtn2').onclick=openSettings;
 const ordLines=g=>S.ledger.filter(x=>x.grp===g).sort((a,b)=>num(a.oIdx)-num(b.oIdx));
 const r2=v=>Math.round(num(v)*100)/100;
 const fmtE=v=>{const r=Math.round(num(v)*10000)/10000;return Math.abs(r*100-Math.round(r*100))<1e-6?r.toFixed(2):String(r)};
+const JSQR=[...(ONDEV?['lib/jsQR.js']:[]),'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js','https://unpkg.com/jsqr@1.4.0/dist/jsQR.js'];
 const PDFJS=[...(ONDEV?['lib/pdf.min.js']:[]),'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs','https://unpkg.com/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs'];
 async function loadPdfJs(){if(window._pdfjs)return window._pdfjs;let err;for(const u of PDFJS){try{const m=await import(u);m.GlobalWorkerOptions.workerSrc=u.replace(/pdf\.min\.(m?js)$/,'pdf.worker.min.$1');window._pdfjs=m;return m}catch(e){err=e}}throw err||new Error('PDF reader unavailable')}
 function grayJpeg(c){const x=c.getContext('2d'),im=x.getImageData(0,0,c.width,c.height),d=im.data;for(let i=0;i<d.length;i+=4){const g=d[i]*.299+d[i+1]*.587+d[i+2]*.114;d[i]=d[i+1]=d[i+2]=g}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',.7)}
@@ -2391,10 +2465,29 @@ async function readPdfInvoice(file){const pdfjs=await loadPdfJs(),doc=await pdfj
 const MONEY_RX=/-?\(?\$\s?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?\)?|-?\b\d{1,3}(?:,\d{3})*\.\d{2}\b/g;
 const mval=t=>{const n=parseFloat(String(t).replace(/[^0-9.]/g,''))||0;return /^-|\(/.test(String(t).trim())?-n:n};
 const NOT_ITEM=/total|\bgst\b|\btax\b|\babn\b|thank|page \d|\bbsb\b|account|payment|\bterms\b|\bdue\b|invoice|\bdate\b|shipping|postage|deliver|address|phone|email|www\.|@|ship to|bill to|sold to|customer|order (no|number|#)/i;
+/* Koodak-style (WooCommerce) invoices. Each item has a name, maybe "Location: …", maybe "Refunded × n", "× qty", the price
+   (sometimes with a crossed-out old price) and the item total. PDFs jumble the order of these within a row, so the item is read as a set of pieces. */
+function parseLocInvoice(T){const L=T.split('\n').map(l=>l.replace(/[\uE000-\uF8FF\uFFFD\u25AF\u25A1]/g,'').replace(/\s+/g,' ').trim()).filter(Boolean);
+  if(!L.some(l=>/\blocation\s*:/i.test(l))||!L.some(l=>/(^|\s)×\s*\d+\b/.test(l)))return null;
+  let i=L.findIndex(l=>/\bqty\b.*\bprice\b/i.test(l));i=i<0?0:i+1;
+  const TOK=/(refunded\s*×\s*\d+)|(location\s*:\s*(?![$×])\S*)|(×\s*\d+)|(-?\$\s?\d[\d,]*(?:\.\d{1,2})?)/gi,items=[],refunded=[];
+  const isEnd=l=>/^(sub\s*-?total|subtotal|shipping\b.*\$|discount|coupon|gst\b|tax\b|total\b|refund\b|payment method|net\b)/i.test(l);
+  let B={name:[],qty:null,amts:[],ref:0};
+  const close=()=>{if(B.qty!=null&&B.amts.length&&B.name.length){const q=B.qty,a=B.amts.filter(v=>v>0);let each=null,tot=null;
+      if(q===1){each=tot=Math.min(...a)}else{for(const t of [...a].sort((x,y)=>y-x)){const e=a.find(v=>Math.abs(v*q-t)<0.015);if(e!=null){each=e;tot=t;break}}if(each==null){each=Math.min(...a);tot=each*q}}
+      const desc=B.name.join(' ').replace(/\s+-\s*$/,'').replace(/\s+/g,' ').trim().slice(0,120);
+      if(B.ref)refunded.push({desc,qty:Math.min(B.ref,q)});const kept=q-Math.min(B.ref,q);if(kept>0&&each>0)items.push({desc,qty:kept,each:+each.toFixed(4)})}
+    B={name:[],qty:null,amts:[],ref:0}};
+  for(;i<L.length;i++){const l=L[i];if(isEnd(l)){break}
+    let last=0,m;TOK.lastIndex=0;const parts=[];while((m=TOK.exec(l))){if(m.index>last)parts.push(['t',l.slice(last,m.index)]);parts.push(m[1]?['r',+m[1].match(/\d+/)[0]]:m[2]?['l']:m[3]?['q',+m[3].match(/\d+/)[0]]:['a',parseMoney(m[4])]);last=TOK.lastIndex}
+    if(last<l.length)parts.push(['t',l.slice(last)]);
+    for(const[k,v]of parts){if(k==='t'){const t=v.trim().replace(/^(?:[^\w(]+|[a-z])\s+(?=[A-Z])/,'');if(!t||!/[a-z]{2}/i.test(t))continue;if(B.qty!=null&&B.amts.length>=2&&/^[A-Z]/.test(t)&&t.split(' ').length>=3)close();B.name.push(t)}
+      else if(k==='q')B.qty=v;else if(k==='a'){if(v!=null)B.amts.push(v)}else if(k==='r')B.ref=v}}
+  close();return items.length||refunded.length?{items,refunded}:null}
 function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:0,ref:'',abn:'',date:'',first:''};const T=String(text||'').replace(/\r/g,'');
   {const f=T.split('\n').map(l=>l.trim().split(/\s{3,}/)[0].replace(/\b(tax\s+invoice|invoice|receipt|order\s+confirmation)\b.*$/gi,'').replace(/\s+/g,' ').trim()).find(l=>/[a-z]{3}/i.test(l)&&!/\d{3}|@|www\.|http|abn|page|^(item|qty|description|product|date|bill|ship|sold)\b/i.test(l));if(f&&f.length<=60)out.first=f}
   const ab=T.match(/A\.?B\.?N\.?[:\s]*((?:\d\s*){11})/i);if(ab&&abnOK(ab[1]))out.abn=fmtABN(ab[1]);
-  const rf=T.match(/(?:tax\s+invoice|invoice|order|receipt)\s*(?:no\.?|number|num|#|id)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/i);if(rf)out.ref=rf[1];
+  const rf=T.match(/(?:tax\s+invoice|invoice|order|receipt)\s*(?:no\.?|number|num|#|id)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/i)||T.match(/\b(?:web|order|invoice)\s*(?:no\.?|number)\s*[:#]?\s*#?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/i);if(rf)out.ref=rf[1];
   const dm=T.match(/\b(\d{1,2})[\/\.-](\d{1,2})[\/\.-](\d{2,4})\b/)||null,dn=T.match(/\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?,?\s+(\d{4})\b/i);
   const du=!dn&&T.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\b/i);if(du){const mo='janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(du[1].toLowerCase().slice(0,3))/3+1;out.date=`${du[3]}-${String(mo).padStart(2,'0')}-${du[2].padStart(2,'0')}`}
   if(du){}else if(dn){const mo='janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(dn[2].toLowerCase().slice(0,3))/3+1;out.date=`${dn[3]}-${String(mo).padStart(2,'0')}-${dn[1].padStart(2,'0')}`}
@@ -2410,8 +2503,13 @@ function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:
     if(/sub\s*-?\s*total/.test(lo)){out.sub=Math.abs(last);continue}
     {const lbl=line.replace(MONEY_RX,' ').replace(/\s+/g,' ').trim();if(/^(free |standard |express |flat rate |tracked |registered |australia )?(shipping|postage|freight|delivery|courier|handling|post)\b[\w\s&()\/.:-]{0,24}$/i.test(lbl)&&!/\b(bags?|box(es)?|labels?|satchels?|mailers?|tape|tubes?|envelopes?|scales?)\b/i.test(lbl)&&vals.length<=2){if(!/free/i.test(lbl))out.ship+=Math.abs(last);continue}}
     if(/discount|coupon|promo|voucher|saving/.test(lo)){out.disc+=Math.abs(last);continue}
+    if(/\btotal\s*(excl?\.?|excluding|ex)\s*(gst|tax)\b/.test(lo)){out.exTotal=Math.abs(last);continue}
+    if(/\btotal\s+paid\b/.test(lo)){out.paid=Math.abs(last);continue}
+    if(/^total\s*[:\-]?\s*(aud\s*)?\(?-?\$?\s?\d/.test(lo)){out.totalExact=Math.abs(last)}
     if(/\b(grand\s+total|total\s+(inc|incl|including|aud|due|paid|amount)|amount\s+(due|paid|payable)|balance\s+due|invoice\s+total|order\s+total|^total\b|\btotal$|\btotal\s*:)/.test(lo)){out.total=Math.max(out.total,Math.abs(last));continue}
     if(/\b(gst|tax)\b/.test(lo)&&vals.length<=2&&line.replace(MONEY_RX,'').replace(/[^a-z]/gi,'').length<30){out.gst=Math.max(out.gst,Math.abs(last));continue}
+    if(/\bnet\s+(total|payment|paid)\b/.test(lo)){out.net=Math.abs(last);continue}
+    if(/\brefund(ed)?\b/.test(lo)&&vals.length<=2&&line.replace(MONEY_RX,'').replace(/[^a-z]/gi,'').length<30){out.refund=(out.refund||0)+Math.abs(last);continue}
     if(/\b(paid|payment|visa|mastercard|amex|paypal|afterpay|eftpos|card ending|change|tendered|refund)\b/.test(lo))continue;
     const rest=line.replace(MONEY_RX,' ').replace(/\s+/g,' ').trim();if((rest.match(/[a-z]/gi)||[]).length<3)continue;
     if(last<0){out.disc+=Math.abs(last);continue}/* a credit or return line reduces the order */
@@ -2431,6 +2529,7 @@ function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:
     for(let k=0;k<3;k++)desc=desc.replace(/(?:\s|^)(?:@|[x×]|\/\s*[a-z]{1,3}|per\s+[a-z]+|each|ea|for|[-–:|])\s*$/i,'').trim();
     if(desc.length<3||/^(description|item|product|qty|quantity)\b/i.test(desc))continue;
     if(!(each>0))continue;out.items.push({desc:desc.slice(0,120),qty,each});wrapOK=true}
+  const lo=parseLocInvoice(T);if(lo){out.items=lo.items;out.refunded=lo.refunded}
   return out}
 /* where an item goes as well as Money: nothing else, stock, or the equipment list */
 const EQ_CATS=['Equipment','Tools','Safety gear'],STOCK_CATS=['Rough','Silver & metals','Findings & chain'],CONS_CATS=['Consumables','Enamels'];
@@ -2443,6 +2542,7 @@ const CURS=['USD','EUR','GBP','NZD','CAD','JPY','CNY','HKD','SGD','Other'];
 function stockFromItem(rec,dest,o){const nm=rec.oDesc,lo=nm.toLowerCase(),q=num(rec.oQty)||1,cost=r2(num(rec.amount)/q),base={id:uid(),name:nm,qty:q,cost,supplier:o.supplier,date:o.date,rcptRef:o.oid,led:rec.id,log:[{d:today(),q,w:'Added'}],notes:'From order'+(o.ref?' '+o.ref:'')+(o.supplier?' · '+o.supplier:'')};
   if(dest==='equip')return{...base,cat:'equip',area:o.area,unit:'pcs',kind:rec.cat==='Tools'?'Hand tool':rec.cat==='Equipment'?'Machine':'Other'};
   if(dest==='cons')return{...base,cat:'equip',area:o.area,unit:'pcs',kind:/polish|compound|rouge|tripoli|cerium/.test(lo)?'Polish / compound':'Consumable'};
+  if(rec.cat==='Rough'&&/\b(round|oval|pear|marquise|princess|cushion|trillion|heart|baguette|faceted|cabochon|calibrated|lab[- ]grown|lab[- ]created|natural gemstone|\d+(\.\d+)?\s?mm)\b/.test(lo)&&!/\brough\b/.test(lo)){const shp=(lo.match(/\b(round|oval|pear|marquise|princess|cushion|trillion|heart|baguette)\b/)||[])[1]||'';return{...base,cat:'stone',kind:/cabochon/.test(lo)?'Finished cabochon':'Faceted gem',unit:'pcs',...(shp?{shape:shp[0].toUpperCase()+shp.slice(1)}:{}),material:(nm.match(/\b(Ruby|Sapphire|Emerald|Garnet|Topaz|Amethyst|Alexandrite|Spinel|Cubic zirconia|CZ|Moissanite|Tourmaline|Peridot|Citrine|Aquamarine|Tanzanite|Iolite|Opal)\b/i)||[])[1]||''}}
   if(rec.cat==='Rough'&&!noLap())return{...base,cat:'stone',kind:'Rough',unit:'pcs'};
   if(['Silver & metals','Findings & chain'].includes(rec.cat)){const mt=metalNames.find(m=>lo.includes(String(m).toLowerCase().split(' ')[0]))||'';
     const kind=/chain/.test(lo)?'Chain':rec.cat==='Findings & chain'?'Findings':/bezel/.test(lo)?'Bezel wire':/wire/.test(lo)?'Wire':/sheet/.test(lo)?'Sheet':/solder/.test(lo)?'Solder':/tube/.test(lo)?'Tube':/grain/.test(lo)?'Casting grain':'Other';
@@ -2461,8 +2561,9 @@ function orderEdit(g,preset){const ex=g?ordLines(g):[],its=ex.filter(x=>!x.oRet)
   const F=n=>$('#dform [name='+n+']');
   const catFor=d=>suggestCat(d,'')||suggestCat('',F('supplier')?.value||'')||'';
   const catOpts=c=>EXP.map(x=>`<option ${x===c?'selected':''}>${esc(x)}</option>`).join('');
-  const needsArea=r=>lapOn&&!r.stock&&(r.dest==='equip'||r.dest==='cons');
-  const destSel=(r,i)=>r.stock?`<span class="pill ok">In your ${DEST_IN[r.dest]||'stock'}</span>`:`<div class="seg odest o4" data-dest="${i}" role="group" aria-label="Also add to">${['','stock','cons','equip'].map(v=>`<button type="button" data-v="${v}" class="${(r.dest||'')===v?'on':''}">${DEST_L[v]}</button>`).join('')}</div>${needsArea(r)?`<div class="seg odest oarea" data-area="${i}" role="group" aria-label="Which workshop">${['Silversmithing','Lapidary','Both'].map(v=>`<button type="button" data-v="${v}" class="${(r.area||'Silversmithing')===v?'on':''}">${v}</button>`).join('')}</div>`:''}`;
+  const needsArea=r=>lapOn&&(r.dest==='equip'||r.dest==='cons');
+  const areaSeg=(r,i)=>needsArea(r)?`<div class="seg odest oarea" data-area="${i}" role="group" aria-label="Which workshop">${['Silversmithing','Lapidary','Both'].map(v=>`<button type="button" data-v="${v}" class="${(r.area||'Silversmithing')===v?'on':''}">${v}</button>`).join('')}</div>`:'';
+  const destSel=(r,i)=>r.stock?`<span class="pill ok">In your ${DEST_IN[r.dest]||'stock'}</span>${areaSeg(r,i)}`:`<div class="seg odest o4" data-dest="${i}" role="group" aria-label="Also add to">${['','stock','cons','equip'].map(v=>`<button type="button" data-v="${v}" class="${(r.dest||'')===v?'on':''}">${DEST_L[v]}</button>`).join('')}</div>${needsArea(r)?`<div class="seg odest oarea" data-area="${i}" role="group" aria-label="Which workshop">${['Silversmithing','Lapidary','Both'].map(v=>`<button type="button" data-v="${v}" class="${(r.area||'Silversmithing')===v?'on':''}">${v}</button>`).join('')}</div>`:''}`;
   const rowHTML=(r,i)=>`<div class="oitem" data-i="${i}"><div class="oir"><label class="oid">Item${r.retd?' <span class="pill warn">Returned</span>':''}<input data-f="desc" value="${esc(r.desc)}" placeholder="e.g. Ring mandrel" list="ordDescDL"></label><button type="button" class="ghost sm odel" data-odel="${i}" aria-label="Remove item ${i+1}">×</button></div>
      <div class="oig"><label>Qty<input data-f="qty" type="number" inputmode="decimal" min="0" step="any" value="${esc(r.qty)}"></label><label>Price each<input data-f="each" type="number" inputmode="decimal" step="any" value="${esc(r.each)}" placeholder="0.00"></label><label class="oicat">Category<select data-f="cat">${catOpts(r.cat)}</select></label></div>
      <div class="odl">${destSel(r,i)}</div></div>`;
@@ -2495,8 +2596,8 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
   const addGst=()=>{const k=sum();const net=k.B+k.sh-k.dc;if(!(net>0))return;const f=k.inv/net;rows.forEach(r=>{if(num(r.each))r.each=fmtE(num(r.each)*f)});if(k.sh)F('ship').value=r2(k.sh*f).toFixed(2);if(k.dc)F('disc').value=r2(k.dc*f).toFixed(2);draw();renderReview();toast('GST added to each price')};
   $('#oSum').onclick=e=>{if(e.target.closest('[data-addgst]'))addGst()};$('#oStat').onclick=$('#oSum').onclick;
   /* the check screen shown after reading an invoice */
-  let review=false;const renderReview=()=>{const R=$('#oReview');if(!review){R.innerHTML='';return}
-    R.innerHTML=`<div class="card orev"><b>Found ${rows.length} item${rows.length===1?'':'s'}.</b> Where should each one go?<div class="hist" style="margin-top:8px">${rows.map((r,i)=>`<div class="orv"><span><b>${esc(r.desc)}</b><br><small>${fmtN(num(r.qty))} × ${cs(r.each)} · ${esc(r.cat)}</small></span>${destSel(r,i)}</div>`).join('')}</div>
+  let review=false,revNote='';const renderReview=()=>{const R=$('#oReview');if(!review){R.innerHTML='';return}
+    R.innerHTML=`<div class="card orev"><b>Found ${rows.length} item${rows.length===1?'':'s'}.</b> Where should each one go?${revNote}<div class="hist" style="margin-top:8px">${rows.map((r,i)=>`<div class="orv"><span><b>${esc(r.desc)}</b><br><small>${fmtN(num(r.qty))} × ${cs(r.each)} · ${esc(r.cat)}</small></span>${destSel(r,i)}</div>`).join('')}</div>
       <div class="row" style="margin-top:10px"><button type="button" class="pri sm" id="oRevOk">Looks right</button></div></div>`;
     $('#oRevOk').onclick=()=>{review=false;renderReview();$('#oRows').scrollIntoView({block:'start',behavior:'smooth'})}};
   const setDest=(i,v)=>{if(!rows[i]||rows[i].stock)return;rows[i].dest=v;draw();renderReview()};
@@ -2516,11 +2617,12 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
   $('#oCurL').onclick=e=>{e.preventDefault();const c=$('#oCur'),open=c.style.display==='none';c.style.display=open?'':'none';if(open){if(!F('cur').value||F('cur').value==='AUD')F('cur').value='USD';if(reg&&isNew)F('gst').checked=false;F('aud').focus()}else{F('cur').value=''}$('#oCurL').textContent=open?'Invoice in '+F('cur').value+' (tap to remove)':'Invoice in another currency?';sum();renderReview()};
   F('abn').addEventListener('blur',()=>{const v=F('abn').value;if(v&&!abnOK(v))toast('That ABN doesn’t look right: check the digits');else if(v)F('abn').value=fmtABN(v)});
   F('supplier').addEventListener('change',()=>{const s=S.suppliers.find(x=>x.name.toLowerCase()===F('supplier').value.trim().toLowerCase());if(s?.abn&&!F('abn').value)F('abn').value=s.abn});
-  const fill=(p,src)=>{const items=p.items.filter(x=>x.desc);if(!items.length&&!p.total){toast(`Couldn’t find any items in that ${src}. Type them in, or try pasting the text`);return 0}
+  const fill=(p,src)=>{const items=p.items.filter(x=>x.desc);{const n0=items.reduce((a,x)=>a+num(x.qty)*num(x.each),0)+p.ship-p.disc,ok=c=>c>0&&(Math.abs(c-n0)<0.06||Math.abs(c-n0*1.1)<0.06||(p.gst&&Math.abs(c-n0-p.gst)<0.06));
+      const cands=[p.net,p.totalExact,p.total,p.refund&&p.total?p.total-p.refund:0,p.refund&&p.paid?p.paid-p.refund:0].filter(c=>c>0).map(c=>+c.toFixed(2));p.total=cands.find(ok)||p.net||p.totalExact||p.total||0}revNote=(p.refunded||[]).length?`<p class="note" style="margin:6px 0 0">Refunded by the supplier, so not added: ${p.refunded.map(r=>`${esc(r.desc)} × ${r.qty}`).join('; ')}.</p>`:'';if(!items.length&&!p.total){toast(`Couldn’t find any items in that ${src}. Type them in, or try pasting the text`);return 0}
     let ship=p.ship,disc=p.disc,gstAdded=false;const sup=F('supplier').value;
     let nw=items.map(x=>{const c=catFor(x.desc)||'Tools';return{desc:x.desc,qty:x.qty,each:x.each,cat:c,dest:destFor(c),area:ordArea(x.desc)}});
     const B0=nw.reduce((a,x)=>a+num(x.qty)*num(x.each),0),net=B0+ship-disc;
-    if(p.total&&p.gst&&net>0&&Math.abs(net-p.total)>0.05&&Math.abs(net+p.gst-p.total)<0.06){const f=p.total/net;nw.forEach(x=>x.each=x.each*f);ship*=f;disc*=f;gstAdded=true}
+    if(p.total&&net>0&&Math.abs(net-p.total)>0.05&&((p.gst&&Math.abs(net+p.gst-p.total)<0.06)||((p.gst||p.exTotal)&&Math.abs(net*1.1-p.total)<0.06))){const f=p.total/net;nw.forEach(x=>x.each=x.each*f);ship*=f;disc*=f;gstAdded=true}
     nw.forEach(x=>x.each=fmtE(x.each));
     const blank=rows.every(r=>!r.desc&&!num(r.each));rows=blank?nw:rows.concat(nw);
     if(ship&&!F('ship').value)F('ship').value=r2(ship).toFixed(2);if(disc&&!F('disc').value)F('disc').value=r2(disc).toFixed(2);if(p.total&&!F('total').value)F('total').value=r2(p.total).toFixed(2);
@@ -2562,7 +2664,7 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
     try{for(const x of [...gone,...goneRets])if((await remove('ledger',x.id))===false)throw 0;
       for(const o of out){const{_dest,...rec}=o;
         if(_dest){const n=stockFromItem(rec,_dest,{supplier,date,ref,area:rec.oArea,oid});await put('stock',n);rec.stock=n.id;made++}
-        else if(rec.stock){const s=byId('stock',rec.stock),c=r2(rec.amount/(num(rec.oQty)||1));if(!s)delete rec.stock;else if(Math.abs(num(s.cost)-c)>0.004)await put('stock',{...s,cost:c})}
+        else if(rec.stock){const s=byId('stock',rec.stock),c=r2(rec.amount/(num(rec.oQty)||1));if(!s)delete rec.stock;else{const ch={};if(Math.abs(num(s.cost)-c)>0.004)ch.cost=c;if(s.cat==='equip'&&rec.oArea&&s.area!==rec.oArea)ch.area=rec.oArea;if(Object.keys(ch).length)await put('stock',{...s,...ch})}}
         await put('ledger',rec)}
       for(const x of rets.filter(x=>!goneRets.includes(x)))if(x.supplier!==supplier||x.ref!==ref||x.abn!==abn)await put('ledger',{...x,supplier,ref,abn})}
     catch(err){if(!/locked/i.test(err?.message||''))toast('Couldn’t save everything. Please try again');return}
@@ -2593,15 +2695,48 @@ window.addEventListener('error',e=>{if(e.target&&e.target!==window)return;noteEr
 window.addEventListener('unhandledrejection',e=>noteErr(e.reason?.message||e.reason,'promise'));
 const errLog=()=>{try{return JSON.parse(localStorage.getItem(ERRK)||'[]')}catch(e){return[]}};
 /* ================= ABOUT, PRIVACY & ERASE ================= */
-const APP_VER='1.0 · November 2026';
+/* ---- what's new: add an entry at the top for each update ---- */
+const CHANGES=[
+ {v:'2.1',d:'2026-11-23',new:['<b>Digital receipts at the market:</b> after each sale, tap <b>Send receipt</b> to text or email the buyer a receipt PDF with your logo and every piece they bought.','When you send a receipt to someone new, you can add them to your customers in the same step. The sale is linked to them.']},
+ {v:'2.0',d:'2026-11-23',new:['<b>Scan to sell:</b> print tags with a QR code or barcode for your jewellery and stones (open a piece and tap <b>Label</b>). At the market, tap <b>Scan</b> and point the phone at each tag. Each piece and its price is added to the sale, and you can keep scanning without closing the camera.','Card payments sent to Square now list the pieces and their codes, so your Square records show what sold.','Four label styles: <b>cut-out tags</b> with a QR code to tie on with thread (85 per A4 sheet), <b>fold-over barcode tags</b> that fold over a chain or ring and cut out with straight lines (38 per sheet), standard labels and small price labels. Print one per item or one for every piece. Pieces without a code are given one automatically.','Tick several items in Stock and tap <b>Labels…</b> to print just those.'],
+  fixed:['Scanning works on every phone, even ones that can’t read codes by themselves, and it works offline.','Scanning a piece that’s at a shop on consignment now says so, instead of adding it to the sale.']},
+ {v:'1.9',d:'2026-11-23',new:['<b>Koodak invoices</b> can now be read, from the PDF or pasted from the email. Refunded items are left out and listed on the check screen, and GST is added to their before-GST prices so the items match what you paid.','Cut gemstones on an invoice (rubies, sapphires, CZ, lab-grown stones and so on) now go into your stones as faceted gems, with the shape and stone filled in.'],
+  fixed:['Polishing pastes like Dialux went into Silver &amp; metals when the name mentioned silver. They now go into Consumables.','Bezel cups now go into Findings.']},
+ {v:'1.8',d:'2026-11-23',new:['Big backups with lots of receipt photos are now saved in pieces, so they work on any phone even after years of records.','When your records start filling the phone’s space for this app, the Home screen tells you, well before anything is lost.','Once a tax year is locked, you can clear its bank statement lines in Tax time → Bank check to free up space.'],
+  fixed:['Repeating expenses (like a monthly phone plan) would have stopped adding themselves after 60 times, about 5 years for monthly ones. They now keep going.']},
+ {v:'1.7',d:'2026-11-22',new:['This <b>What’s new</b> note, shown after each update. You can see it again any time in Settings → About &amp; privacy.','<b>Move tools between workshops:</b> on the Equipment page, tap Select, tick the tools, then tap <b>Workshop…</b> to choose where they go.','Tools that show in both workshops are labelled <b>Both workshops</b>, and opening a tool shows its workshop.'],
+  fixed:['Tools read from an invoice could show in both Lapidary and Silversmithing. They now go only where you chose, and older ones put themselves right.','Changing the workshop of an item in a saved order now moves the tool too.']},
+ {v:'1.6',d:'2026-11-22',new:['The app is much faster with lots of records: market mode search, Tax time, Home and Contacts open 3 to 13 times quicker.'],
+  fixed:['Market mode said “stones” for jewellery too.','Very large stock lists in market mode now show the first 150, with a note to search for the rest.']},
+ {v:'1.5',d:'2026-11-22',new:['<b>Share market results:</b> tap Done in market mode, or a market’s name in Money → Reports, to send family a picture of the day’s takings, what sold and your profit.']},
+ {v:'1.4',d:'2026-11-22',fixed:['The Undo button was hidden behind the selection bar after deleting several stock items.','Removing the sample data now removes consignment records made with it.']},
+ {v:'1.3',d:'2026-11-22',new:['<b>Consignment:</b> send pieces to shops and galleries, print a consignment sheet, and settle up when they sell. Find it under Sales → Consignment.','<b>Read a shop’s report</b> (PDF, CSV or pasted email). It works out what sold, checks their payout and flags pieces still being advertised after you took them back.','A reminder when pieces have been at a shop over 90 days.']},
+ {v:'1.2',d:'2026-11-22',fixed:['Some items were put in the wrong category (for example opal “parcels” as postage).','Invoice reading: sizes like 50x50 were read as quantities, credit lines were added as purchases, and some dates and discounts were missed.','Bank statements: amounts like “$-12.50” were read as money coming in.','A wish-list item bought in an order could be counted twice.','Expenses with a shared receipt looked like they had none.'],
+  new:['Stock and equipment show when and where they were bought, with a link to the order.']},
+ {v:'1.1',d:'2026-11-22',new:['<b>Orders:</b> read an invoice (PDF or pasted email) and every item is entered for you, sharing one receipt, without counting the total twice.','Choose for each item whether it goes into stock, consumables or equipment, and which workshop.','Return an item from an order, and keep the purchase history of equipment that breaks or is sold.']}];
+const APP_VER=CHANGES[0].v+' · November 2026';
+const SEENK='wsSeenVer',vNum=v=>String(v||'0').split('.').map(Number).reduce((a,n,i)=>a+n/Math.pow(1000,i),0);
+function whatsNew(from){const list=CHANGES.filter(c=>from==null||vNum(c.v)>vNum(from));if(!list.length)return;
+  const all=from==null,nw=list.flatMap(c=>c.new||[]),fx=list.flatMap(c=>c.fixed||[]);
+  const ul=a=>`<ul style="margin:0;padding-left:20px">${a.map(x=>`<li style="margin:5px 0">${x}</li>`).join('')}</ul>`;
+  const blk=c=>`${c.new&&c.new.length?`<h3 style="margin:10px 0 4px">New</h3>${ul(c.new)}`:''}${c.fixed&&c.fixed.length?`<h3 style="margin:10px 0 4px">Fixed</h3>${ul(c.fixed)}`:''}`;
+  openDlg(all?'What’s new':`What’s new in version ${CHANGES[0].v}`,all?list.map((c,i)=>i===0?`<p class="note" style="margin:0">Version ${c.v} · ${fmtD(c.d)}</p>${blk(c)}`:`<details style="margin-top:14px"><summary><b>Version ${c.v}</b> <span class="note">· ${fmtD(c.d)}</span></summary>${blk(c)}</details>`).join('')
+    :`<p class="note" style="margin:0">${list.length>1?`Everything since version ${esc(from)}`:`Version ${CHANGES[0].v}`} · ${fmtD(CHANGES[0].d)}</p>${nw.length?`<h3 style="margin:10px 0 4px">New</h3>${ul(nw)}`:''}${fx.length?`<h3 style="margin:14px 0 4px">Fixed</h3>${ul(fx)}`:''}<p class="note" style="margin-top:14px">You can see this again any time in Settings → About &amp; privacy.</p>`,'<span class="sp"></span><button type="button" class="pri" id="wnOk">Got it</button>');
+  $('#wnOk').onclick=()=>dlg.close()}
+let wnDone=false;function whatsNewCheck(){if(wnDone)return;let seen=null;try{seen=localStorage.getItem(SEENK)}catch(e){}
+  const cur=CHANGES[0].v,used=COLS.some(c=>(S[c]||[]).some(x=>!x.demo&&!String(x.id).startsWith('demo-')))||!!S.settings.name;
+  if(seen===cur){wnDone=true;return}
+  if(!seen&&!used){wnDone=true;try{localStorage.setItem(SEENK,cur)}catch(e){}return}
+  if(locked||dlg.open||document.querySelector('dialog[open]')){setTimeout(whatsNewCheck,2500);return}
+  wnDone=true;try{localStorage.setItem(SEENK,cur)}catch(e){}whatsNew(seen||'1.6')}
 function aboutHTML(){const where=ONDEV?'on this phone':'on this device';
-  return `<p style="margin-top:0"><b>${esc(appName())}</b> · version ${APP_VER}</p>
+  return `<p style="margin-top:0"><b>${esc(appName())}</b> · version ${APP_VER} · <a href="#" id="wnShow">What’s new</a></p>
    <p><b>Your records stay ${where}.</b> There’s no sign-up, no advertising and no tracking, and nothing is sent to the app’s maker. Back up regularly: if this ${ONDEV?'phone is lost or the app is uninstalled':'device is lost or its browser data is cleared'}, the records go with it.</p>
    <p class="note">The app only goes online when you ask it to: opening a supplier link, sending an email or text, backing up to Google Drive, taking a Square payment, or making your first PDF or QR code${ONDEV?' (the Android app has these built in, so they also work offline)':' (the free tools for these download once)'}.</p>
    <p class="note">Tax features help you keep records for your accountant. They aren’t tax, legal or financial advice. Supplier details and prices were researched in November 2026; check with the supplier before ordering.</p>
    <h3 style="margin:16px 0 4px">Start fresh</h3><p class="note" style="margin:0 0 8px">Deletes every record and photo. Your settings (business details, logo and app lock) are kept. This can’t be undone, so make a backup first.</p>
    <button type="button" class="danger" id="eraseAll">Delete all my records…</button>${errLog().length?`<h3 style="margin:16px 0 4px">Problems noticed</h3><p class="note" style="margin:0 0 8px">${errLog().length} recent error${errLog().length===1?'':'s'}, most recently ${fmtD(errLog()[0].t.slice(0,10))}. If something keeps going wrong, copy these details to whoever helps you with the app.</p><div class="row"><button type="button" class="sm" id="errCopy">Copy error details</button><button type="button" class="sm ghost" id="errClear">Clear</button></div>`:''}`}
-function bindAbout(){const b=$('#aboutSet');if(!b)return;b.innerHTML=aboutHTML();$('#eraseAll').onclick=eraseAsk;if($('#errCopy'))$('#errCopy').onclick=()=>copyText(`${appName()} ${APP_VER} · ${navigator.userAgent}\n`+errLog().map(x=>`${x.t} ${x.p} ${x.m} (${x.s})`).join('\n'));if($('#errClear'))$('#errClear').onclick=()=>{try{localStorage.removeItem(ERRK)}catch(e){}bindAbout();toast('Cleared')}}
+function bindAbout(){const b=$('#aboutSet');if(!b)return;b.innerHTML=aboutHTML();$('#wnShow').onclick=e=>{e.preventDefault();whatsNew(null)};$('#eraseAll').onclick=eraseAsk;if($('#errCopy'))$('#errCopy').onclick=()=>copyText(`${appName()} ${APP_VER} · ${navigator.userAgent}\n`+errLog().map(x=>`${x.t} ${x.p} ${x.m} (${x.s})`).join('\n'));if($('#errClear'))$('#errClear').onclick=()=>{try{localStorage.removeItem(ERRK)}catch(e){}bindAbout();toast('Cleared')}}
 function eraseAsk(){const n=COLS.reduce((a,c)=>a+(S[c]||[]).length,0),np=S.photos.length;
   openDlg('Delete all my records?',`<p style="margin-top:0">This deletes <b>${fmtN(n)} record${n===1?'':'s'}</b>${np?` and <b>${fmtN(np)} photo${np===1?'':'s'}</b>`:''}: stock, sales, customers, jobs, money, tax records, everything. Settings are kept.</p><p><b>It can’t be undone.</b> If you might want them later, back up first.</p><label class="full" style="display:block;margin-top:10px">Type <b>DELETE</b> to confirm<input id="erTxt" autocomplete="off" autocapitalize="characters" style="margin-top:6px"></label>`,
    '<button type="button" id="erBack">Back up first</button><span class="sp"></span><button type="submit" class="danger" id="erGo" disabled>Delete everything</button>');
@@ -3040,7 +3175,7 @@ const HELP={
   how:['Tap <b>New sale</b>, pick items from stock (or type a custom line), choose the customer and channel, then save. Sold items come out of stock.','Open a sale to make the invoice PDF, mark it paid or edit it.','Leave pieces at a shop or gallery with <b>Consignment</b>. They stay in your stock until they sell. When the shop sends its report, open the shop, tap <b>Read shop report</b> (PDF, CSV or pasted from an email) and check what sold. Then save, and the sale goes in at the full price with the commission as a fee.','Open a sale and tap <b>Send receipt</b> to text or email it. Leave <b>Attach the receipt as a PDF</b> ticked to send it exactly as it looks in the app, with your logo. For unpaid invoices the same button has a polite payment reminder.','If something comes back, open the sale and tap <b>Refund or return</b>. Choose the items, and whether they go back into stock. The refund is recorded as a negative sale.','Use the period list and search to find sales.','Use Square? Tap <b>Import from Square</b> and load Square’s Transactions CSV (Square Dashboard → Transactions → Export → Transactions CSV). Sales already here are matched and get Square’s actual fee; any missing ones can be added.'],
   tips:['Channel fees (online shops, markets) are set in Settings → Sales channels, and are taken off your profit automatically.','At a stall, use Market mode instead: it’s quicker.']},
  market:{t:'Market mode',what:'A fast, big-button till for market stalls and shows.',
-  how:['Tap <b>Start market day</b>, name the market and enter the stall fee.','Tap stock tiles to add them to the cart, tap <b>Scan</b> to scan a label, or <b>Custom item</b> for anything else. Items you mark as ★ Favourite show first.','Tap <b>Cash</b> to see the amount rounded to 5c, tap the note they handed you and the change is worked out.','Tap <b>Discount</b> for a percentage off, dollars off or a bundle price.','Tap <b>Cash</b>, <b>Card</b> or <b>Transfer</b> (PayID or bank) to finish the sale. Card sales take off your card reader fee from Settings.','Tap <b>Done</b> at the end of the day to see the day’s takings, what sold and your profit. Tap <b>Share</b> to send a picture of the results to family, by message or email. You choose whether to include takings, prices and profit.'],
+  how:['Tap <b>Start market day</b>, name the market and enter the stall fee.','Tap stock tiles to add them to the cart, tap <b>Scan</b> to scan a label, or <b>Custom item</b> for anything else. Items you mark as ★ Favourite show first.','Tap <b>Cash</b> to see the amount rounded to 5c, tap the note they handed you and the change is worked out.','Tap <b>Discount</b> for a percentage off, dollars off or a bundle price.','Tap <b>Cash</b>, <b>Card</b> or <b>Transfer</b> (PayID or bank) to finish the sale. Card sales take off your card reader fee from Settings.','Print labels with QR codes (open a piece and tap <b>Label</b>, or tick several in Stock and tap <b>Labels…</b>). At the stall, tap <b>Scan</b> and point the phone at each label: the pieces and their prices go straight into the sale, and on to Square when you take a card payment.','Tap <b>Done</b> at the end of the day to see the day’s takings, what sold and your profit. Tap <b>Share</b> to send a picture of the results to family, by message or email. You choose whether to include takings, prices and profit.'],
   tips:['Each market day is saved, and Money → Reports compares your markets. Tap a market’s name there to see or share its results again.','In the Android app, you can link Square (Settings → Square). Then <b>Card · Square</b> opens Square with the amount filled in, and the sale records itself once the customer has paid.']},
  'jobs-biz':{t:'Jobs & approvals',what:'Work you’re doing for customers, and pieces out with customers on approval.',
   how:['Tap <b>New job</b> for a commission, enamelling, repair, resize, engraving, stone setting or cutting job. The form changes to suit the kind of work. Add the customer, due date, quote and deposit.','Move the job through its stages (Quote, Booked in, In progress, Ready, Collected) as you go.','Use <b>Started now</b> and <b>Finished now</b> to log your time without a running timer.','Tap <b>Message customer</b> for ready-made texts and emails: ready to collect, an update, a quote, a delay, or a thank-you with a review request.','Tap <b>Send on approval</b> when a customer takes a piece home to decide. You’ll be reminded when it’s due back.'],
@@ -3257,9 +3392,9 @@ function openExternal(href){
   if(/^(mailto|sms|tel):/.test(href)&&(standalone||window.top===window)){location.href=href;return}
   let w=null;try{w=window.open(href,'_blank')}catch(e){}
   if(!w){const a=document.createElement('a');a.href=href;a.target='_blank';a.rel='noopener';document.body.append(a);a.click();a.remove()}}
-function sendMsg({to,subject,body,templates,attach}){to=to||{};const tpl=templates||[];const att0=!!(attach&&tpl[0]&&tpl[0][3]);
+function sendMsg({to,subject,body,templates,attach,onNew}){to=to||{};const tpl=templates||[];const att0=!!(attach&&tpl[0]&&tpl[0][3]);
   openDlg('Message '+(to.name||'customer'),`${tpl.length>1?`<div class="chips" id="mTpl" style="margin-bottom:10px">${tpl.map((t,i)=>`<button type="button" data-t="${i}" class="${i===0?'on':''}">${esc(t[0])}</button>`).join('')}</div>`:''}
-   <div class="form"><label>Email<input id="mEm" type="email" inputmode="email" autocomplete="email" value="${esc(to.email||'')}" placeholder="name@example.com"></label><label>Mobile<input id="mPh" type="tel" inputmode="tel" autocomplete="tel" value="${esc(to.phone||'')}" placeholder="04xx xxx xxx"></label>${to.id?`<label class="check full"><input type="checkbox" id="mKeep" checked> Save new details to ${esc(to.name||'this customer')}</label>`:''}${attach?`<label class="check full"><input type="checkbox" id="mAtt" ${att0?'checked':''}> Attach the ${esc(attach.label)} as a PDF${S.settings.logo?', with your logo':''}</label>`:''}<label class="full">Subject (email)<input id="mSub" value="${esc(tpl[0]?.[1]||subject||'')}"></label><label class="full">Message<textarea id="mBody" rows="8">${esc((att0?tpl[0][3]:tpl[0]?.[2])||body||'')}</textarea></label></div>
+   <div class="form"><label>Email<input id="mEm" type="email" inputmode="email" autocomplete="email" value="${esc(to.email||'')}" placeholder="name@example.com"></label><label>Mobile<input id="mPh" type="tel" inputmode="tel" autocomplete="tel" value="${esc(to.phone||'')}" placeholder="04xx xxx xxx"></label>${to.id?`<label class="check full"><input type="checkbox" id="mKeep" checked> Save new details to ${esc(to.name||'this customer')}</label>`:onNew?`<label class="check full"><input type="checkbox" id="mNew"> Add them to my customers</label><label class="full" id="mNmL" hidden>Their name<input id="mNm" autocomplete="name" placeholder="Optional"></label>`:''}${attach?`<label class="check full"><input type="checkbox" id="mAtt" ${att0?'checked':''}> Attach the ${esc(attach.label)} as a PDF${S.settings.logo?', with your logo':''}</label>`:''}<label class="full">Subject (email)<input id="mSub" value="${esc(tpl[0]?.[1]||subject||'')}"></label><label class="full">Message<textarea id="mBody" rows="8">${esc((att0?tpl[0][3]:tpl[0]?.[2])||body||'')}</textarea></label></div>
    <p class="note" id="mNote">Opens your phone’s messages or email app with this filled in, ready to send. Nothing is sent from ${esc(appName())} itself.</p>`,
    `<button type="button" id="mCopy">Copy</button><span class="sp"></span><button type="button" id="mMail">Email</button><button type="button" class="pri" id="mSms">Text message</button>`);
   const go=href=>openExternal(href);
@@ -3276,13 +3411,15 @@ function sendMsg({to,subject,body,templates,attach}){to=to||{};const tpl=templat
     const ok=await saveFile(name,buf);let body=txt;if(!ok){const t=tpl[cur];if(t&&txt===t[3]){body=t[2];$('#mBody').value=body}if($('#mAtt'))$('#mAtt').checked=false;pdfBusy=0}
     toast(ok?'PDF saved to your downloads: attach it to the message':'Couldn’t attach the PDF here, so the receipt is written into the message instead');setTimeout(()=>go(app==='email'?`mailto:${encodeURIComponent(dest)}?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(body)}`:`sms:${dest}?body=${encodeURIComponent(body)}`),900)};
   $('#mCopy').onclick=()=>copyText($('#mBody').value);
-  const keep=(k,v)=>{if(to.id&&$('#mKeep')?.checked&&v&&v!==(to[k]||'')){const c=byId('customers',to.id);if(c)put('customers',{...c,[k]:v})}};
+  if($('#mNew'))$('#mNew').onchange=()=>{$('#mNmL').hidden=!$('#mNew').checked;if($('#mNew').checked)$('#mNm').focus()};
+  let added=false;const keep=(k,v)=>{if(to.id&&$('#mKeep')?.checked&&v&&v!==(to[k]||'')){const c=byId('customers',to.id);if(c)put('customers',{...c,[k]:v})}
+    if(!to.id&&onNew&&!added&&$('#mNew')?.checked){added=true;const nm=$('#mNm').value.trim(),c={id:uid(),name:nm||($('#mPh').value.trim()||$('#mEm').value.trim()),phone:$('#mPh').value.trim(),email:$('#mEm').value.trim(),type:'Retail',since:today()};put('customers',c).then(()=>onNew(c)).catch(()=>{})}};
   $('#mMail').onclick=()=>{const em=$('#mEm').value.trim();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast('Type an email address first');$('#mEm').focus();return}keep('email',em);if(withPdf()){sendPdf('email',em);return}go(`mailto:${encodeURIComponent(em)}?subject=${encodeURIComponent($('#mSub').value)}&body=${encodeURIComponent($('#mBody').value)}`)};
   $('#mSms').onclick=()=>{const ph=$('#mPh').value.trim(),n=ph.replace(/[^\d+]/g,'');if(n.length<6){toast('Type a mobile number first');$('#mPh').focus();return}keep('phone',ph);if(withPdf()){sendPdf('sms',n);return}go(`sms:${n}?body=${encodeURIComponent($('#mBody').value)}`)}}
 const firstName=n=>String(n||'').trim().split(/\s+/)[0]||'there';
 const bizSign=()=>S.settings.name?`\n\n${S.settings.name}`:'';
-function receiptMsg(s){const c=byId('customers',s.customer)||{},d=docData('inv',{...s,to:c}),k=saleCalc(s),rf=!!s.refundOf,word=rf?'refund receipt':s.paid?'receipt':'invoice',amt=money(Math.abs(rf?k.total:s.paid?k.total:k.due));
-  sendMsg({to:c,attach:{label:word,name:`${d.title} ${s.no}${S.settings.name?' – '+S.settings.name:''}.pdf`.replace(/[\\/:*?"<>|]/g,'-'),make:()=>docPDF(d)},templates:[[rf?'Refund':'Receipt',`${d.title} ${s.no}${S.settings.name?' from '+S.settings.name:''}`,rf?`Hi ${firstName(c.name)},\n\nHere’s confirmation of your refund of ${amt}:\n\n${docText(d)}${bizSign()}`:`Hi ${firstName(c.name)},\n\nThank you for your purchase! Here’s your ${s.paid?'receipt':'invoice'}:\n\n${docText(d)}${bizSign()}`,
+function receiptMsg(s){const c=byId('customers',s.customer)||{},onNew=c.id?null:async nc=>{const x=byId('sales',s.id);if(x&&!x.customer)await put('sales',{...x,customer:nc.id})},d=docData('inv',{...s,to:c}),k=saleCalc(s),rf=!!s.refundOf,word=rf?'refund receipt':s.paid?'receipt':'invoice',amt=money(Math.abs(rf?k.total:s.paid?k.total:k.due));
+  sendMsg({to:c,onNew,attach:{label:word,name:`${d.title} ${s.no}${S.settings.name?' – '+S.settings.name:''}.pdf`.replace(/[\\/:*?"<>|]/g,'-'),make:()=>docPDF(d)},templates:[[rf?'Refund':'Receipt',`${d.title} ${s.no}${S.settings.name?' from '+S.settings.name:''}`,rf?`Hi ${firstName(c.name)},\n\nHere’s confirmation of your refund of ${amt}:\n\n${docText(d)}${bizSign()}`:`Hi ${firstName(c.name)},\n\nThank you for your purchase! Here’s your ${s.paid?'receipt':'invoice'}:\n\n${docText(d)}${bizSign()}`,
       rf?`Hi ${firstName(c.name)},\n\nHere’s confirmation of your refund of ${amt}. The refund receipt is attached.${bizSign()}`:`Hi ${firstName(c.name)},\n\nThank you for your purchase! Your ${word} for ${amt}${!s.paid&&num(s.deposit)?' (balance owing)':''} is attached.${!s.paid&&S.settings.bank?`\n\nPayment details:\n${S.settings.bank}`:''}${bizSign()}`],
     ...(!s.paid?[['Payment reminder',`Reminder: invoice ${s.no}`,`Hi ${firstName(c.name)},\n\nJust a friendly reminder that invoice ${s.no} for ${money(k.due)}${s.due?` was due on ${fmtD(s.due)}`:''}.${S.settings.bank?`\n\nPayment details:\n${S.settings.bank}`:''}\n\nThank you!${bizSign()}`,
       `Hi ${firstName(c.name)},\n\nJust a friendly reminder that invoice ${s.no} for ${money(k.due)}${s.due?` was due on ${fmtD(s.due)}`:''}. I’ve attached a copy.${S.settings.bank?`\n\nPayment details:\n${S.settings.bank}`:''}\n\nThank you!${bizSign()}`]]:[]),
@@ -3308,17 +3445,25 @@ function cashTender(total,done){const due=cashRound(total),notes=[5,10,20,50,100
 /* ================= ROUND 2: scanning, thumbnails, birthdays, profit & loss ================= */
 /* ---- scan a label's QR code with the camera ---- */
 const findCode=t=>{t=String(t||'').trim().toLowerCase();return S.stock.find(x=>String(x.sku||'').toLowerCase()===t)||S.stock.find(x=>x.id.toLowerCase()===t)||S.stock.find(x=>(x.name||'').toLowerCase()===t)};
-async function scanCode(onFound){
-  const can='BarcodeDetector' in window&&navigator.mediaDevices?.getUserMedia;
-  openDlg('Scan a label',`${can?'<div class="scanbox"><video id="scV" playsinline muted></video><i></i></div><p class="note" id="scMsg">Point the camera at the QR code on one of your labels.</p>':'<p>Your browser can’t scan codes here.</p>'}<div class="form" style="margin-top:10px"><label class="full">Or type the SKU<input id="scT" placeholder="e.g. LW-0012" autocomplete="off"></label></div>`,'<span class="sp"></span><button type="submit" class="pri">Find</button>');
+async function scanCode(onFound,keep){
+  const md=!!navigator.mediaDevices?.getUserMedia;
+  openDlg(keep?'Scan labels':'Scan a label',`${md?'<div class="scanbox"><video id="scV" playsinline muted></video><i></i></div>':''}<p class="note" id="scMsg">${md?(keep?'Point the camera at each tag in turn (QR code or barcode). Each piece is added to the sale.':'Point the camera at the code on one of your tags or labels.'):'This phone can’t use the camera here. Type the code instead.'}</p>${keep?'<div class="hist" id="scList" style="margin:6px 0"></div>':''}<div class="form" style="margin-top:10px"><label class="full">Or type the SKU<input id="scT" placeholder="e.g. LW-0012" autocomplete="off"></label></div>`,`<span class="sp"></span>${keep?'<button type="button" id="scDone" class="pri">Done</button><button type="submit">Add</button>':'<button type="submit" class="pri">Find</button>'}`);
   let stream=null,stop=false;const end=()=>{stop=true;stream?.getTracks().forEach(t=>t.stop())};dlg.addEventListener('close',end,{once:true});dlgCleanup=end;
-  const hit=code=>{const x=findCode(code);if(x){end();dlg.close();onFound(x)}else{$('#scMsg')&&($('#scMsg').textContent=`No item with code “${code}”.`);toast('No item with that code')}};
-  $('#dform').onsubmit=e=>{e.preventDefault();const v=$('#scT').value.trim();if(v)hit(v)};
-  if(!can){$('#scT').focus();return}
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=$('#scV');if(!v){end();return}v.srcObject=stream;await v.play();
-    const det=new BarcodeDetector({formats:['qr_code','code_128','ean_13','code_39']});let last='';
-    const tick=async()=>{if(stop||!dlg.open)return;try{const r=await det.detect(v);if(r[0]&&r[0].rawValue!==last){last=r[0].rawValue;navigator.vibrate?.(60);hit(last)}}catch(e){}if(!stop)setTimeout(tick,250)};tick()}
-  catch(e){if($('#scMsg'))$('#scMsg').textContent='The camera isn’t available here. Allow camera access, or type the SKU below.';$('.scanbox')?.remove()}}
+  const seen=new Map(),msg=t=>{const m=$('#scMsg');if(m)m.textContent=t};
+  const hit=code=>{const now=Date.now();if(now-(seen.get(code)||0)<2500)return;seen.set(code,now);const x=findCode(code);
+    if(!x){msg(`No item with code “${code}”.`);toast('No item with that code');return}navigator.vibrate?.(60);
+    if(!keep){end();dlg.close();onFound(x);return}const r=onFound(x);if(r!==false){$('#scList')?.insertAdjacentHTML('afterbegin',`<div><span>${esc(x.name)}</span><b>${x.price?money(x.price):''}</b></div>`);msg(`Added ${x.name}. Scan the next one, or tap Done.`)}};
+  $('#dform').onsubmit=e=>{e.preventDefault();const v=$('#scT').value.trim();if(v){seen.delete(v);hit(v);$('#scT').value=''}};
+  if($('#scDone'))$('#scDone').onclick=()=>dlg.close();
+  if(!md){$('#scT').focus();return}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});const v=$('#scV');if(!v){end();return}v.srcObject=stream;await v.play();
+    let read=null;
+    if('BarcodeDetector' in window){try{const det=new BarcodeDetector({formats:['qr_code','code_128','ean_13','code_39']});read=async()=>{const r=await det.detect(v);return r[0]?.rawValue||''}}catch(e){}}
+    if(!read){let qrOk=true;try{await loadAny(JSQR)}catch(e){qrOk=false}const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});
+      read=async()=>{const w=v.videoWidth,h=v.videoHeight;if(!w)return'';const k=Math.min(1,960/Math.max(w,h));c.width=Math.round(w*k);c.height=Math.round(h*k);g.drawImage(v,0,0,c.width,c.height);const d=g.getImageData(0,0,c.width,c.height).data,gr=new Uint8Array(c.width*c.height);for(let i=0;i<gr.length;i++)gr[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;
+        const b=scan1D(gr,c.width,c.height);if(b)return b;if(!qrOk||!window.jsQR)return'';const r=window.jsQR(d,c.width,c.height,{inversionAttempts:'dontInvert'});return r?.data||''}}
+    const tick=async()=>{if(stop||!dlg.open)return;try{const t=await read();if(t)hit(t)}catch(e){}if(!stop)setTimeout(tick,220)};tick()}
+  catch(e){msg('The camera isn’t available here. Allow camera access, or type the SKU below.');$('.scanbox')?.remove()}}
 /* ---- little photo thumbnails on stock ---- */
 async function makeThumb(dataUrl){const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=dataUrl});const s=96,c=document.createElement('canvas');c.width=c.height=s;const k=Math.max(s/img.width,s/img.height),w=img.width*k,h=img.height*k;c.getContext('2d').drawImage(img,(s-w)/2,(s-h)/2,w,h);return c.toDataURL('image/jpeg',.7)}
 async function syncThumb(ref,ps){syncRcpt(ref,ps);const x=byId('stock',ref);if(!x)return;const first=ps.find(p=>p.kind!=='Receipt');
@@ -3569,12 +3714,13 @@ const CATSUG=[['Selling fees',/\b(etsy|ebay|paypal|square|stripe|shopify)\b.*\bf
  ['Safety gear',/gloves|goggles|safety glasses|\bmask\b|respirator|ear ?muffs|apron|first aid|fire extinguisher/],['Repairs & maintenance',/repair|servic(e|ing)|maintenance|replacement part/],
  ['Display & market gear',/display|\bstand\b|gazebo|\btable\b|tablecloth|\bbusts?\b|\btray\b|signage|cash box/],['Photography & props',/photo|lightbox|light box|camera|backdrop|tripod/],
  ['Motor vehicle',/\bfuel\b|petrol|diesel|\brego\b|car service|tyres?|\bcar\b/],['Travel & accommodation',/flight|hotel|accommodation|airbnb|parking|\btoll\b/],
- ['Consumables',/borax|saw blades?|\bblades?\b|emery|steel wool|pumice|sanding|\bburs?\b|\bburrs?\b|polishing cloth|(?<!ultrasonic )\bcleaner\b|cleaning (dip|solution|fluid)|\bdip\b|liver of sulph|steel shot|tumbl(ing|er) media|ceramic media|bristle|radial disc|drill bits?|\bmica\b|alundum|abrasive|wet and dry|\bpickle\b|\bflux\b|rouge|tripoli|cerium|diamond paste|dop wax|butane|gas canister|oxy|acetylene|propane|polishing compound|\bfelt\b|\bmops?\b|tumble ?polish|kiln wash|separator/],
+ ['Consumables',/borax|saw blades?|\bblades?\b|emery|steel wool|pumice|sanding|\bburs?\b|\bburrs?\b|polishing cloth|(?<!ultrasonic )\bcleaner\b|cleaning (dip|solution|fluid)|\bdip\b|liver of sulph|steel shot|tumbl(ing|er) media|ceramic media|bristle|radial disc|drill bits?|\bmica\b|alundum|abrasive|wet and dry|\bpickle\b|\bflux\b|rouge|tripoli|cerium|diamond paste|dop wax|butane|gas canister|oxy|acetylene|propane|polishing compound|polishing paste|paste compound|\bdialux\b|polishing bars?|\bfelt\b|\bmops?\b|tumble ?polish|kiln wash|separator/],
+ ['Rough',/^(?!.*\b(burs?|drills?|paste|compound|wheels?|discs?|saws?|files?|laps?|tweezers?|gauges?|setters?|pushers?|scoops?|trays?|boxes|sifters?|burnishers?|gravers?|pliers|mandrels?|tools?|holders?|sizers?)\b).*\b(ruby|rubies|sapphires?|emeralds?|garnets?|topaz|amethysts?|alexandrite|spinels?|cubic zirconia|cz|moissanite|tourmalines?|peridots?|citrines?|aquamarines?|tanzanite|iolite|gemstones?|cabochons?|lab[- ]grown|lab[- ]created|faceted)\b/i],
  ['Tools',/soldering block|charcoal block|ring sizers?|\bgauge\b|pusher|mallet|glass brush|trivet|sifters?|firing fork|kiln fork|spatula|anvil|\btongs\b|burnisher|ring clamp|bench block|saw frame|bench pin/],
  ['Enamels',/\benamels?\b(?!l)|counter ?enamel|\bklyr|\bfrit\b|liquid enamel|painting enamel|\bflux for enamel/],
  ['Equipment',/machine|digital scales?|\bscales\b|kiln shelf|\blap\b|kiln|rolling mill|\btorch\b|flex ?shaft|cabbing|tumbler|\bsaw\b(?! blades?| frame)|polishing motor|ultrasonic|drill press/],
  ['Tools',/plier|\bfiles?\b|hammer|mandrel|tweezer|\btools?\b|saw frame|bench pin|bench block|burnisher|scribe|ring clamp|dapping|\bpunch(es)?\b|calipers?|\bshears\b|snips/],
- ['Findings & chain',/\bchains?\b|findings|ear ?wires?|jump rings?|clasps?|\bbails?\b|earring backs|posts/],
+ ['Findings & chain',/bezel cups?|settings? for|\bchains?\b|findings|ear ?wires?|jump rings?|clasps?|\bbails?\b|earring backs|posts/],
  ['Silver & metals',/silver|sterling|copper|brass|bronze|\bgold\b|\bwire\b|\bsheet\b|solder|bezel strip|casting grain/],
  ['Consumables',/\bgrit\b|polish|cerium|diamond paste|sandpaper|wax|pickle|\bflux\b|abrasive|\boil\b|dop|epoxy|glue|rouge|tripoli|gas|butane|oxy/],
  ['Rough',/\brough\b|\bopal\b|agate|jasper|\bgems?\b|\bstones?\b|\bslab\b|sapphire|garnet|tourmaline|chrysoprase|turquoise|quartz|amethyst|beads?/]];
@@ -3584,12 +3730,14 @@ const suggestCat=(t,sup)=>{sup=String(sup||'').trim().toLowerCase();if(sup){cons
 /* ---- repeating expenses: add each due copy (ids are fixed, so it never doubles up) ---- */
 const repAt=(d,r,n)=>{const x=new Date(d+'T00:00'),day=x.getDate();x.setDate(1);x.setMonth(x.getMonth()+n*(r==='m'?1:r==='q'?3:12));const last=new Date(x.getFullYear(),x.getMonth()+1,0).getDate();x.setDate(Math.min(day,last));return iso(x)};
 let repT=0;async function runRepeats(){if(Date.now()-repT<30000)return;repT=Date.now();const t=today();
-  for(const x of S.ledger.filter(l=>l.rep&&!l.repOf&&l.date&&!l.grp)){let n=1,d=repAt(x.date,x.rep,1);while(d<=t&&n<=60){const id=x.id+'~'+d;if(!byId('ledger',id)&&!isLockedDate(d)&&!(x.repSkip||[]).includes(d)){const{id:_,rep,rcpt,rcptRef,repSkip,...rest}=x;try{await put('ledger',{...rest,id,date:d,repOf:x.id,rcpt:false})}catch(e){}}n++;d=repAt(x.date,x.rep,n)}}}
+  for(const x of S.ledger.filter(l=>l.rep&&!l.repOf&&l.date&&!l.grp)){let n=1,d=repAt(x.date,x.rep,1);while(d<=t&&n<=1200){const id=x.id+'~'+d;if(!byId('ledger',id)&&!isLockedDate(d)&&!(x.repSkip||[]).includes(d)){const{id:_,rep,rcpt,rcptRef,repSkip,...rest}=x;try{await put('ledger',{...rest,id,date:d,repOf:x.id,rcpt:false})}catch(e){}}n++;d=repAt(x.date,x.rep,n)}}}
 /* ---- backups ---- */
 async function allPhotos(){if(db){try{const q=await db.collection('photos').get();return q.docs.map(d=>({id:d.id,...d.data()}))}catch(e){return[]}}if(PDB.ok){try{return await PDB.all()}catch(e){}}return S.photos}
 async function backupJSON(withPh=true){return JSON.stringify({app:'lapidary-workbench',v:3,date:today(),...Object.fromEntries(COLS.map(c=>[c,S[c]])),settings:S.settings,...(withPh?{photos:await allPhotos()}:{})})}
 async function backupToDrive(){toast('Preparing backup…');const name=`${appName()} backup ${today()}.json`;let json;try{json=await backupJSON()}catch(e){toast('Couldn’t prepare the backup');return}
   const done=()=>putSettings({lastBackup:Date.now()});
+  if(window.AndroidBridge&&AndroidBridge.fileStart){const r=await bridgeBig(name,json,'application/json','drive');if(r==='error'){toast('Couldn’t save the backup. Use Download backup instead');return}
+    await done();setTimeout(()=>toast(r==='drive'?'In Google Drive, check the folder and tap Save. A copy is also in Downloads/Workshop':'Choose Google Drive, then tap Save. A copy is also in Downloads/Workshop'),300);return}
   if(window.AndroidBridge&&AndroidBridge.shareFile){let b64;try{b64=btoa(unescape(encodeURIComponent(json)))}catch(e){toast('Couldn’t prepare the backup');return}
     const r=AndroidBridge.shareFile(name,b64,'application/json','drive');if(r==='error'){toast('Couldn’t open Google Drive. Use Download backup instead');return}
     await done();setTimeout(()=>toast(r==='drive'?'In Google Drive, check the folder and tap Save. A copy is also in Downloads/Workshop':'Choose Google Drive, then tap Save. A copy is also in Downloads/Workshop'),300);return}
@@ -4088,7 +4236,7 @@ function renderTaxTime(){const L=fyList();if(!txFY||!L.includes(txFY))txFY=L.fin
      <p class="note" style="margin:0 0 10px">In your banking app or website, download the business account’s transactions as a <b>CSV</b> file, then load it here. Load as many statements as you like; repeats are skipped.</p>
      ${un.length?`<div class="list" id="bankUn">${un.sort((a,b)=>a.date.localeCompare(b.date)).slice(0,80).map(l=>`<div class="item bankl" data-bank="${l.id}"><div><div class="t">${esc(l.desc||'(no description)')}</div><div class="s">${esc(fmtD(l.date))}</div><div class="row" style="margin-top:6px;gap:6px">${l.amount<0?'<button type="button" class="sm" data-bk="exp">Add expense</button><button type="button" class="sm" data-bk="ord">Add order</button>':'<button type="button" class="sm" data-bk="inc">Add income</button>'}<button type="button" class="sm" data-bk="own">Owner money</button><button type="button" class="sm ghost" data-bk="done">Already recorded</button><button type="button" class="sm ghost" data-bk="ign">Not business</button></div></div><div class="r t ${l.amount>0?'pos':''}">${l.amount>0?'+':'−'}${money(Math.abs(l.amount))}</div></div>`).join('')}</div>${un.length>80?`<p class="note">…and ${un.length-80} more.</p>`:''}`:lines.length?'<p class="pill ok" style="display:inline-block">Every line on the statement is accounted for.</p>':''}
      ${missing.length?`<h3 style="margin:16px 0 6px">In ${esc(appName())} but not on the statement</h3><p class="note" style="margin:0 0 8px">Business-paid expenses in the statement’s dates that couldn’t be matched. Check the amount, date or how it was paid.</p><div class="list">${missing.slice(0,40).map(x=>`<div class="item" data-led="${x.id}"><div><div class="t">${esc(x.desc||x.cat)}</div><div class="s">${esc(fmtD(x.date))} · ${esc(x.pay||'')}</div></div><div class="r t">${money(num(x.amount))}</div></div>`).join('')}</div>`:''}
-     ${all.some(x=>x.ignored)?`<p style="margin-top:12px"><a href="#" data-act="showIgn">Show lines you set aside</a></p>`:''}</div>`;return}
+     ${all.some(x=>x.ignored)?`<p style="margin-top:12px"><a href="#" data-act="showIgn">Show lines you set aside</a></p>`:''}${lines.length&&(S.settings.locked||[]).includes(k)?`<p class="note" style="margin-top:12px">This year is locked, so its ${lines.length} statement lines are no longer needed here. <a href="#" data-act="clearBank">Clear them to free up space</a> (your bank still has them).</p>`:''}</div>`;return}
   if(txTab==='equip'){const eq=equipAll();
     B.innerHTML=`<div class="card"><div class="head" style="margin:0 0 6px"><div class="ht"><h3 style="margin:0">Equipment register</h3>${tipBtn('equipreg')}</div><button type="button" class="pri sm" data-act="addEquip">Add equipment</button></div>
      <p class="note" style="margin:0 0 10px">Everything you use to run the business, including things bought in earlier years. When something is sold or thrown out, open it, tap <b>Edit</b> and set its <b>Status</b>.</p>
@@ -4154,6 +4302,7 @@ $('#txBody').onclick=async e=>{const t=e.target,k=txFY,g=(sel)=>t.closest(sel),r
     if(v==='lock'||v==='unlock'){const L=new Set(S.settings.locked||[]);v==='lock'?L.add(k):L.delete(k);await putSettings({locked:[...L]});toast(v==='lock'?fyName(k)+' locked':fyName(k)+' unlocked');return}
     if(v==='xl'){const lab=fyName(k);try{await saveFile(`Accounts – ${S.settings.name?S.settings.name+' – ':''}${lab}.xlsx`,accountantBook(fyRange(k),lab))}catch(err){console.error(err);toast('Couldn’t make the workbook')}return}
     if(v==='pdf'){const lab=fyName(k);toast('Preparing your tax records…');try{const{buf,nR}=await taxPackPDF(fyRange(k),lab);if(await saveFile(`Tax records – ${S.settings.name?S.settings.name+' – ':''}${lab}.pdf`,buf))toast(`Saved, with ${nR} receipt${nR===1?'':'s'}`)}catch(err){toast('The PDF tool could not load. Check your connection and try again.')}return}
+    if(v==='clearBank'){const bl=(S.bank||[]).filter(x=>inP(x.date,fyRange(k)));if(!bl.length||!confirm(`Clear ${bl.length} bank statement lines from ${fyName(k)}? Your expenses and sales aren’t touched, and you can load the statement again any time.`))return;for(const x of bl)await remove('bank',x.id);toast(`Cleared ${bl.length} lines`,{label:'Undo',fn:async()=>{for(const x of bl)await put('bank',x);toast('Put back')}});return}
     if(v==='showIgn'){const ig=(S.bank||[]).filter(x=>x.ignored&&inP(x.date,fyRange(k)));openDlg('Lines you set aside',ig.length?`<div class="list">${ig.map(l=>`<div class="item" data-unign="${l.id}"><div><div class="t">${esc(l.desc)}</div><div class="s">${fmtD(l.date)} · ${esc(l.why||'Not business')} · tap to put it back</div></div><div class="r t">${money(l.amount)}</div></div>`).join('')}</div>`:'<p class="note">None.</p>');
       $('#dBody').onclick=ev=>{const it=ev.target.closest('[data-unign]');if(!it)return;const l=(S.bank||[]).find(x=>x.id===it.dataset.unign);if(l){put('bank',{...l,ignored:false});it.remove();toast('Put back on the list')}};return}}
   const bk=g('[data-bk]');if(bk){bankAct(g('[data-bank]').dataset.bank,bk.dataset.bk);return}
@@ -4218,7 +4367,7 @@ $('#addWish').onclick=()=>wishEdit();$('#wlQ').oninput=renderWish;
 $('#wlSeg').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;wlMode=b.dataset.v;renderWish()};
 $('#wlTiles').onclick=e=>{const a=e.target.closest('[data-noprice]');if(!a)return;e.preventDefault();const w=(S.wants||[]).find(x=>!x.bought&&(x.price===''||x.price==null));if(w){wishEdit(w);setTimeout(()=>{const el=$('#dform [name=price]');el?.focus();el?.closest('label')?.classList.add('flash')},200)}};
 $('#wlList').onclick=e=>{const it=e.target.closest('.item');if(it){const w=byId('wants',it.dataset.id);if(w)wishView(w)}};
-function render(){if(applyPrefs())return;setTimeout(runRepeats,1500);if(!sqBoot){sqBoot=true;setTimeout(sqBootCheck,1200)}$('#bizName').textContent=(S.settings.appName||'').trim()||S.settings.name||'Workshop';if(!lockBoot&&lockOn()){lockBoot=true;lockNow()}if(/ · /.test(document.title))document.title=document.title.replace(/ · [^·]*$/,' · '+appName());refreshCustDL();({home:renderHome,stock:renderStock,sales:renderSales,jobs:renderJobs,customers:renderCustomers,designs:renderDesigns,money:renderMoney,market:renderMarket,calendar:renderCalendar,wishlist:renderWish,taxtime:renderTaxTime,lap:renderLap,silver:renderSilver,guide:renderGuide,tools:()=>{}})[tab]();clearTimeout(palT);palT=setTimeout(palUpdate,250)}
+function render(){if(applyPrefs())return;setTimeout(runRepeats,1500);if(!wnDone)setTimeout(whatsNewCheck,1800);if(!areaFixed)setTimeout(fixAreas,2000);if(!sqBoot){sqBoot=true;setTimeout(sqBootCheck,1200)}$('#bizName').textContent=(S.settings.appName||'').trim()||S.settings.name||'Workshop';if(!lockBoot&&lockOn()){lockBoot=true;lockNow()}if(/ · /.test(document.title))document.title=document.title.replace(/ · [^·]*$/,' · '+appName());refreshCustDL();({home:renderHome,stock:renderStock,sales:renderSales,jobs:renderJobs,customers:renderCustomers,designs:renderDesigns,money:renderMoney,market:renderMarket,calendar:renderCalendar,wishlist:renderWish,taxtime:renderTaxTime,lap:renderLap,silver:renderSilver,guide:renderGuide,tools:()=>{}})[tab]();clearTimeout(palT);palT=setTimeout(palUpdate,250)}
 let palT;
 let rt;const renderSoon=()=>{clearTimeout(rt);rt=setTimeout(render,30)};
 route();
