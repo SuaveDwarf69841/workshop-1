@@ -510,16 +510,33 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
-                String type = "*/*";
+                // Work out which kinds of file to offer. A picker that takes PDFs and photos must show both.
+                java.util.LinkedHashSet<String> mimes = new java.util.LinkedHashSet<>();
+                boolean loose = false;
                 String[] accept = params.getAcceptTypes();
                 if (accept != null) {
-                    for (String a : accept) {
-                        if (a != null && a.startsWith("image")) type = "image/*";
+                    for (String group : accept) {
+                        if (group == null) continue;
+                        for (String a : group.split(",")) {
+                            a = a.trim().toLowerCase(java.util.Locale.ROOT);
+                            if (a.isEmpty()) continue;
+                            if (a.contains("/")) mimes.add(a);
+                            else if (a.equals(".pdf")) mimes.add("application/pdf");
+                            else if (a.equals(".jpg") || a.equals(".jpeg") || a.equals(".png")) mimes.add("image/*");
+                            else loose = true; // e.g. .csv or .json: phones label these inconsistently, so show every file
+                        }
                     }
                 }
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType(type);
+                if (loose || mimes.isEmpty()) {
+                    pick.setType("*/*");
+                } else if (mimes.size() == 1) {
+                    pick.setType(mimes.iterator().next());
+                } else {
+                    pick.setType("*/*");
+                    pick.putExtra(Intent.EXTRA_MIME_TYPES, mimes.toArray(new String[0]));
+                }
                 if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
                     pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 }
