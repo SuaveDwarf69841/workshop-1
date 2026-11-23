@@ -91,6 +91,9 @@ PY
 
 # ---------- app name under the icon: put a name in app-name.txt to change it ----------
 APP_NAME="Workshop"
+# version shown in the phone's app settings: the version from the newest What's new entry, plus the build number
+APP_VER="$(grep -o "{v:'[0-9][0-9.]*'" "$ROOT/index.html" | head -n1 | grep -o "[0-9][0-9.]*" || true)"
+APP_VER="${APP_VER:-1.0} ($RUN)"
 if [ -f "$ROOT/app-name.txt" ]; then
   N="$(head -n1 "$ROOT/app-name.txt" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | cut -c1-30)"
   [ -n "$N" ] && APP_NAME="$N"
@@ -137,7 +140,7 @@ android {
         minSdk 26
         targetSdk 34
         versionCode $RUN
-        versionName "1.0.$RUN"
+        versionName "$APP_VER"
     }
     signingConfigs {
         release {
@@ -199,6 +202,13 @@ cat > "$B/app/src/main/AndroidManifest.xml" <<'EOF'
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share a receipt (PDF or picture) to Workshop to add it as an order -->
+            <intent-filter android:label="Add order">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
         <receiver
@@ -557,6 +567,7 @@ public class MainActivity extends Activity {
         if (state != null) {
             web.restoreState(state);
         } else {
+            takeShare(getIntent());
             boolean cal = getIntent() != null && "calendar".equals(getIntent().getStringExtra("open"));
             web.loadUrl(cal ? START + "#calendar" : START);
         }
@@ -567,6 +578,57 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         if (intent != null && "calendar".equals(intent.getStringExtra("open")) && web != null) {
             web.evaluateJavascript("location.hash='calendar'", null);
+        }
+        if (takeShare(intent) && web != null) web.evaluateJavascript("window.onShared&&window.onShared()", null);
+    }
+
+    /* A receipt shared to the app is copied here until the page asks for it. */
+    private File sharedFile;
+    private String sharedName = "", sharedMime = "";
+
+    private boolean takeShare(Intent in) {
+        if (in == null || !Intent.ACTION_SEND.equals(in.getAction())) return false;
+        Uri u = null;
+        try {
+            if (Build.VERSION.SDK_INT >= 33) u = in.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+            else u = in.getParcelableExtra(Intent.EXTRA_STREAM);
+        } catch (Exception e) {
+            // no file attached
+        }
+        if (u == null && in.getClipData() != null && in.getClipData().getItemCount() > 0) u = in.getClipData().getItemAt(0).getUri();
+        if (u == null) return false;
+        try {
+            String name = "receipt";
+            try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+            } catch (Exception e) {
+                // keep the plain name
+            }
+            String mime = getContentResolver().getType(u);
+            if (mime == null) mime = in.getType() == null ? "" : in.getType();
+            File dir = new File(getCacheDir(), "shared");
+            if (!dir.exists()) dir.mkdirs();
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) f.delete();
+            File f = new File(dir, "in.bin");
+            try (InputStream i = getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(f)) {
+                if (i == null) return false;
+                byte[] buf = new byte[65536];
+                int n;
+                long total = 0;
+                while ((n = i.read(buf)) > 0) {
+                    total += n;
+                    if (total > 40L * 1024 * 1024) return false; // far too big for a receipt
+                    o.write(buf, 0, n);
+                }
+            }
+            sharedFile = f;
+            sharedName = name;
+            sharedMime = mime;
+            in.setAction(Intent.ACTION_MAIN); // so turning the phone doesn't add it twice
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -633,9 +695,10 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         // Back closes an open window first, then steps back through screens, then leaves the app.
         web.evaluateJavascript(
-                "(function(){var d=document.getElementById('dlg');if(d&&d.open){d.close();return 1}return 0})()",
+                "(function(){if(window.appBack)return window.appBack();var d=document.getElementById('dlg');if(d&&d.open){d.close();return 1}return 0})()",
                 value -> {
                     if ("1".equals(value)) return;
+                    if ("2".equals(value)) { moveTaskToBack(true); return; } // locked: leave the app, don't reveal anything
                     if (web.canGoBack()) {
                         web.goBack();
                     } else {
@@ -931,6 +994,53 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** The phone's text size setting (1 = normal), so the app can start at the same size. */
+        @JavascriptInterface
+        public String fontScale() {
+            try {
+                return String.valueOf(getResources().getConfiguration().fontScale);
+            } catch (Exception e) {
+                return "1";
+            }
+        }
+
+        /** A receipt shared to the app: {"name","mime","size"}, or "" when there isn't one. */
+        @JavascriptInterface
+        public String sharedInfo() {
+            if (sharedFile == null || !sharedFile.exists()) return "";
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("name", sharedName);
+                o.put("mime", sharedMime);
+                o.put("size", sharedFile.length());
+                return o.toString();
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        /** The shared file in pieces, as base64. */
+        @JavascriptInterface
+        public String sharedChunk(long offset, int length) {
+            if (sharedFile == null) return "";
+            try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(sharedFile, "r")) {
+                long left = r.length() - offset;
+                if (left <= 0) return "";
+                byte[] b = new byte[(int) Math.min(length, left)];
+                r.seek(offset);
+                r.readFully(b);
+                return Base64.encodeToString(b, Base64.NO_WRAP);
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void sharedDone() {
+            if (sharedFile != null) sharedFile.delete();
+            sharedFile = null;
+        }
+
         /** Calendar reminders: replaces the phone's scheduled reminders with this list. */
         @JavascriptInterface
         public String remindersSet(String json) {
@@ -1007,25 +1117,51 @@ public class MainActivity extends Activity {
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
         }
 
-        /** Finishes a file sent in pieces: saves it to Downloads/Workshop, and for "drive" or "share" also opens Google Drive or the share menu. */
+        /** Automatic backups go in their own folder; only the newest few are kept. */
+        private static final String AUTO_DIR = "/Workshop/Automatic backups";
+        private static final int AUTO_KEEP = 4;
+
+        private void pruneAuto() {
+            if (Build.VERSION.SDK_INT < 29) return;
+            String rel = Environment.DIRECTORY_DOWNLOADS + AUTO_DIR + "/";
+            try (android.database.Cursor c = getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    new String[]{MediaStore.Downloads._ID},
+                    MediaStore.Downloads.RELATIVE_PATH + "=? AND " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ?",
+                    new String[]{rel, "%auto-backup%"}, MediaStore.Downloads.DATE_ADDED + " DESC")) {
+                if (c == null) return;
+                int n = 0;
+                while (c.moveToNext()) {
+                    if (++n <= AUTO_KEEP) continue;
+                    Uri old = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0));
+                    try { getContentResolver().delete(old, null, null); } catch (Exception e) { /* not ours any more: leave it */ }
+                }
+            } catch (Exception e) {
+                // pruning is only tidying up
+            }
+        }
+
+        /** Finishes a file sent in pieces: saves it to Downloads/Workshop, and for "drive" or "share" also opens Google Drive or the share menu.
+            "auto" saves an automatic backup to Downloads/Workshop/Automatic backups and keeps the newest few. */
         @JavascriptInterface
         public String fileFinish(String mime, String target) {
             if (bigFile == null || !bigFile.exists()) return "error";
             String safe = bigFile.getName();
+            boolean auto = "auto".equals(target);
             String where;
             try {
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.Downloads.DISPLAY_NAME, safe);
                     v.put(MediaStore.Downloads.MIME_TYPE, mime);
-                    v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Workshop");
+                    v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + (auto ? AUTO_DIR : "/Workshop"));
                     Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                     if (uri == null) return "error";
                     try (OutputStream o = getContentResolver().openOutputStream(uri); InputStream in = new FileInputStream(bigFile)) {
                         if (o == null) return "error";
                         copyStream(in, o);
                     }
-                    where = "Downloads/Workshop";
+                    where = auto ? "Downloads" + AUTO_DIR : "Downloads/Workshop";
+                    if (auto) { pruneAuto(); bigFile.delete(); return where; }
                 } else {
                     File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                     if (dir == null) return "error";
