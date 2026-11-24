@@ -740,10 +740,10 @@ button.info{position:relative}button.info::after{content:'';position:absolute;in
 
 <section id="v-lap">
   <div class="head"><div class="ht"><h2>Lapidary</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div></div>
-  <div class="row" style="margin-bottom:16px"><button class="pri" data-q="rough">Add rough</button><button data-q="cutstone">Add cut stone</button><button data-q="cutjob">New cutting job</button><button data-q="lapdes">New design</button></div>
+  <div class="row" style="margin-bottom:16px"><button class="pri" data-q="rough">Add rough</button><button data-q="cutstone">Record a cut stone</button><button data-q="cutjob">New cutting job</button><button data-q="lapdes">New design</button></div>
   <div class="tiles" id="lapTiles"></div>
   <div class="grid2">
-    <div class="card"><h3>Ready to set</h3><p class="note" style="margin:-4px 0 10px">Finished stones in stock. Use one in a piece of jewellery.</p><div class="list" id="lapReady"></div></div>
+    <div class="card"><h3>Your rough</h3><p class="note" style="margin:-4px 0 10px">Rough, slabs and preforms. When you finish a stone, tap Cut a stone: it goes to Silver → Stones, ready to set.</p><div class="list" id="lapReady"></div></div>
     <div class="card"><h3>Needs attention</h3><div class="alerts" id="lapAlerts"></div></div>
   </div>
   <div class="card"><h3>Recently cut</h3><div class="list" id="lapRecent"></div></div>
@@ -1044,29 +1044,220 @@ const pMeta=p=>({id:p.id,ref:p.ref,kind:p.kind,date:p.date,size:p.size||(p.data|
 async function loadPhotosLocal(){try{const legacy=S.photos.filter(p=>p.data);const all=await PDB.metas();PDB.ok=true;
   if(legacy.length){const have=new Set(all.map(p=>p.id));const add=legacy.filter(p=>!have.has(p.id));if(add.length)await PDB.putMany(add);S.photos=[...all,...add.map(pMeta)]}else S.photos=all;
   if(legacy.length)saveLocal()}catch(e){PDB.ok=false}}
-async function photoSave(p){if(PDB.ok){try{await PDB.put(p);S.photos.push(pMeta(p));return}catch(e){PDB.ok=false}}S.photos.push(p);saveLocal()}
-async function photoDel(id){S.photos=S.photos.filter(p=>p.id!==id);if(PDB.ok){try{await PDB.del(id);return}catch(e){}}saveLocal()}
+async function photoSave(p){if(PDB.ok){try{await PDB.put(p);S.photos.push(pMeta(p));syncMark('photos',p.id);return}catch(e){PDB.ok=false}}S.photos.push(p);saveLocal();syncMark('photos',p.id)}
+async function photoDel(id){S.photos=S.photos.filter(p=>p.id!==id);syncMark('photos',id,Date.now(),true);if(PDB.ok){try{await PDB.del(id);return}catch(e){}}saveLocal()}
 let svT;const saveSoon=()=>{clearTimeout(svT);svT=setTimeout(saveLocal,60)};addEventListener('pagehide',()=>{if(svT){clearTimeout(svT);saveLocal()}});
 let savedLen=0;function saveLocal(){svT=0;try{const o=PDB.ok?{...S,photos:[]}:S,j=JSON.stringify(o);localStorage.setItem('lapi',j);savedLen=j.length}catch(e){toast('Storage is full. Make a backup, then remove some old photos')}}
 const clean=o=>{const b={...o};delete b.id;delete b._new;Object.keys(b).forEach(k=>b[k]===undefined&&delete b[k]);return b};
 async function put(c,obj){
+  const undoPrev=obj.id?byId(c,obj.id):null;
   if(!lockBypass&&LOCKC.includes(c)&&(S.settings.locked||[]).length){const old=obj.id&&byId(c,obj.id);if(isLockedDate(obj.date)||isLockedDate(old?.date)){toast('That financial year is locked. Unlock it in Tax time to make changes.');throw new Error('That financial year is locked')}}
   const id=obj.id||uid();const body=clean(obj);body.updated=Date.now();
   if(db){try{await db.collection(c).doc(id).set(body)}catch(e){toast(e.code==='quota_exceeded'?'Storage is full':'Could not save, please try again');throw e}}
-  else{const a=S[c],i=a.findIndex(x=>x.id===id),r={id,...body};i>=0?a[i]=r:a.push(r);DV++;saveSoon();renderSoon()}
+  else{const a=S[c],i=a.findIndex(x=>x.id===id),r={id,...body};i>=0?a[i]=r:a.push(r);DV++;saveSoon();renderSoon();syncMark(c,id,body.updated)}
+  undoNote(c,id,undoPrev,true);
   return id;
 }
 async function remove(c,id){
   if(!lockBypass&&LOCKC.includes(c)&&isLockedDate(byId(c,id)?.date)){toast('That financial year is locked. Unlock it in Tax time to make changes.');return false}
+  undoNote(c,id,byId(c,id),false);
   if(db){try{await db.collection(c).doc(id).delete()}catch(e){toast('Could not delete')}}
-  else{S[c]=S[c].filter(x=>x.id!==id);DV++;saveSoon();renderSoon()}
+  else{const was=byId(c,id);S[c]=S[c].filter(x=>x.id!==id);DV++;saveSoon();renderSoon();if(!syncIsDemo(c,was))syncMark(c,id,Date.now(),true)}
 }
 async function del(c,id,label,after){const rec=byId(c,id);if(await remove(c,id)===false)return;if(after)await after(rec);
   toast((label||'Item')+' deleted',{label:'Undo',fn:async()=>{await put(c,rec);if(after&&after.undo)await after.undo(rec);toast('Restored')}})}
-async function putSettings(o){S.settings={...S.settings,...o};DV++;
+async function putSettings(o){S.settings={...S.settings,...o};DV++;if(!db&&Object.keys(o).some(k=>!SYNC_LOCAL.includes(k))){S.settings._u=Date.now();syncMark('_settings','main',S.settings._u)}
   if(db){try{await db.doc('settings/main').set(S.settings)}catch(e){toast('Could not save settings')}}else saveLocal();render();calc()}
 async function adjustStock(map,why){for(const[id,d]of Object.entries(map)){if(!d)continue;const r=byId('stock',id);if(!r)continue;
   const q=Math.max(0,+(num(r.qty)+d).toFixed(4));const log=[{d:today(),q:+d.toFixed(4),w:why},...(r.log||[])].slice(0,80);await put('stock',{...r,qty:q,log})}}
+/* ================= SYNC (phone ⇄ computer through the owner's Google Drive) =================
+   Each device keeps its own full copy and works offline. Changes are swapped with a small script
+   running in the owner's Google account ("Workshop sync" folder in their Drive). Records are
+   encrypted here with a key made from the owner's passphrase, so Drive only stores scrambled data.
+   A record changed on two devices before they sync: the later change wins. */
+const SYNC_LOCAL=['rem','lastAuto','lastAutoSig','autoBk','lastBackup','lock','textSize','density','mode','motion','demoOffer','demoOn','sqOn','sqApp','_u'];
+const SYNCK='wsSync',SYNCD='wsSyncDirty',SYNCP='wsSyncPh';
+const syncJ=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??d}catch(e){return d}};
+const syncW=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let syncCfg=syncJ(SYNCK,null),syncDirty=syncJ(SYNCD,{}),syncPh=syncJ(SYNCP,{}),syncApplying=false,syncBusy=false,syncT=0,syncKeyP=null,syncStatus='',syncHello=false;
+const syncOn=()=>!db&&!!(syncCfg&&syncCfg.on&&syncCfg.url&&syncCfg.key);
+const syncIsDemo=(c,x)=>!!x&&(x.demo||String(x.id||'').startsWith('demo-'));
+function syncMark(c,id,u,del){if(!syncOn()||syncApplying||!id)return;if(!del&&c!=='_settings'&&c!=='photos'&&syncIsDemo(c,byId(c,id)))return;if(String(id).startsWith('demo-'))return;
+  syncDirty[c+'|'+id]={u:u||Date.now(),d:del?1:0};syncW(SYNCD,syncDirty);syncSoon(6000)}
+function syncSoon(ms){if(!syncOn())return;clearTimeout(syncT);syncT=setTimeout(()=>syncNow(),ms??6000)}
+/* ---- encryption ---- */
+const sEnc=new TextEncoder(),sDec=new TextDecoder();
+const sB64=u8=>{let s='';for(let i=0;i<u8.length;i+=32768)s+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));return btoa(s)};
+const sUnB64=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
+async function syncDerive(pass,salt){const base=await crypto.subtle.importKey('raw',sEnc.encode(pass),'PBKDF2',false,['deriveBits']);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:sEnc.encode('workshop-sync|'+salt),iterations:210000,hash:'SHA-256'},base,512));
+  const tok=new Uint8Array(await crypto.subtle.digest('SHA-256',bits.slice(32)));return{key:sB64(bits.slice(0,32)),token:[...tok].map(b=>b.toString(16).padStart(2,'0')).join('')}}
+const syncKey=()=>syncKeyP||(syncKeyP=crypto.subtle.importKey('raw',sUnB64(syncCfg.key),'AES-GCM',false,['encrypt','decrypt']));
+async function sLock(obj){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await syncKey(),sEnc.encode(JSON.stringify(obj))));const o=new Uint8Array(12+ct.length);o.set(iv);o.set(ct,12);return sB64(o)}
+async function sOpen(x){const b=sUnB64(x);return JSON.parse(sDec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},await syncKey(),b.slice(12))))}
+/* ---- talking to the script ---- */
+async function syncCall(req,url){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),120000);
+  try{const r=await fetch(url||syncCfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(req),signal:ctl.signal,redirect:'follow'});
+    const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){throw new Error(/<html/i.test(t)?'not the script':'bad reply')}if(!j.ok)throw new Error(j.error||'failed');return j}
+  finally{clearTimeout(tm)}}
+/* ---- what this device has ---- */
+function syncLocalKeys(){const out=[];COLS.forEach(c=>(S[c]||[]).forEach(x=>{if(!syncIsDemo(c,x))out.push([c+'|'+x.id,num(x.updated)||1])}));
+  S.photos.forEach(p=>{if(!String(p.id).startsWith('demo-'))out.push(['photos|'+p.id,num(p.date&&Date.parse(p.date))||1])});out.push(['_settings|main',num(S.settings._u)||1]);return out}
+function syncSharedSettings(){const o={};Object.keys(S.settings).forEach(k=>{if(!SYNC_LOCAL.includes(k))o[k]=S.settings[k]});return o}
+async function syncPayload(k,e){const i=k.indexOf('|'),c=k.slice(0,i),id=k.slice(i+1);
+  if(e.d)return{k,u:e.u,d:1};
+  if(c==='_settings')return{k,u:e.u,x:await sLock(syncSharedSettings())};
+  if(c==='photos'){const m=S.photos.find(p=>p.id===id);if(!m)return{k,u:e.u,d:1};
+    if(!syncPh[id]){let full=null;try{full=PDB.ok?(await PDB.byRef(m.ref)).find(p=>p.id===id):m}catch(err){}if(!full||!full.data)return null;
+      await syncCall({op:'putPhoto',token:syncCfg.token,id,x:await sLock({data:full.data})});syncPh[id]=1;syncW(SYNCP,syncPh)}
+    return{k,u:e.u,x:await sLock(pMeta(m))}}
+  const x=byId(c,id);if(!x)return{k,u:e.u,d:1};return{k,u:e.u,x:await sLock(x)}}
+/* ---- applying changes from the other devices ---- */
+let syncGet=[],syncInL=[];
+const SYNCL='wsSyncLog';let syncLog=syncJ(SYNCL,[]);
+const syncLbl=(c,x,del)=>c==='_settings'?'Settings':c==='photos'?(del?'Photo removed':'Photo'):(del?'Deleted ':'')+(UNDO_NAMES[c]?undoName(c,1).replace(/^./,ch=>ch.toUpperCase()):'Record')+(x?': '+undoRecName(c,x):'');
+async function syncApply(recs,{keepNewer=true}={}){if(!recs.length)return 0;let n=0;syncApplying=true;
+  try{for(const r of recs){const i=r.k.indexOf('|'),c=r.k.slice(0,i),id=r.k.slice(i+1),mine=syncDirty[r.k];
+      if(keepNewer&&mine&&mine.u>r.u)continue;
+      if(c==='_settings'){if(r.d)continue;const o=await sOpen(r.x);syncInL.push(syncLbl(c));const keep={};SYNC_LOCAL.forEach(k=>{if(k in S.settings)keep[k]=S.settings[k]});S.settings={...o,...keep,_u:r.u};n++;continue}
+      if(c==='photos'){if(r.d){if(S.photos.some(p=>p.id===id)){S.photos=S.photos.filter(p=>p.id!==id);try{if(PDB.ok)await PDB.del(id)}catch(e){}n++}continue}
+        const m=await sOpen(r.x);if(!S.photos.some(p=>p.id===id)){S.photos.push(m);syncGet.push(m);n++;syncInL.push(syncLbl(c))}syncPh[id]=1;continue}
+      if(!COLS.includes(c))continue;
+      if(r.d){const was=byId(c,id);if(was){S[c]=S[c].filter(x=>x.id!==id);n++;syncInL.push(syncLbl(c,was,1))}continue}
+      const o=await sOpen(r.x);o.id=id;o.updated=r.u;syncInL.push(syncLbl(c,o));const a=S[c],j=a.findIndex(x=>x.id===id);j>=0?a[j]=o:a.push(o);n++}}
+  finally{syncApplying=false}
+  if(n){DV++;saveLocal();syncW(SYNCP,syncPh);render();calc?.()}return n}
+async function syncPhotos(){while(syncGet.length&&syncOn()){const m=syncGet[0];
+    try{const j=await syncCall({op:'getPhoto',token:syncCfg.token,id:m.id});const d=await sOpen(j.x);const p={...m,data:d.data};
+      if(PDB.ok)await PDB.put(p);else{const k=S.photos.findIndex(x=>x.id===m.id);if(k>=0)S.photos[k]=p;saveLocal()}}
+    catch(e){if(!/missing/.test(e.message))break}syncGet.shift()}}
+/* ---- one round: send what changed here, take what changed elsewhere ---- */
+async function syncNow(manual){if(!syncOn()||syncBusy)return;if(navigator.onLine===false){syncSet('offline');return}
+  syncBusy=true;clearTimeout(syncT);syncSet('busy');
+  try{if(!syncHello){const h=await syncCall({op:'hello'});syncHello=true;
+      if(!h.started&&num(syncCfg.since)>0){/* the Drive copy was removed: send everything again */syncCfg.since=0;syncLocalKeys().forEach(([k,u])=>{if(!syncDirty[k])syncDirty[k]={u,d:0}});syncW(SYNCD,syncDirty)}}
+    const sent={},changes=[],outL=[];syncInL=[];
+    if(syncCfg.replace){for(const[k,u]of syncLocalKeys()){const p=await syncPayload(k,{u:Math.max(u,1)});if(p)changes.push(p)}
+      const j=await syncCall({op:'replace',token:syncCfg.token,changes});syncCfg.replace=false;syncCfg.since=j.seq;syncDirty={};syncW(SYNCD,syncDirty)}
+    else{for(const[k,e]of Object.entries(syncDirty)){const p=await syncPayload(k,e);if(p){changes.push(p);sent[k]=e.u;const i=k.indexOf('|'),c=k.slice(0,i);outL.push(syncLbl(c,e.d?null:byId(c,k.slice(i+1)),e.d))}}
+      const j=await syncCall({op:'sync',token:syncCfg.token,since:num(syncCfg.since),changes});
+      Object.entries(sent).forEach(([k,u])=>{if(syncDirty[k]&&syncDirty[k].u===u)delete syncDirty[k]});syncW(SYNCD,syncDirty);
+      await syncApply(j.recs);syncCfg.since=j.seq}
+    if(outL.length||syncInL.length){syncLog.unshift({t:Date.now(),o:outL.length,i:syncInL.length,ol:outL.slice(0,5),il:syncInL.slice(0,5)});syncLog=syncLog.slice(0,40);syncW(SYNCL,syncLog)}
+    syncCfg.last=Date.now();syncCfg.err='';if(!syncCfg.checked)syncCfg.checked=Date.now();syncW(SYNCK,syncCfg);syncSet('ok');
+    if(Date.now()-num(syncCfg.checked)>30*864e5)setTimeout(()=>syncCheck(),3000);
+    if(syncGet.length)syncPhotos();
+    if(Object.keys(syncDirty).length)syncSoon(4000);if(manual)toast('Synced')}
+  catch(e){const m=String(e&&e.message||e);syncCfg.err=/wrong passphrase/.test(m)?'pass':/abort|fetch|network|load failed/i.test(m)?'net':m;syncW(SYNCK,syncCfg);syncSet(syncCfg.err==='net'?'offline':'error');
+    if(manual||syncCfg.err==='pass')toast(syncCfg.err==='pass'?'Sync stopped: the passphrase doesn’t match your other devices. Check it in Settings → Sync with your other devices':syncCfg.err==='net'?'Couldn’t reach your Drive. It will try again when you’re online':'Sync didn’t work: '+m);
+    if(syncCfg.err!=='pass')syncSoon(90000)}
+  finally{syncBusy=false}}
+/* monthly (and on request): compare every record with the copy in Drive and fix any difference */
+async function syncCheck(manual){if(!syncOn()||syncBusy)return;syncBusy=true;if(manual)toast('Checking…');let fixed=0;
+  try{const j=await syncCall({op:'sync',token:syncCfg.token,since:0,changes:[]}),srv={};j.recs.forEach(r=>srv[r.k]=r);
+    const mine=new Map(syncLocalKeys()),take=[];
+    for(const r of j.recs){const u=mine.get(r.k),simple=r.k.startsWith('photos|')||r.k.startsWith('_settings|');
+      if(r.d){if(u!=null&&!r.k.startsWith('_settings|')&&(simple||u<=r.u))take.push(r)}
+      else if(u==null||(!simple&&u<r.u))take.push(r)}
+    for(const[k,u]of mine){if(syncDirty[k])continue;const r=srv[k];if(!r||(!k.startsWith('photos|')&&!k.startsWith('_settings|')&&!r.d&&r.u<u)){syncDirty[k]={u,d:0};fixed++}}
+    syncW(SYNCD,syncDirty);syncInL=[];fixed+=await syncApply(take,{keepNewer:true});
+    if(syncInL.length)syncLog.unshift({t:Date.now(),o:0,i:syncInL.length,il:syncInL.slice(0,5),ol:[],chk:1});
+    syncCfg.checked=Date.now();syncCfg.checkFixed=fixed;syncLog.unshift({t:Date.now(),chk:1,fixed,n:mine.size});syncLog=syncLog.slice(0,40);syncW(SYNCL,syncLog);syncW(SYNCK,syncCfg);
+    if(syncGet.length)syncPhotos();
+    if(manual||fixed)toast(fixed?`Sync check: fixed ${fixed} difference${fixed===1?'':'s'}`:`Sync check: everything matches (${mine.size} records)`)}
+  catch(e){if(manual)toast('Couldn’t check just now: '+(/fetch|network|abort/i.test(e.message)?'no internet':e.message))}
+  finally{syncBusy=false}if(Object.keys(syncDirty).length)syncSoon(1000)}
+function syncDetails(){const L=syncLog;
+  openDlg('Sync',`<p id="syncState" style="margin-top:0">${syncLine()}</p>
+   <p class="note">Last check that both sides match: ${syncCfg.checked?undoAgo(syncCfg.checked):'not yet'}. It runs by itself once a month.</p>
+   <div class="row"><button type="button" class="pri" id="sdNow">Sync now</button><button type="button" id="sdChk">Check everything matches</button></div>
+   <h3 style="margin:16px 0 6px">Recent activity</h3>
+   <div class="list">${L.length?L.slice(0,25).map(g=>g.chk&&g.fixed!=null?`<div class="item" style="pointer-events:none"><div class="grow"><b>Checked ${fmtN(g.n)} records</b><br><small>${g.fixed?`Fixed ${g.fixed} difference${g.fixed===1?'':'s'}`:'Everything matched'} · ${undoAgo(g.t)}</small></div></div>`:
+     `<div class="item" style="pointer-events:none"><div class="grow"><b>${[g.i?`${g.i} received`:'',g.o?`${g.o} sent`:''].filter(Boolean).join(' · ')}</b><br><small>${esc([...(g.il||[]),...(g.ol||[])].slice(0,4).join(' · '))}${(g.i+g.o)>4?' …':''} · ${undoAgo(g.t)}</small></div></div>`).join(''):'<div class="empty">Nothing yet.</div>'}</div>
+   <div class="row" style="margin-top:14px"><button type="button" id="sdSet">Change address or passphrase</button><button type="button" id="sdOff">Turn off on this device</button></div>`,'');
+  $('#sdNow').onclick=async()=>{await syncNow(true);syncDetails()};$('#sdChk').onclick=async()=>{await syncCheck(true);syncDetails()};
+  $('#sdSet').onclick=()=>syncSetup();$('#sdOff').onclick=()=>{syncOff();dlg.close()}}
+function syncSet(s){syncStatus=s;const el=$('#syncState');if(el)el.innerHTML=syncLine()}
+function syncLine(){if(!syncOn())return'Off. Your records are only on this device.';
+  const ago=syncCfg.last?(()=>{const m=Math.round((Date.now()-syncCfg.last)/60000);return m<1?'just now':m<60?m+' min ago':fmtD(iso(new Date(syncCfg.last)))})():'not yet';
+  return syncStatus==='busy'?'Syncing…':syncCfg.err==='pass'?'<b>Stopped:</b> the passphrase doesn’t match your other devices.':syncCfg.err==='net'||syncStatus==='offline'?`Waiting for the internet. Last synced ${ago}.`:syncCfg.err?`<b>Problem:</b> ${esc(syncCfg.err)}. Last synced ${ago}.`:`On. Last synced ${ago}.`+(Object.keys(syncDirty).length?` ${Object.keys(syncDirty).length} change${Object.keys(syncDirty).length===1?'':'s'} to send.`:'')}
+/* keep in step: when the app opens, when it comes back to the front, and every couple of minutes while it's open */
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncSoon(800);else if(Object.keys(syncDirty).length)syncNow()});
+addEventListener('online',()=>syncSoon(1500));
+setInterval(()=>{if(document.visibilityState==='visible')syncNow()},120000);
+/* ---- setting it up ---- */
+async function syncConnect(url,pass){url=String(url||'').trim();if(!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url))throw new Error('That doesn’t look like the script’s web app address. It starts with https://script.google.com/macros/s/ and ends in /exec');
+  let h;try{h=await syncCall({op:'hello'},url)}catch(e){throw new Error(/not the script/.test(e.message)?'That address opened a Google page instead of the script. Check the script is deployed with “Who has access: Anyone”':'Couldn’t reach that address. Check it, and that you’re online')}
+  const d=await syncDerive(pass,h.salt);return{h,cfg:{on:true,url,key:d.key,token:d.token,since:0,last:0,err:''}}}
+const SYNC_GUIDE=`<ol class="steps">
+<li>On your computer, open <b>script.google.com</b> and sign in with your Google account. Tap <b>New project</b>.</li>
+<li>Delete what’s there, then paste in the Workshop sync script. Tap <b>Copy script</b> below to copy it, or use the <b>Workshop sync.gs</b> file that came with this update.</li>
+<li>Tap <b>Deploy → New deployment</b>. Choose type <b>Web app</b>. Set <b>Execute as: Me</b> and <b>Who has access: Anyone</b>, then <b>Deploy</b>.</li>
+<li>Google asks you to allow access to your Drive: tap <b>Authorise access</b>, pick your account, then <b>Advanced → Go to project</b> and <b>Allow</b>. (It’s your own script, so Google warns you that it isn’t verified.)</li>
+<li>Copy the <b>Web app URL</b> (it ends in /exec). Paste it here with a passphrase you’ll remember.</li>
+<li>On your other device, open Settings → <b>Sync with your other devices</b> and enter the same address and passphrase.</li></ol>
+<p class="note">The records are kept in a “Workshop sync” folder in your Google Drive, scrambled with your passphrase. Without the passphrase nobody, including Google, can read them, so don’t lose it: if you do, set sync up again with a new one.</p>`;
+function syncSetup(){openDlg('Sync with your other devices',`<p>Keep your phone and computer in step. Changes on one show up on the other, and each still works without the internet.</p>${SYNC_GUIDE}
+  <div class="form" style="margin-top:12px"><label class="full">Web app address<input id="syU" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(syncCfg?.url||'')}"></label>
+  <label class="full">Passphrase<input id="syP" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label></div><p class="note" id="syMsg" style="margin-top:8px"></p>`,
+  `<button type="button" id="syCopy">Copy script</button><span class="sp"></span><button type="button" class="pri" id="syGo">Connect</button>`);
+  $('#syCopy').onclick=()=>copyText(SYNC_GS,'Script copied. Paste it into the new project at script.google.com');
+  $('#syGo').onclick=async()=>{const u=$('#syU').value,p=$('#syP').value,msg=$('#syMsg');if(p.length<8){msg.textContent='Choose a passphrase of at least 8 characters.';return}
+    $('#syGo').disabled=true;msg.textContent='Connecting…';
+    try{const{h,cfg}=await syncConnect(u,p);
+      if(!h.started){/* first device: everything here goes up */syncCfg=cfg;syncKeyP=null;syncHello=true;syncDirty={};syncLocalKeys().forEach(([k,u])=>syncDirty[k]={u,d:0});syncW(SYNCD,syncDirty);syncW(SYNCK,syncCfg);
+        msg.textContent='Sending your records…';await syncNow();if(syncCfg.err)throw new Error(syncCfg.err==='pass'?'wrong passphrase':syncCfg.err);
+        dlg.close();toast('Sync is on. Now set it up on your other device with the same address and passphrase');return}
+      /* joining: check the passphrase and fetch what's there */
+      const prev=syncCfg;syncCfg=cfg;syncKeyP=null;let j;
+      try{j=await syncCall({op:'sync',token:cfg.token,since:0,changes:[]})}catch(e){syncCfg=prev;syncKeyP=null;throw new Error(/wrong passphrase/.test(e.message)?'That passphrase doesn’t match the one used on your other device.':e.message)}
+      const mineN=syncLocalKeys().length-1;
+      const finish=async combine=>{syncDirty={};if(combine)syncLocalKeys().forEach(([k,u])=>syncDirty[k]={u,d:0});else{COLS.forEach(c=>S[c]=(S[c]||[]).filter(x=>syncIsDemo(c,x)))}
+        syncW(SYNCD,syncDirty);syncHello=true;await syncApply(j.recs,{keepNewer:combine});syncCfg.since=j.seq;syncCfg.last=Date.now();syncW(SYNCK,syncCfg);dlg.close();
+        if(combine)await syncNow();if(syncGet.length)syncPhotos();toast(`Sync is on. ${j.recs.filter(r=>!r.d).length} records came from your other device`)};
+      if(mineN<=0)return finish(false);
+      openDlg('This device already has records',`<p>Your other device has <b>${j.recs.filter(r=>!r.d).length}</b> records in sync, and this one has <b>${mineN}</b> of its own.</p><p class="note">Combine them, or replace what’s on this device with the synced records.</p>`,
+        `<button type="button" id="syRep">Use the synced records</button><span class="sp"></span><button type="button" class="pri" id="syCom">Combine them</button>`);
+      $('#syCom').onclick=()=>finish(true);$('#syRep').onclick=()=>{if(confirm('Replace the records on this device with the synced ones? Records only on this device will be removed.'))finish(false)}}
+    catch(e){msg.textContent=e.message==='pass'||/wrong passphrase/.test(e.message)?'That passphrase doesn’t match the one used on your other device.':e.message;$('#syGo').disabled=false}}}
+function syncOff(){if(!confirm('Turn off sync on this device? Your records stay on this device and in your Drive. Your other devices keep syncing.'))return;syncCfg={...syncCfg,on:false};syncW(SYNCK,syncCfg);syncSet('');toast('Sync is off on this device')}
+const SYNC_GS="/**\n * Workshop sync \u2014 keeps the Workshop app on your phone and computer in step.\n *\n * Runs in your own Google account and keeps the records in a folder called\n * \"Workshop sync\" in your Google Drive. Everything is encrypted on your devices\n * with your passphrase before it is sent, so this script (and Google) only ever\n * sees scrambled data. Nothing here needs changing: paste it in, deploy it as a\n * web app, and copy the web app address into Workshop.\n */\n\nconst FOLDER = 'Workshop sync';\nconst STATE = 'workshop-sync.json';\n\nfunction doGet() {\n  return out({ ok: true, app: 'workshop-sync', v: 1 });\n}\n\nfunction doPost(e) {\n  let req;\n  try {\n    req = JSON.parse((e && e.postData && e.postData.contents) || '{}');\n  } catch (err) {\n    return out({ ok: false, error: 'bad request' });\n  }\n  const lock = LockService.getScriptLock();\n  try {\n    lock.waitLock(30000);\n  } catch (err) {\n    return out({ ok: false, error: 'busy' });\n  }\n  try {\n    return out(handle(req));\n  } catch (err) {\n    return out({ ok: false, error: String((err && err.message) || err) });\n  } finally {\n    lock.releaseLock();\n  }\n}\n\nfunction out(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\n\nfunction folder() {\n  const it = DriveApp.getFoldersByName(FOLDER);\n  return it.hasNext() ? it.next() : DriveApp.createFolder(FOLDER);\n}\n\nfunction fileIn(f, name) {\n  const it = f.getFilesByName(name);\n  return it.hasNext() ? it.next() : null;\n}\n\nfunction load(f) {\n  const file = fileIn(f, STATE);\n  if (!file) return { file: null, st: { v: 1, seq: 0, salt: '', token: '', recs: {} } };\n  return { file, st: JSON.parse(file.getBlob().getDataAsString()) };\n}\n\nfunction save(f, file, st) {\n  const s = JSON.stringify(st);\n  if (file) file.setContent(s);\n  else f.createFile(STATE, s, 'application/json');\n}\n\nfunction newSalt() {\n  return Utilities.base64Encode(Utilities.getUuid() + Utilities.getUuid());\n}\n\nfunction handle(req) {\n  const f = folder();\n  const { file, st } = load(f);\n\n  // First contact: hands out the salt used to turn the passphrase into a key.\n  if (req.op === 'hello') {\n    if (!st.salt) {\n      st.salt = newSalt();\n      save(f, file, st);\n    }\n    return { ok: true, salt: st.salt, started: !!st.token, seq: st.seq, count: Object.keys(st.recs).length };\n  }\n\n  // The first device to connect sets the passphrase check; later ones must match it.\n  let tokenNew = false;\n  if (!st.token) {\n    if (req.op !== 'sync' && req.op !== 'replace') return { ok: false, error: 'not set up' };\n    if (!req.token) return { ok: false, error: 'wrong passphrase' };\n    st.token = req.token;\n    tokenNew = true;\n  } else if (req.token !== st.token) {\n    return { ok: false, error: 'wrong passphrase' };\n  }\n\n  if (req.op === 'putPhoto') {\n    const ph = photoFolder(f);\n    const old = fileIn(ph, req.id);\n    if (old) old.setContent(req.x);\n    else ph.createFile(req.id, req.x, 'text/plain');\n    return { ok: true };\n  }\n\n  if (req.op === 'getPhoto') {\n    const p = fileIn(photoFolder(f), req.id);\n    return p ? { ok: true, x: p.getBlob().getDataAsString() } : { ok: false, error: 'missing photo' };\n  }\n\n  if (req.op === 'replace') {\n    // One device's records become everyone's (after restoring a backup).\n    const keep = {};\n    (req.changes || []).forEach(c => { keep[c.k] = 1; });\n    Object.keys(st.recs).forEach(k => {\n      if (!keep[k] && !st.recs[k].d) {\n        st.seq++;\n        st.recs[k] = { s: st.seq, u: Date.now(), d: 1 };\n        if (k.indexOf('photos|') === 0) trashPhoto(f, k.slice(7));\n      }\n    });\n    (req.changes || []).forEach(c => {\n      st.seq++;\n      st.recs[c.k] = { s: st.seq, u: c.u, d: c.d ? 1 : 0, x: c.d ? undefined : c.x };\n    });\n    save(f, file, st);\n    return { ok: true, seq: st.seq, recs: [] };\n  }\n\n  if (req.op === 'sync') {\n    const since = +req.since || 0;\n    const mine = {};\n    const back = [];\n    let changed = tokenNew || !file;\n    (req.changes || []).forEach(c => {\n      const cur = st.recs[c.k];\n      if (!cur || c.u >= cur.u) {\n        st.seq++;\n        st.recs[c.k] = { s: st.seq, u: c.u, d: c.d ? 1 : 0, x: c.d ? undefined : c.x };\n        mine[c.k] = 1;\n        changed = true;\n        if (c.d && c.k.indexOf('photos|') === 0) trashPhoto(f, c.k.slice(7));\n      } else {\n        // A newer version is already here: send it back so the device catches up.\n        back.push(c.k);\n      }\n    });\n    if (changed) save(f, file, st);\n    const recs = [];\n    Object.keys(st.recs).forEach(k => {\n      const r = st.recs[k];\n      if ((r.s > since && !mine[k]) || back.indexOf(k) >= 0) recs.push({ k, s: r.s, u: r.u, d: r.d, x: r.x });\n    });\n    return { ok: true, seq: st.seq, recs };\n  }\n\n  return { ok: false, error: 'unknown request' };\n}\n\nfunction photoFolder(f) {\n  const it = f.getFoldersByName('photos');\n  return it.hasNext() ? it.next() : f.createFolder('photos');\n}\n\nfunction trashPhoto(f, id) {\n  const p = fileIn(photoFolder(f), id);\n  if (p) p.setTrashed(true);\n}\n";
+/* ================= UNDO FOR BIG MISTAKES =================
+   For 7 days the app keeps a copy of anything deleted, and of bigger changes made in one go (a stocktake, an order,
+   a restore): everything changed within a couple of seconds counts as one action. Settings → Recently deleted or
+   changed lists them, with Put back. Small single edits aren't kept, so the list stays short. */
+const UNDOK='wsUndo',UNDO_DAYS=7,UNDO_MAX=600000;
+let undoJ=(()=>{try{return JSON.parse(localStorage.getItem(UNDOK)||'[]')}catch(e){return[]}})(),undoG=null,undoT=0,undoBusy=false;
+const UNDO_NAMES={stock:['stock item','stock items'],sales:['sale','sales'],ledger:['money entry','money entries'],customers:['contact','contacts'],jobs:['job','jobs'],designs:['design','designs'],events:['market','markets'],cal:['calendar entry','calendar entries'],suppliers:['supplier','suppliers'],prices:['price','prices'],wants:['wish list item','wish list items'],counts:['stock count','stock counts'],consign:['consignment','consignments'],trips:['trip','trips'],hours:['time entry','time entries'],bank:['bank line','bank lines']};
+const undoName=(c,n)=>(UNDO_NAMES[c]||['record','records'])[n===1?0:1];
+const undoRecName=(c,x)=>!x?'':c==='sales'?(x.no?'Sale '+x.no:'a sale')+(x.customer?' – '+x.customer:''):c==='ledger'?(x.supplier&&x.grp?'order from '+x.supplier:x.desc||''):String(x.name||x.title||x.desc||x.customer||x.supplier||'').slice(0,60);
+function undoNote(c,id,before,after){if(undoBusy||(typeof syncApplying!=='undefined'&&syncApplying)||!id||String(id).startsWith('demo-'))return;
+  if(!undoG)undoG={t:Date.now(),items:[]};const it=undoG.items.find(x=>x.c===c&&x.id===id);
+  if(it)it.a=after?1:0;else undoG.items.push({c,id,b:before?JSON.parse(JSON.stringify(before)):null,a:after?1:0});
+  clearTimeout(undoT);undoT=setTimeout(undoClose,2500)}
+function undoClose(){const g=undoG;undoG=null;if(!g)return;g.items=g.items.filter(x=>x.b||x.a);
+  const del=g.items.filter(x=>x.b&&!x.a);if(!del.length&&g.items.length<3)return;
+  const add=g.items.filter(x=>!x.b),chg=g.items.filter(x=>x.b&&x.a),grp=del.length?del:add.length>=chg.length?add:chg;
+  const by={};grp.forEach(x=>by[x.c]=(by[x.c]||0)+1);
+  const what=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`${n} ${undoName(c,n)}`).join(', ');
+  const first=grp.map(x=>undoRecName(x.c,x.b||byId(x.c,x.id))).find(Boolean)||'';
+  g.label=`${del.length?'Deleted':add.length>=chg.length?'Added':'Changed'} ${what}`;g.sub=first;g.kind=del.length?'del':add.length>=chg.length?'add':'chg';
+  undoJ.unshift(g);undoSave()}
+function undoSave(){const cut=Date.now()-UNDO_DAYS*864e5;undoJ=undoJ.filter(g=>g.t>cut);
+  let s=JSON.stringify(undoJ);while(s.length>UNDO_MAX&&undoJ.length>1){undoJ.pop();s=JSON.stringify(undoJ)}
+  if(s.length>UNDO_MAX){undoJ=[];s='[]'}try{localStorage.setItem(UNDOK,s)}catch(e){}}
+async function undoDo(i){const g=undoJ[i];if(!g)return;
+  const later=g.items.filter(x=>{const cur=byId(x.c,x.id);return cur&&num(cur.updated)>g.t+5000});
+  if(later.length&&!confirm(`${later.length} of these ${later.length===1?'has':'have'} been changed since. Putting this back will undo those later changes too. Go ahead?`))return;
+  undoBusy=true;let n=0;
+  try{for(const x of [...g.items].reverse()){try{if(x.b){await put(x.c,x.b);n++}else if(byId(x.c,x.id)){await remove(x.c,x.id);n++}}catch(e){}}}
+  finally{undoBusy=false}
+  undoJ.splice(i,1);undoSave();toast(n?(g.kind==='add'?'Removed again':'Put back'):'Nothing to put back');return n}
+const undoAgo=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':fmtD(iso(new Date(t)))};
+function undoList(){undoSave();const L=undoJ;
+  openDlg('Recently deleted or changed',`<p class="note" style="margin-top:0">Anything deleted, and bigger changes made in one go, from the last ${UNDO_DAYS} days. Tap <b>Put back</b> to undo one.</p>
+  <div class="list" id="undoL">${L.length?L.map((g,i)=>`<div class="item"><div class="grow"><b>${esc(g.label)}</b><br><small>${g.sub?esc(g.sub)+' · ':''}${undoAgo(g.t)}</small></div><button type="button" class="sm" data-undo="${i}">${g.kind==='add'?'Remove':'Put back'}</button></div>`).join(''):'<div class="empty">Nothing yet. Deleted things and big changes show here for a week.</div>'}</div>`,'');
+  $('#undoL').onclick=async e=>{const b=e.target.closest('[data-undo]');if(!b)return;b.disabled=true;await undoDo(+b.dataset.undo);undoList()}}
 /* Android: send big files (backups with photos) in pieces, so they can't run the phone out of memory */
 async function bridgeBig(name,data,mime,target){if(!(window.AndroidBridge&&AndroidBridge.fileStart))return null;if(AndroidBridge.fileStart(name)!=='ok')return'error';
   const CH=786432,send=u8=>{let bin='';for(let i=0;i<u8.length;i+=32768)bin+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));return AndroidBridge.fileAppend(btoa(bin))};
@@ -1174,7 +1365,7 @@ const ICON={home:'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',stoc
   jobs:'M14 7l3-3 3 3-3 3zM15.5 8.5L5 19l-1 1M8 4l3 3-6 6-3-3z',customers:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 20a5 5 0 0 0-4-5',designs:'M6 4h12l4 6-10 11L2 10zM2 10h20M9 4l3 6 3-6M12 21l-3-11M12 21l3-11',
   money:'M4 20V10M10 20V4M16 20v-7M22 20H2',tools:'M5 3h14v18H5zM8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v6'};
 Object.assign(ICON,{tax:'M6 3h9l4 4v14H6zM14 3v5h5M9 12h6M9 16h6M9 8h2',star:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',cal:'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5M8 14h2M12 14h2M16 14h2M8 17h2M12 17h2',pen:'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3',equip:'M15 4a5 5 0 0 0-4.6 6.9L3 18.3 5.7 21l7.4-7.4A5 5 0 0 0 20 9l-3 1-2-2 1-3z',ring:'M12 9a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM9 3h6l-3 6z',metal:'M3 18h18l-2-5H5zM6 13l1.5-4h9l1.5 4',market:'M3 9l2-5h14l2 5M3 9h18v1a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM5 12v8h14v-8'});
-const WS={lap:{l:'Lapidary',s:'Lapidary',items:[['lap','Overview','home'],['lap-stock','Stones & rough','designs'],['lap-equip','Equipment','equip'],['lap-designs','Designs','pen'],['lap-jobs','Cutting jobs','jobs'],['lap-suppliers','Suppliers','customers'],['lap-tools','Tools','tools']]},
+const WS={lap:{l:'Lapidary',s:'Lapidary',items:[['lap','Overview','home'],['lap-stock','Rough','designs'],['lap-equip','Equipment','equip'],['lap-designs','Designs','pen'],['lap-jobs','Cutting jobs','jobs'],['lap-suppliers','Suppliers','customers'],['lap-tools','Tools','tools']]},
   silver:{l:'Silversmithing',s:'Silver',items:[['silver','Overview','home'],['silver-stock','Jewellery','ring'],['silver-metal','Metals & findings','metal'],['silver-equip','Equipment','equip'],['silver-designs','Designs','pen'],['silver-jobs','Commissions & repairs','jobs'],['silver-suppliers','Suppliers','customers'],['silver-tools','Tools','tools']]},
   biz:{l:'Business',s:'Business',items:[['home','Overview','home'],['sales','Sales','sales'],['market','Market mode','market'],['calendar','Calendar','cal'],['jobs','Jobs & approvals','jobs'],['customers','Contacts','customers'],['money','Money','money'],['wishlist','Wish list','star'],['taxtime','Tax time','tax'],['tools','Tools','tools']]}};
 const RT={lap:['lap','lap'],'lap-stock':['lap','stock','stone'],'lap-equip':['lap','stock','equip'],'lap-designs':['lap','designs'],'lap-jobs':['lap','jobs'],'lap-tools':['lap','tools'],'lap-suppliers':['lap','guide'],
@@ -1189,7 +1380,7 @@ const jobIn=(j,w)=>w==='biz'||(w==='lap'?(!j.type||j.type==='Stone cutting'||j.t
 function drawNav(h){{const it=navItems().find(i=>i[0]===h);const cr=$('#crumb');if(cr)cr.innerHTML=`<span>${WS[ws].l}</span>${it&&it[1]!=='Overview'?`<i>/</i><b>${esc(it[1])}</b>`:'<i>/</i><b>Overview</b>'}`}$('#wsSeg').innerHTML=Object.entries(WS).filter(([k])=>!(k==='lap'&&noLap())).map(([k,v])=>`<a href="#${v.items[0][0]}" class="${k===ws?'on':''}">${v.s}</a>`).join('');$('#wsHead').textContent=WS[ws].l;
   $('#tabs').innerHTML=navItems().map(([k,l,ic])=>`<a href="#${k}" class="${k===h?'on':''}"><svg class="i" viewBox="0 0 24 24"><path d="${ICON[ic]}"/></svg>${esc(l)}</a>`).join('')}
 function route(){if(dlg.open&&!route.keep)dlg.close();route.keep=false;if(typeof selMode!=='undefined'&&selMode)setSel(false);LIM={};let h=(location.hash||'#home').slice(1);h={stock:'lap-stock',designs:'lap-designs'}[h]||h;if(!RT[h])h='home';
-  if(noLap()&&RT[h][0]==='lap'){h=LAP2SIL[h]||'silver';history.replaceState(null,'','#'+h)}else if(!noLap()&&h==='silver-stones'){h='lap-stock';history.replaceState(null,'','#'+h)}const r=RT[h];ws=r[0];tab=r[1];if(r[2])stockCat=r[2];
+  if(noLap()&&RT[h][0]==='lap'){h=LAP2SIL[h]||'silver';history.replaceState(null,'','#'+h)}const r=RT[h];ws=r[0];tab=r[1];if(r[2])stockCat=r[2];
   $$('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+tab));drawNav(h);
   document.title=(navItems().find(i=>i[0]===h)||['','Overview'])[1]+' · '+appName();render();if(tab==='tools'){toolScope();calc()}window.scrollTo(0,0);
   if(innerWidth<900)$('#tabs a.on')?.scrollIntoView({block:'nearest',inline:'nearest'})}
@@ -1237,7 +1428,7 @@ function renderHome(){
 let gsFns=[];$('#hSetup').onclick=e=>{const b=e.target.closest('[data-gs]');if(b)gsFns[+b.dataset.gs]()};
 $('#hAlerts').onclick=e=>{const b=e.target.closest('[data-al]');if(b)alertFns[+b.dataset.al]()};
 $('#hRecent').onclick=e=>{const it=e.target.closest('.item');if(it)saleView(byId('sales',it.dataset.id))};
-$$('[data-q]').forEach(b=>b.onclick=()=>({sale:()=>saleEdit(),stone:()=>stockEdit(null,'stone'),jewel:()=>stockEdit(null,'jewel'),rough:()=>stockEdit(null,'stone',{kind:'Rough',unit:'g'}),cutstone:()=>stockEdit(null,'stone',{kind:'Finished cabochon',unit:'pcs'}),metal:()=>stockEdit(null,'metal'),cutjob:()=>jobEdit(null,{type:'Stone cutting'}),silverjob:()=>jobEdit(null,{type:'Commission'}),lapdes:()=>desEdit(null,{type:'facet'}),jdes:()=>desEdit(null,{type:'jewel'}),job:()=>jobEdit(),expense:()=>ledEdit(null,'out'),market:()=>{location.hash='market'}})[b.dataset.q]());
+$$('[data-q]').forEach(b=>b.onclick=()=>({sale:()=>saleEdit(),stone:()=>stockEdit(null,'stone'),jewel:()=>stockEdit(null,'jewel'),rough:()=>stockEdit(null,'stone',{kind:'Rough',unit:'g'}),cutstone:()=>stockEdit(null,'stone',{kind:'Finished cabochon',unit:'pcs',qty:1,autoCost:true}),metal:()=>stockEdit(null,'metal'),cutjob:()=>jobEdit(null,{type:'Stone cutting'}),silverjob:()=>jobEdit(null,{type:'Commission'}),lapdes:()=>desEdit(null,{type:'facet'}),jdes:()=>desEdit(null,{type:'jewel'}),job:()=>jobEdit(),expense:()=>ledEdit(null,'out'),market:()=>{location.hash='market'}})[b.dataset.q]());
 
 /* ================= STOCK ================= */
 let stockCat='stone';
@@ -1308,7 +1499,7 @@ function stockFields(cat,rec){
   {k:'origin',l:st?'Origin / locality':'Serial no. / condition'},
   ...(st?[{k:'cert',l:'Certificate / report no.'},{k:'dims',l:'Size (mm)',ph:'e.g. 10 × 8'},{k:'shape',l:'Shape',t:'select',opts:[['','—'],...JSHAPE.map(m=>[m,m])]},{k:'design',l:'Cut to design',t:'select',opts:()=>[['','—'],...S.designs.filter(d=>d.type!=='jewel').map(d=>[d.id,d.name])]},{k:'nature',l:'Natural or synthetic',t:'select',opts:NATURE},{k:'treat',l:'Treatment',t:'select',opts:TREAT,hint:'(printed on invoices and labels)'},{k:'opal',l:'Opal type',t:'select',opts:[['','Not opal'],['Solid','Solid'],['Doublet','Doublet'],['Triplet','Triplet']]}]:[]),
   {k:'loc',l:'Storage location',ph:'e.g. Drawer 3'},{k:'supplier',l:'Supplier',list:'supDL'},{k:'date',l:'Date bought / made',t:'date',def:today()},
-  ...(st?[{k:'from',l:'Cut from',t:'select',opts:()=>roughOpts(rec?.id),full:1},{k:'used',l:'Rough used',t:'number',hint:'(same unit as that rough)'},{k:'labour',l:'Labour hours',t:'number',hint:'(filled in from your time log)'},{k:'autoCost',l:'Work out cost per unit from the rough used and labour',t:'check',def:true,full:1}]
+  ...(st?[{k:'from',l:'Cut from',t:'select',opts:()=>roughOpts(rec?.id),full:1},{k:'used',l:'Rough used',t:'number',hintHTML:'<small id="usedU">(same unit as that rough)</small>'},{k:'labour',l:'Labour hours',t:'number',hint:'(filled in from your time log)'},{k:'autoCost',l:'Work out cost per unit from the rough used and labour',t:'check',def:true,full:1}]
      :[{k:'area',l:'Used for',t:'select',opts:['Lapidary','Silversmithing','Both'],def:ws==='silver'?'Silversmithing':'Lapidary'},{k:'life',l:'Useful life (years)',t:'number',hint:'(for depreciation)'},{k:'svcDays',l:'Service every (days)',t:'number'},{k:'svcLast',l:'Last serviced',t:'date'},
       {k:'disp',l:'Status',t:'select',opts:[['','In use'],['Sold','Sold'],['Scrapped','Scrapped or thrown out'],['Given away','Given away'],['Lost or stolen','Lost or stolen']],help:'disp'},{k:'dispDate',l:'Date it went',t:'date'},{k:'dispPrice',l:'Sold for',t:'number',hint:'(if sold)'}]),
   {k:'notes',l:'Notes',t:'area',full:1}]}
@@ -1316,13 +1507,14 @@ const compSrc=()=>S.stock.filter(x=>x.cat==='stone'||x.cat==='metal');
 function compOpts(sel){const g=(c,l)=>{const xs=compSrc().filter(x=>x.cat===c&&(num(x.qty)>0||x.id===sel)).sort((a,b)=>a.name.localeCompare(b.name));return xs.length?`<optgroup label="${l}">${xs.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(x.name)} (${fmtN(x.qty)} ${esc(x.unit||'')} left)</option>`).join('')}</optgroup>`:''};return `<option value="">Choose…</option>${g('stone','Stones')}${g('metal','Metals & findings')}`}
 function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;rec=rec||{...(preset||{}),id:uid(),_new:1,cat};
   const jw=cat==='jewel',buyF=isNew&&!jw?[{k:'buy',l:'Record this purchase in Money (for tax)',t:'check',def:!preset?.from,full:1,help:'buy'},{k:'shipIn',l:'Postage / delivery',t:'number',ph:'0.00',help:'shipstock'},{k:'abn',l:'Supplier ABN',ph:'From the tax invoice',help:'abn'},{k:'pay',l:'Paid by',t:'select',opts:PAYM,help:'pay'},{k:'gstIn',l:'Price includes GST',t:'check',def:true,help:'gst'}]:[],fields=[...stockFields(cat,rec),...buyF];let comps=JSON.parse(JSON.stringify(rec.comps||[])),readComps=()=>{};
-  const TT={stone:'Add stone or rough',jewel:'Add jewellery piece',metal:'Add metal or findings',equip:'Add equipment or supply'};
+  const TT={stone:preset&&FIN.includes(preset.kind)?'Add stone':preset?.kind==='Rough'?'Add rough':'Add stone or rough',jewel:'Add jewellery piece',metal:'Add metal or findings',equip:'Add equipment or supply'};
   const compBlock=jw?`<h3 style="margin:18px 0 4px">Materials used</h3><p class="note" style="margin:0 0 6px">Stones, metal and findings from your stock. They come out of stock when you save.</p><div class="lines" id="comps"></div><button type="button" class="sm" id="addComp">+ Add material</button><div class="out" id="compTot"></div>`:'';
   editor({title:isNew?TT[cat]:'Edit '+rec.name,fields,rec,
     extra:`${compBlock}<h3 style="margin:18px 0 4px">${cat==='stone'?'Photos &amp; certificates':'Photos'}</h3>${photoBlock(rec.id,cat==='stone'?'Photo,Certificate,Receipt':jw?'Photo':'Photo,Receipt')}`,
     another:isNew?()=>stockEdit(null,cat):null,
     onDel:isNew?null:()=>cat==='equip'&&!rec.disp&&!['Consumable','Polish / compound'].includes(rec.kind)?equipGoneAsk(rec):del('stock',rec.id,rec.name),
-    save:async o0=>{const{buy,abn,pay,gstIn,shipIn,...o}=o0;const shp=Math.max(0,num(shipIn));if(jw)readComps();const n={...rec,...o,cat};if(isNew)n.sku=nextSku();
+    save:async o0=>{const{buy,abn,pay,gstIn,shipIn,...o}=o0;const shp=Math.max(0,num(shipIn));if(jw)readComps();const n={...rec,...o,cat};
+      if(cat==='stone'&&n.from&&num(n.used)>0){const p=byId('stock',n.from),had=num(p?.qty)+(rec.from===n.from?num(rec.used):0);if(p&&num(n.used)>had+1e-9&&!confirm(`You’ve only got ${fmtN(had)} ${p.unit||''} of ${p.name}. Use ${fmtN(num(n.used))} ${p.unit||''} anyway? The rough will go down to 0.`))return false}if(isNew)n.sku=nextSku();
       if(jw)n.comps=comps.filter(c=>c.item&&num(c.qty)>0).map(c=>{const x=byId('stock',c.item);return{item:c.item,qty:num(c.qty),cost:x?num(x.cost):num(c.cost),name:x?.name||c.name||'',unit:x?.unit||c.unit||'',cat:x?.cat||c.cat||''}});
       recost(n);
       if(isNew)n.log=[{d:today(),q:num(n.qty),w:'Added'}];
@@ -1335,10 +1527,11 @@ function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;
       else if(isNew&&buy&&!n.from){const base=+(num(n.qty)*num(n.cost)).toFixed(2),tot=+(base+shp).toFixed(2);if(shp&&num(n.qty)>0){n.cost=+((base+shp)/num(n.qty)).toFixed(4);n.postIn=shp;await put('stock',n)}
         const dupO=(m=>m&&!(m.stock&&byId('stock',m.stock))?m:null)(ordMatch(n.name,n.date,n.supplier));
         if(dupO&&confirm(`This looks like "${dupO.oDesc}" from your order${dupO.supplier?' from '+dupO.supplier:''} on ${fmtD(dupO.date)}, which is already counted in Money.\n\nOK: link them, so it’s only counted once.\nCancel: record it as a separate purchase.`)){await put('ledger',{...dupO,stock:n.id});await put('stock',{...n,led:dupO.id,cost:+(num(dupO.amount)/(num(n.qty)||1)).toFixed(4)});setTimeout(()=>toast('Linked to your order, so it’s only counted once'),60)}
-        else if(tot>0){const ps=await getPhotos(n.id),lc={stone:'Rough',metal:['Findings','Chain'].includes(n.kind)?'Findings & chain':'Silver & metals',equip:['Tools','Hand tool'].includes(n.kind)?'Tools':['Consumable','Polish / compound'].includes(n.kind)?'Consumables':'Equipment'}[cat]||'Other expense';
+        else if(tot>0){const ps=await getPhotos(n.id),lc={stone:FIN.includes(n.kind)?'Cut stones':'Rough',metal:['Findings','Chain'].includes(n.kind)?'Findings & chain':'Silver & metals',equip:['Tools','Hand tool'].includes(n.kind)?'Tools':['Consumable','Polish / compound'].includes(n.kind)?'Consumables':'Equipment'}[cat]||'Other expense';
           await put('ledger',{id:uid(),date:n.date||today(),type:'out',amount:tot,price:base,...(shp?{ship:shp}:{}),cat:lc,desc:n.name+(num(n.qty)!==1?` (${fmtN(n.qty)} ${n.unit||''})`.replace(' )',')'):''),supplier:n.supplier||'',abn:fmtABN(abn),pay:pay||'',gst:!!gstIn,biz:100,asset:cat==='equip'&&tot/(num(n.qty)||1)>=300&&!['Consumable','Polish / compound'].includes(n.kind),rcptRef:n.id,rcpt:ps.some(isRcpt),stockId:n.id});
           setTimeout(()=>toast(`Saved · ${money(tot)} added to Money${shp?` (including ${money(shp)} postage)`:''}`),60)}
         else setTimeout(()=>toast('Saved. No cost entered, so nothing was added to Money'),60)}
+      if(cat==='stone'&&!noLap()){const fin=FIN.includes(n.kind);if((ws==='lap'&&fin)||(ws==='silver'&&!fin))setTimeout(()=>toast(fin?'Saved in Silver → Stones, with your finished stones':'Saved in Lapidary → Rough'),1900)}
       if(cat==='stone'&&['Rough','Slab'].includes(n.kind)&&num(n.cost)>0&&(isNew||num(rec.cost)!==num(n.cost)))await put('prices',{material:(n.material||n.name).trim(),date:n.date||today(),per:num(n.cost),unit:n.unit,item:n.id,supplier:n.supplier||''});
     }});
   if(jw){const F=k=>$('#dform [name='+k+']'),kd=F('kind'),en=F('enamel'),mt=F('material'),m2=F('metal2'),stp=F('stamp'),sz=F('size'),un=F('unit');
@@ -1358,6 +1551,7 @@ function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;
       let n=parts.join(' ');n=n[0].toUpperCase()+n.slice(1);n+=metal?`, ${metal}${v('metal2')?' and '+v('metal2').replace(/ \d+$/,'').toLowerCase():''}`:'';if(v('enamel'))n+=`, ${v('enCol')?v('enCol').toLowerCase()+' ':''}enamel`;
       nm.value=n.replace(/\s+/g,' ');nm.focus();nm.dispatchEvent(new Event('input'))})}
   {const b=$('#dform [name=buy]'),fr=$('#dform [name=from]');if(b){const sh=()=>{const on=b.checked&&!fr?.value;b.closest('label').style.display=fr?.value?'none':'';['shipIn','abn','pay','gstIn'].forEach(k=>{const el=$('#dform [name='+k+']')?.closest('label');if(el)el.style.display=on?'':'none'})};sh();b.addEventListener('change',sh);fr?.addEventListener('change',sh)}}
+  {const fs=$('#dBody [name=from]');if(fs){const upd=()=>{const p=byId('stock',fs.value),u=$('#usedU');if(u)u.textContent=p?`(in ${p.unit||'the rough’s unit'} · ${fmtN(num(p.qty))} left)`:'(same unit as that rough)'};fs.addEventListener('change',upd);upd()}}
   const f=$('#dform [name=from]');if(f){const tog=()=>{const on=!!f.value;['used','labour','autoCost'].forEach(k=>{const el=$('#dform [name='+k+']')?.closest('label');if(el)el.style.display=on?'':'none'})};tog();f.onchange=tog}
   if(jw){const g=n=>$('#dform [name='+n+']');
     readComps=()=>{comps=$$('#comps .line').map(el=>({item:el.querySelector('[data-c=item]').value,qty:el.querySelector('[data-c=qty]').value}))};
@@ -1374,14 +1568,17 @@ function stockRow(x,ap){const low=isLow(x),val=num(x.qty)*num(x.cost);
   return `<div class="item${selMode?' selmode':''}${sel.has(x.id)?' picked':''}" data-id="${x.id}">${selMode?`<span class="selbox" aria-hidden="true"></span>`:''}${thumbHTML(x)}<div class="grow1"><div class="t">${x.fav?'<span class="fav" title="Favourite">★</span>':''}${esc(x.name)}${low?'<span class="pill warn">Low</span>':''}${ap.has(x.id)?'<span class="pill pri">On approval</span>':''}${outQ(x.id)?`<span class="pill pri">${outQ(x.id)>=num(x.qty)?'At a shop':fmtN(outQ(x.id))+' at a shop'}</span>`:''}${num(x.qty)===0&&isFin(x)?'<span class="pill">Sold out</span>':''}${x.cat==='equip'&&!noLap()&&(!x.area||x.area==='Both')?'<span class="pill">Both workshops</span>':''}</div>
   <div class="s">${esc([x.sku,x.cat==='jewel'&&x.style?x.style+' '+(x.kind||'').toLowerCase():x.kind,x.cat==='jewel'&&x.metal2?x.material+' + '+x.metal2:x.material,x.shape,x.cat==='jewel'&&x.enamel?'enamelled':'',x.size,x.dims,x.loc].filter(Boolean).join(' · '))}</div></div>
   <div class="r"><div class="qty"><button type="button" data-d="-1" aria-label="One less">−</button><b>${fmtN(x.qty)} ${esc(x.unit||'')}</b><button type="button" data-d="1" aria-label="One more">+</button></div><div class="s">${x.cost!==''&&x.cost!=null?money(val)+' at cost':''}${x.price?' · asking '+money(x.price):''}</div></div></div>`}
-const EMPTY={stone:'No stones yet. Add your first parcel of rough, or import a list from Tools.',jewel:'No jewellery yet. Add a piece and pick the stones and metal you used.',metal:'No metal or findings yet. Add sheet, wire, bezel strip, chain and findings.',equip:'No equipment yet. Add machines, laps and consumables.'};
-const areaOk=x=>x.cat!=='equip'||areaFor(x,ws);
+const EMPTY={stone:'No stones yet. Add your first stone, or import a list from Tools.',stoneLap:'No rough yet. Add your first parcel of rough, slab or preform, or import a list from Tools. Stones you facet or cab move to Silver → Stones.',stoneSil:'No stones yet. Cut stones you buy for jewellery show here, and so do stones you cut yourself once they’re finished.',jewel:'No jewellery yet. Add a piece and pick the stones and metal you used.',metal:'No metal or findings yet. Add sheet, wire, bezel strip, chain and findings.',equip:'No equipment yet. Add machines, laps and consumables.'};
+/* stones: rough, slabs and preforms live in Lapidary; once faceted or cabbed they live in Silver → Stones, ready to set */
+const silStones=()=>ws==='silver'&&stockCat==='stone'&&!noLap(),lapRough=()=>ws==='lap'&&stockCat==='stone';
+const areaOk=x=>x.cat==='equip'?areaFor(x,ws):x.cat==='stone'&&silStones()?FIN.includes(x.kind):x.cat==='stone'&&lapRough()?!FIN.includes(x.kind):true;
 const stockFilt={};let showGone=false;const isConsK=x=>['Consumable','Polish / compound'].includes(x.kind);
-function renderStock(){$('#stockTitle').textContent={stone:'Stones & rough',jewel:'Jewellery',metal:'Metals & findings',equip:(ws==='silver'?'Silversmithing':'Lapidary')+' equipment'}[stockCat];$('#addStock').textContent={stone:'Add stone or rough',jewel:'Add jewellery',metal:'Add metal or findings',equip:'Add equipment'}[stockCat];
+function renderStock(){$('#stockTitle').textContent={stone:silStones()?'Stones for jewellery':lapRough()?'Rough':'Stones',jewel:'Jewellery',metal:'Metals & findings',equip:(ws==='silver'?'Silversmithing':'Lapidary')+' equipment'}[stockCat];$('#addStock').textContent={stone:lapRough()?'Add rough':'Add stone',jewel:'Add jewellery',metal:'Add metal or findings',equip:'Add equipment'}[stockCat];
   const all0=S.stock.filter(x=>x.cat===stockCat&&areaOk(x)),goneEq=stockCat==='equip'?all0.filter(x=>x.disp):[],mine=stockCat==='equip'&&!showGone?all0.filter(x=>!x.disp):all0,val=mine.reduce((s,x)=>s+num(x.qty)*num(x.cost),0),low=mine.filter(isLow);
   let t2='';if(sellable({cat:stockCat}))t2=`<div class="tile"><span>At asking price</span><b>${money(mine.reduce((a,x)=>a+num(x.qty)*num(x.price),0))}</b></div>`;
   else if(stockCat==='metal'){const sv=mine.reduce((a,x)=>a+spotVal(x),0);t2=`<div class="tile"><span>Silver &amp; gold at today’s price</span><b>${sv?money(sv):'–'}</b><small>${sv?'from prices in Settings':'add metal prices in Settings'}</small></div>`}
-  $('#stockTiles').innerHTML=`<div class="tile"><span>${catLabel(stockCat)} at cost</span><b>${money(val)}</b></div>${t2}<div class="tile"><span>Items in stock</span><b>${mine.filter(x=>num(x.qty)>0).length}</b></div><div class="tile ${low.length?'warn':''}"><span>Running low</span><b>${low.length}</b></div>`;
+  if(lapRough())t2='';
+  $('#stockTiles').innerHTML=`<div class="tile"><span>${lapRough()?'Rough':silStones()?'Stones':catLabel(stockCat)} at cost</span><b>${money(val)}</b></div>${t2}<div class="tile"><span>Items in stock</span><b>${mine.filter(x=>num(x.qty)>0).length}</b></div><div class="tile ${low.length?'warn':''}"><span>Running low</span><b>${low.length}</b></div>`;
   const q=$('#stockQ').value.toLowerCase(),z=$('#stockZero').checked,srt=$('#stockSort').value,ap=onAppr();
   const FK=stockCat==='jewel'?[['kind','Any type'],['material','Any metal'],['shape','Any shape'],['enamel','Enamel or not'],['coll','Any collection']]:stockCat==='stone'?[['kind','Any type'],['material','Any material'],['shape','Any shape']]:stockCat==='equip'?[['grp','Tools & consumables']]:[];
   const F=stockFilt[stockCat]||(stockFilt[stockCat]={});
@@ -1391,7 +1588,7 @@ function renderStock(){$('#stockTitle').textContent={stone:'Stones & rough',jewe
   let rows=mine.filter(x=>fOk(x)&&(z||!isFin(x)||num(x.qty)>0)&&(!q||[x.name,x.sku,x.material,x.metal2,x.loc,x.kind,x.style,x.shape,x.setting,x.enamel,x.enCol,x.finish,x.coll,x.origin,x.supplier,x.cert,x.size,x.stamp].join(' ').toLowerCase().includes(q)));
   rows.sort(srt==='new'?(a,b)=>(b.updated||0)-(a.updated||0):srt==='value'?(a,b)=>num(b.qty)*num(b.cost)-num(a.qty)*num(a.cost):srt==='qty'?(a,b)=>num(a.qty)-num(b.qty):(a,b)=>(a.name||'').localeCompare(b.name||''));
   stockRowsNow=rows;{const fa=Object.values(F).some(Boolean);const c=$('#stockFn');if(fa){const t=`Showing ${rows.length} of ${mine.length}`;if(c)c.textContent=t;else $('#stockF').insertAdjacentHTML('beforeend',`<span class="note" id="stockFn">${t}</span>`)}}
-  $('#stockList').innerHTML=(rows.length?capRows('stockList',rows).map(x=>stockRow(x,ap)).join('')+moreBtn('stockList',rows):'')+(goneEq.length?`<p class="note" style="margin:12px 0 0">${goneEq.length} item${goneEq.length===1?'':'s'} no longer in use (scrapped, sold, given away or lost)${showGone?' shown above':', kept for your accountant'}. <button type="button" class="linkbtn" id="showGone">${showGone?'Hide them':'Show them'}</button></p>`:'')||`<div class="empty">${q||Object.values(F).some(Boolean)?'Nothing matches. Try clearing the filters or search.':EMPTY[stockCat]}</div>`;
+  $('#stockList').innerHTML=((rows.length?capRows('stockList',rows).map(x=>stockRow(x,ap)).join('')+moreBtn('stockList',rows):'')+(goneEq.length?`<p class="note" style="margin:12px 0 0">${goneEq.length} item${goneEq.length===1?'':'s'} no longer in use (scrapped, sold, given away or lost)${showGone?' shown above':', kept for your accountant'}. <button type="button" class="linkbtn" id="showGone">${showGone?'Hide them':'Show them'}</button></p>`:'')||`<div class="empty">${q||Object.values(F).some(Boolean)?'Nothing matches. Try clearing the filters or search.':EMPTY[silStones()?'stoneSil':lapRough()?'stoneLap':stockCat]}</div>`)+(lapRough()&&!noLap()?(n=>n?`<p class="note" style="margin:12px 0 0">${n} finished stone${n===1?' is':'s are'} in <a href="#silver-stones">Silver → Stones</a>, ready to set.</p>`:'')(S.stock.filter(x=>x.cat==='stone'&&FIN.includes(x.kind)&&num(x.qty)>0).length):'');
 }
 $('#stockF').addEventListener('change',e=>{const k=e.target.dataset.f;if(!k)return;(stockFilt[stockCat]=stockFilt[stockCat]||{})[k]=e.target.value;renderStock()});
 $('#stockF').addEventListener('click',e=>{if(e.target.id==='stockFclr'){stockFilt[stockCat]={};renderStock()}});
@@ -1429,7 +1626,7 @@ $('#selLab').onclick=()=>{const xs=picked().filter(sellable);if(!xs.length){toas
 $('#selArea').onclick=()=>{const xs=picked();if(!xs.length)return;openDlg(`Which workshop for ${xs.length} item${xs.length>1?'s':''}?`,`<p class="note" style="margin-top:0">Choose where these show up. <b>Both</b> shows them in Lapidary and Silversmithing.</p><div class="seg odest" id="baV" style="margin-top:8px">${['Silversmithing','Lapidary','Both'].map(v=>`<button type="button" data-v="${v}">${v}</button>`).join('')}</div>`,'');$('#baV').onclick=async e=>{const b=e.target.closest('[data-v]');if(!b)return;dlg.close();await bulkPut(xs.map(x=>({...x,area:b.dataset.v})),`${xs.length} item${xs.length>1?'s':''} moved to ${b.dataset.v==='Both'?'both workshops':b.dataset.v}`)}};
 $('#selMin').onclick=bulkField('Set low-stock level','Warn me when quantity drops below','min','number');
 $('#selDel').onclick=async()=>{const xs=picked();if(!xs.length)return;for(const x of xs)await remove('stock',x.id);sel.clear();renderStock();drawSelBar();toast(`Deleted ${xs.length} item${xs.length>1?'s':''}`,{label:'Undo',fn:async()=>{for(const x of xs)await put('stock',x);toast('Items restored')}})};
-['#stockQ','#stockSort','#stockZero'].forEach(s=>$(s).addEventListener('input',renderStock));$('#addStock').onclick=()=>stockEdit(null,stockCat);
+['#stockQ','#stockSort','#stockZero'].forEach(s=>$(s).addEventListener('input',renderStock));$('#addStock').onclick=()=>stockCat==='stone'&&ws==='silver'?stockEdit(null,'stone',{kind:'Faceted gem',unit:'pcs'}):lapRough()?stockEdit(null,'stone',{kind:'Rough',unit:'g'}):stockEdit(null,stockCat);
 function stockView(x){x=byId('stock',x.id)||x;const st=x.cat==='stone',jw=x.cat==='jewel',mt=x.cat==='metal',eq=x.cat==='equip',parent=x.from&&byId('stock',x.from),kids=S.stock.filter(k=>k.from===x.id),usedIn=S.stock.filter(k=>k.cat==='jewel'&&(k.comps||[]).some(c=>c.item===x.id));
   const sold=S.sales.flatMap(s=>(s.lines||[]).filter(l=>l.item===x.id).map(l=>({s,l}))),des=x.design&&byId('designs',x.design);
   let dep='';if(eq&&num(x.life)>0&&num(x.cost)){const yrs=(Date.now()-new Date((x.date||today())+'T00:00'))/(365.25*864e5),tot=num(x.cost)*num(x.qty),bv=Math.max(0,tot*(1-yrs/num(x.life)));dep=money(bv)}
@@ -1449,7 +1646,7 @@ function stockView(x){x=byId('stock',x.id)||x;const st=x.cat==='stone',jw=x.cat=
    ${sold.length?`<h3 style="margin-top:14px">Sales</h3><div class="hist">${sold.map(({s,l})=>`<div><span>${fmtD(s.date)} · Invoice ${esc(s.no)} · ${esc(custName(s.customer)||'')}</span><b>${fmtN(l.qty)} × ${money(l.price)}</b></div>`).join('')}</div>`:''}
    ${x.notes?`<h3 style="margin-top:14px">Notes</h3><p style="white-space:pre-wrap">${esc(x.notes)}</p>`:''}
    ${st||jw?timeHTML(x):''}<h3 style="margin-top:14px">History</h3><div class="hist">${(x.log||[]).length?(x.log||[]).slice(0,20).map(h=>`<div><span>${fmtD(h.d)} · ${esc(h.w)}</span><b class="${h.q<0?'neg':'pos'}">${h.q>0?'+':''}${fmtN(h.q)}</b></div>`).join(''):'<p class="note">No changes recorded yet.</p>'}</div>`,
-   `<button type="button" id="vFav" aria-pressed="${!!x.fav}">${x.fav?'★ Favourite':'☆ Favourite'}</button><button type="button" id="vDup">${jw?'Make another':'Duplicate'}</button>${sellable(x)?'<button type="button" id="vLab">Label</button>':''}${eq&&num(x.svcDays)>0?'<button type="button" id="vSvc">Serviced today</button>':''}<span class="sp"></span>${st&&FIN.includes(x.kind)&&num(x.qty)>0?'<button type="button" id="vUse">Use in jewellery</button>':''}${!eq&&num(x.qty)>0?'<button type="button" id="vOut">Kept / gifted</button>':''}${sellable(x)&&availQ(x)>0?'<button type="button" id="vShop">To a shop</button>':''}${sellable(x)&&num(x.qty)>0?'<button type="button" id="vSell">Sell</button>':''}<button type="button" class="pri" id="vEdit">Edit</button>`);
+   `<button type="button" id="vFav" aria-pressed="${!!x.fav}">${x.fav?'★ Favourite':'☆ Favourite'}</button><button type="button" id="vDup">${jw?'Make another':'Duplicate'}</button>${sellable(x)?'<button type="button" id="vLab">Label</button>':''}${eq&&num(x.svcDays)>0?'<button type="button" id="vSvc">Serviced today</button>':''}<span class="sp"></span>${st&&FIN.includes(x.kind)&&num(x.qty)>0?'<button type="button" id="vUse">Use in jewellery</button>':''}${st&&!FIN.includes(x.kind)&&num(x.qty)>0?'<button type="button" id="vCut">Cut a stone from this</button>':''}${!eq&&num(x.qty)>0?'<button type="button" id="vOut">Kept / gifted</button>':''}${sellable(x)&&availQ(x)>0?'<button type="button" id="vShop">To a shop</button>':''}${sellable(x)&&num(x.qty)>0?'<button type="button" id="vSell">Sell</button>':''}<button type="button" class="pri" id="vEdit">Edit</button>`);
   if($('#vOut'))$('#vOut').onclick=()=>stockOutEdit(x);
   $('#vEdit').onclick=()=>stockEdit(x);if(st||jw)bindTime('stock',x,stockView);
   $('#vFav').onclick=async()=>{await put('stock',{...x,fav:!x.fav});toast(x.fav?'Removed from favourites':'Added to favourites: it shows first in Market mode');stockView({...x,fav:!x.fav})};
@@ -1458,6 +1655,7 @@ function stockView(x){x=byId('stock',x.id)||x;const st=x.cat==='stone',jw=x.cat=
   if($('#vLab'))$('#vLab').onclick=()=>labels([x]);
   if($('#vDes'))$('#vDes').onclick=e=>{e.preventDefault();desView(des)};
   if($('#vSvc'))$('#vSvc').onclick=async()=>{await put('stock',{...x,svcLast:today(),log:[{d:today(),q:0,w:'Serviced'},...(x.log||[])]});toast('Marked as serviced');stockView(x)};
+  if($('#vCut'))$('#vCut').onclick=()=>{dlg.close();stockEdit(null,'stone',{kind:'Finished cabochon',unit:'pcs',qty:1,from:x.id,material:x.material||'',autoCost:true})};
   if($('#vUse'))$('#vUse').onclick=()=>makeWith(x);
   $('#dBody').onclick=e=>{const a=e.target.closest('[data-open]');if(a){e.preventDefault();const t=byId('stock',a.dataset.open);if(t)stockView(t);else toast('That item has been deleted');return}const d=e.target.closest('[data-des]');if(d){e.preventDefault();desView(byId('designs',d.dataset.des));return}const m=e.target.closest('[data-mkd]');if(m)makeWith(x,byId('designs',m.dataset.mkd))};
 }
@@ -1486,7 +1684,8 @@ function bindRows(el){el.onclick=e=>{const mk=e.target.closest('[data-mk]');if(m
 function renderLap(){const st=S.stock.filter(x=>x.cat==='stone'),rough=st.filter(x=>!FIN.includes(x.kind)),fin=readyStones(),WU=S.settings.wUnit||'g';
   const rw=rough.reduce((a,x)=>a+(W2G[x.unit]?num(x.qty)*W2G[x.unit]/W2G[WU]:0),0),open=S.jobs.filter(j=>j.kind!=='appr'&&jobIn(j,'lap')&&j.type!=='Other'&&!['Collected','Cancelled'].includes(j.status)).length;
   $('#lapTiles').innerHTML=`<div class="tile"><span>Rough on hand</span><b>${money(rough.reduce((a,x)=>a+num(x.qty)*num(x.cost),0))}</b><small>${fmtN(rw)} ${WU} at cost</small></div><div class="tile"><span>Finished stones</span><b>${fin.length}</b><small>${money(fin.reduce((a,x)=>a+num(x.qty)*num(x.price),0))} at asking</small></div><div class="tile"><span>Cutting hours</span><b>${fmtN(monthHours(st))} h</b><small>this month, from your time log</small></div><div class="tile"><span>Open cutting jobs</span><b>${open}</b></div>`;
-  $('#lapReady').innerHTML=fin.length?fin.slice(0,8).map(x=>miniRow(x,`<button type="button" class="sm" data-mk="${x.id}">Use in jewellery</button>`)).join('')+(fin.length>8?`<p class="note">and ${fin.length-8} more in Stones &amp; rough.</p>`:''):'<div class="empty">No finished stones in stock.</div>';bindRows($('#lapReady'));
+  {const rgh=st.filter(x=>!FIN.includes(x.kind)&&num(x.qty)>0).sort((a,b)=>num(b.qty)*num(b.cost)-num(a.qty)*num(a.cost));
+   $('#lapReady').innerHTML=rgh.length?rgh.slice(0,8).map(x=>miniRow(x,`<button type="button" class="sm" data-cut="${x.id}">Cut a stone</button>`)).join('')+(rgh.length>8?`<p class="note">and ${rgh.length-8} more in <a href="#lap-stock">Rough</a>.</p>`:''):'<div class="empty">No rough in stock. Tap Add rough to add some.</div>'}bindRows($('#lapReady'));if(!$('#lapReady').dataset.cutOn){$('#lapReady').dataset.cutOn=1;$('#lapReady').addEventListener('click',e=>{const c=e.target.closest('[data-cut]');if(!c)return;e.stopPropagation();const x=byId('stock',c.dataset.cut);if(x)stockEdit(null,'stone',{kind:'Finished cabochon',unit:'pcs',qty:1,from:x.id,material:x.material||'',autoCost:true})},{capture:true})}
   renderAlerts($('#lapAlerts'),wsAlerts('lap'));
   const rec=st.filter(x=>FIN.includes(x.kind)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.updated||0)-(a.updated||0)).slice(0,6);
   $('#lapRecent').innerHTML=rec.length?rec.map(x=>miniRow(x,`<div class="s">${fmtD(x.date)}</div><div class="s">${x.price?money(x.price):''}</div>`)).join(''):'<div class="empty">Stones you finish will show here.</div>';bindRows($('#lapRecent'))}
@@ -2321,7 +2520,7 @@ $('#desQ').oninput=renderDesigns;$('#addDesign').onclick=()=>desEdit();
 
 /* ================= MONEY ================= */
 let monMode='ledger';
-const INC=['Sales – other','Custom cutting','Classes','Other income'],EXP=['Rough','Silver & metals','Findings & chain','Enamels','Consumables','Packaging','Equipment','Tools','Safety gear','Repairs & maintenance','Display & market gear','Market & stall fees','Selling fees','Bank & merchant fees','Postage','Stationery & office','Software & subscriptions','Website & online shop','Phone & internet','Rent & power','Marketing','Photography & props','Insurance','Accounting & bookkeeping','Memberships & licences','Training & books','Motor vehicle','Travel & accommodation','Import GST & duty','Other expense'];
+const INC=['Sales – other','Custom cutting','Classes','Other income'],EXP=['Rough','Cut stones','Silver & metals','Findings & chain','Enamels','Consumables','Packaging','Equipment','Tools','Safety gear','Repairs & maintenance','Display & market gear','Market & stall fees','Selling fees','Bank & merchant fees','Postage','Stationery & office','Software & subscriptions','Website & online shop','Phone & internet','Rent & power','Marketing','Photography & props','Insurance','Accounting & bookkeeping','Memberships & licences','Training & books','Motor vehicle','Travel & accommodation','Import GST & duty','Other expense'];
 const PAYM=['Business card','Business bank transfer','Cash','PayPal / online','Personal card or cash'];
 const ledFields=type=>type==='in'?[{k:'date',l:'Date',t:'date',def:today()},{k:'amount',l:'Amount',t:'number',req:1},{k:'desc',l:'Description',full:1,ph:'e.g. Lapidary class – 4 students'},
   {k:'cat',l:'Category',t:'select',opts:INC},{k:'gst',l:'Amount includes GST',t:'check',def:true},{k:'notes',l:'Notes',t:'area',full:1}]
@@ -2527,17 +2726,19 @@ function openSettings(){const H=(id,t)=>({k:'_'+id,t:'html',full:1,html:`<h3 cla
   H('setSq','Square'),{k:'sqOn',l:'Take card payments through Square in Market mode',t:'check',full:1},{k:'sqApp',l:'Square Application ID',full:1,ph:'sq0idp-…',help:'sqapp'},{k:'_sq',t:'html',full:1,html:'<div id="sqSet"></div>'},
   H('setInv','Invoices & labels'),{k:'sku',l:'SKU prefix',ph:'LW'},{k:'channels',l:'Sales channels',hint:'one per line: Name | fee % | fixed fee',t:'area',full:1},
   {k:'bank',l:'Payment details on invoices',t:'area',full:1,ph:'BSB 000-000  Account 0000 0000'},{k:'footer',l:'Invoice footer',full:1}];
-  editor({title:'Settings',fields:f,rec:S.settings,save:o=>{const id=String(o.sqApp||'').trim();if(o.sqOn&&!/^sq0idp-/.test(id))setTimeout(()=>toast('Square: paste the production Application ID, which starts with sq0idp-'),700);return putSettings({...o,sqApp:id})},extra:`<h3 class="seth" id="setLock">App lock ${tipBtn('applock')}</h3><div id="lockSet"></div><h3 class="seth" id="setBack">Backup</h3><p class="note">Keep a copy of all your records and photos somewhere safe, or restore one. <span id="bSize"></span></p>
+  editor({title:'Settings',fields:f,rec:S.settings,save:o=>{const id=String(o.sqApp||'').trim();if(o.sqOn&&!/^sq0idp-/.test(id))setTimeout(()=>toast('Square: paste the production Application ID, which starts with sq0idp-'),700);return putSettings({...o,sqApp:id})},extra:`<h3 class="seth" id="setLock">App lock ${tipBtn('applock')}</h3><div id="lockSet"></div>${db?'':`<h3 class="seth" id="setSync">Sync with your other devices</h3><p class="note" id="syncState">${syncLine()}</p><div class="row">${syncOn()?'<button type="button" class="pri" id="sySync">Sync now</button><button type="button" id="syMore">Activity and options</button>':'<button type="button" class="pri" id="sySet">Set up sync</button>'}</div>`}
+   <h3 class="seth" id="setUndo">Undo</h3><p class="note">Deleted something by mistake, or a big change went wrong? Anything deleted, and bigger changes made in one go, can be put back for ${UNDO_DAYS} days.</p><div class="row"><button type="button" id="undoOpen">Recently deleted or changed${(()=>{undoSave();return undoJ.length?` (${undoJ.length})`:''})()}</button></div>
+   <h3 class="seth" id="setBack">Backup</h3><p class="note">Keep a copy of all your records and photos somewhere safe, or restore one. <span id="bSize"></span></p>
    <div class="row"><button type="button" class="pri" id="bDrive">Back up to Google Drive</button><button type="button" id="bDl">Download backup</button><button type="button" id="bCopy">Copy records only</button><label class="btn" style="display:inline-flex;align-items:center">Restore from file<input type="file" id="bFile" accept=".json,application/json" hidden></label></div>
    ${autoBkOK()?`<label class="check" style="margin-top:12px"><input type="checkbox" id="bAuto" ${S.settings.autoBk===false?'':'checked'}> Save a backup on this phone every week</label><p class="note" style="margin:4px 0 0" id="bAutoNote">${autoBkNote()}</p>`:''}
    <h3 class="seth" id="setAbout">About &amp; privacy</h3><div id="aboutSet"></div>`});
   bindPrefs();bindLogo();bindLock();bindSq();bindAbout();const data=backupJSON;
   if(!db){const n=S.photos.length,mb=S.photos.reduce((a,p)=>a+(p.size||(p.data||'').length)*.75,0)/1048576;const rec=((localStorage.getItem('lapi')||'').length*2)/1048576;$('#bSize').textContent=(n?`You have ${n} photo${n===1?'':'s'} using ${mb<0.1?'under 0.1':mb.toFixed(1)} MB. `:'')+(PDB.ok?`Your records use ${rec<0.1?'under 0.1':rec.toFixed(1)} MB of about 10 MB available${rec>7?'. That’s getting full: back up, then delete old bank statement lines you no longer need':''}.`:'')}
   const mark=()=>putSettings({lastBackup:Date.now()});
-  $('#bDrive').onclick=()=>backupToDrive();if($('#bAuto'))$('#bAuto').onchange=async e=>{await putSettings({autoBk:e.target.checked});if(e.target.checked){await autoBackup(true)}$('#bAutoNote').textContent=autoBkNote()};$('#bDl').onclick=async()=>{toast('Preparing backup…');if(await saveFile(`${appName()} backup ${today()}.json`,await data()))mark()};$('#bCopy').onclick=async()=>{if(await copyText(await data(false))){mark();setTimeout(()=>toast('Copied (records only: photos are too big to copy)'),1200)}};
+  $('#bDrive').onclick=()=>backupToDrive();$('#undoOpen').onclick=()=>undoList();if($('#sySet'))$('#sySet').onclick=()=>syncSetup();if($('#sySync'))$('#sySync').onclick=()=>syncNow(true);if($('#syMore'))$('#syMore').onclick=()=>syncDetails();if($('#bAuto'))$('#bAuto').onchange=async e=>{await putSettings({autoBk:e.target.checked});if(e.target.checked){await autoBackup(true)}$('#bAutoNote').textContent=autoBkNote()};$('#bDl').onclick=async()=>{toast('Preparing backup…');if(await saveFile(`${appName()} backup ${today()}.json`,await data()))mark()};$('#bCopy').onclick=async()=>{if(await copyText(await data(false))){mark();setTimeout(()=>toast('Copied (records only: photos are too big to copy)'),1200)}};
   $('#bFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;let j;try{j=JSON.parse(await f.text())}catch(err){toast('That file is not a backup');return}
     toast('Restoring…');for(const c of COLS)for(const r of (j[c]||[]))await put(c,r);
-    if(Array.isArray(j.photos)&&j.photos.length){if(db){for(const p of j.photos){const{id,...b}=p;try{await db.collection('photos').doc(id||uid()).set(b)}catch(e){}}}else{const have=new Set(S.photos.map(p=>p.id)),add=j.photos.filter(p=>p.id&&!have.has(p.id));if(PDB.ok){try{await PDB.putMany(add);S.photos.push(...add.map(pMeta))}catch(e){S.photos.push(...add);saveLocal()}}else{S.photos.push(...add);saveLocal()}}}
+    if(Array.isArray(j.photos)&&j.photos.length){if(db){for(const p of j.photos){const{id,...b}=p;try{await db.collection('photos').doc(id||uid()).set(b)}catch(e){}}}else{const have=new Set(S.photos.map(p=>p.id)),add=j.photos.filter(p=>p.id&&!have.has(p.id));add.forEach(p=>syncMark('photos',p.id));if(PDB.ok){try{await PDB.putMany(add);S.photos.push(...add.map(pMeta))}catch(e){S.photos.push(...add);saveLocal()}}else{S.photos.push(...add);saveLocal()}}}
     if(j.settings)await putSettings(j.settings);dlg.close();toast(`Backup restored${j.photos?.length?` with ${j.photos.length} photo${j.photos.length===1?'':'s'}`:''}`)}}
 $('#setBtn').onclick=openSettings;$('#setBtn2').onclick=openSettings;
 
@@ -2711,7 +2912,7 @@ function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:
     if(!out.total&&out.sub)out.total=Math.round((out.sub+num(out.ship)-num(out.disc))*100)/100}
   return out}
 /* where an item goes as well as Money: nothing else, stock, or the equipment list */
-const EQ_CATS=['Equipment','Tools','Safety gear'],STOCK_CATS=['Rough','Silver & metals','Findings & chain'],CONS_CATS=['Consumables','Enamels'];
+const EQ_CATS=['Equipment','Tools','Safety gear'],STOCK_CATS=['Rough','Cut stones','Silver & metals','Findings & chain'],CONS_CATS=['Consumables','Enamels'];
 const destFor=c=>EQ_CATS.includes(c)?'equip':STOCK_CATS.includes(c)?'stock':CONS_CATS.includes(c)?'cons':'';
 const DEST_L={'':'Expense only',stock:'Stock',cons:'Consumables',equip:'Equipment'},DEST_IN={stock:'stock',cons:'consumables',equip:'equipment list'};
 const LAP_RX=/\blap\b|cab(bing|ochon)?|lapidary|faceting|facet\b|tumbler|\bgrit\b|slab|trim saw|slab saw|diamond (saw|blade|wheel|disc)|\bdops?\b|\bdopping|cerium|polishing pad|expando/i;
@@ -2727,7 +2928,7 @@ function packOf(lo,kind){if(/by the (centi)?met(re|er)|per (cm|centimet)/.test(l
 function stockFromItem(rec,dest,o){const nm=rec.oDesc,lo=nm.toLowerCase(),q=num(rec.oQty)||1,cost=r2(num(rec.amount)/q),base={id:uid(),name:nm,qty:q,cost,supplier:o.supplier,date:o.date,rcptRef:o.oid,led:rec.id,log:[{d:today(),q,w:'Added'}],notes:'From order'+(o.ref?' '+o.ref:'')+(o.supplier?' · '+o.supplier:'')};
   if(dest==='equip')return{...base,cat:'equip',area:o.area,unit:'pcs',kind:rec.cat==='Tools'?'Hand tool':rec.cat==='Equipment'?'Machine':'Other'};
   if(dest==='cons')return{...base,cat:'equip',area:o.area,unit:'pcs',kind:/polish|compound|rouge|tripoli|cerium/.test(lo)?'Polish / compound':'Consumable'};
-  if(rec.cat==='Rough'&&/\b(round|oval|pear|marquise|princess|cushion|trillion|heart|baguette|faceted|cabochon|calibrated|lab[- ]grown|lab[- ]created|natural gemstone|\d+(\.\d+)?\s?mm)\b/.test(lo)&&!/\brough\b/.test(lo)){const shp=(lo.match(/\b(round|oval|pear|marquise|princess|cushion|trillion|heart|baguette)\b/)||[])[1]||'';return{...base,cat:'stone',kind:/cabochon/.test(lo)?'Finished cabochon':'Faceted gem',unit:'pcs',...(shp?{shape:shp[0].toUpperCase()+shp.slice(1)}:{}),material:(nm.match(/\b(Ruby|Sapphire|Emerald|Garnet|Topaz|Amethyst|Alexandrite|Spinel|Cubic zirconia|CZ|Moissanite|Tourmaline|Peridot|Citrine|Aquamarine|Tanzanite|Iolite|Opal)\b/i)||[])[1]||''}}
+  if(rec.cat==='Cut stones'||rec.cat==='Rough'&&/\b(round|oval|pear|marquise|princess|cushion|trillion|heart|baguette|faceted|cabochon|calibrated|lab[- ]grown|lab[- ]created|natural gemstone|\d+(\.\d+)?\s?mm)\b/.test(lo)&&!/\brough\b/.test(lo)){const shp=(lo.match(/\b(round|oval|pear|marquise|princess|cushion|trillion|heart|baguette)\b/)||[])[1]||'';return{...base,cat:'stone',kind:/cabochon|\bcabs?\b|doublet|triplet/.test(lo)?'Finished cabochon':'Faceted gem',unit:'pcs',...(shp?{shape:shp[0].toUpperCase()+shp.slice(1)}:{}),material:(x=>!x?'':x.length<=3?x.toUpperCase():x[0].toUpperCase()+x.slice(1).toLowerCase())((nm.match(/\b(Ruby|Sapphire|Emerald|Garnet|Topaz|Amethyst|Alexandrite|Spinel|Cubic zirconia|CZ|Moissanite|Tourmaline|Peridot|Citrine|Aquamarine|Tanzanite|Iolite|Opal|Moonstone|Labradorite|Turquoise|Lapis|Onyx|Jade|Agate|Jasper|Quartz|Diamond|Morganite|Kunzite|Zircon|Chrysoprase|Carnelian|Malachite)\b/i)||[])[1])}}
   if(rec.cat==='Rough'&&!noLap()){const w=packOf(lo,'stone');return{...base,cat:'stone',kind:'Rough',...(w?{unit:w.u,pack:w.n,qty:r2(q*w.n),cost:+(num(rec.amount)/(q*w.n)).toFixed(4),log:[{d:today(),q:r2(q*w.n),w:'Added'}]}:{unit:'pcs'})}}
   if(['Silver & metals','Findings & chain'].includes(rec.cat)){const mt=metalNames.find(m=>lo.includes(String(m).toLowerCase().split(' ')[0]))||'';
     const kind=/chain/.test(lo)?'Chain':rec.cat==='Findings & chain'?'Findings':/bezel/.test(lo)?'Bezel wire':/solder/.test(lo)?'Solder':/wire/.test(lo)?'Wire':/sheet/.test(lo)?'Sheet':/tube/.test(lo)?'Tube':/grain/.test(lo)?'Casting grain':'Other';
@@ -2857,7 +3058,7 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
     if(k.inv!==null&&Math.abs(k.inv-k.tot)>=0.015&&!confirm(`The items come to ${cs(k.tot)} but the invoice total is ${cs(k.inv)}. Save anyway?`))return;
     if(ref){const dup=S.ledger.find(x=>x.type==='out'&&x.grp!==oid&&!x.oRet&&String(x.ref||'').trim().toLowerCase()===ref.toLowerCase()&&(!supplier||!x.supplier||x.supplier.toLowerCase()===supplier.toLowerCase()));if(dup&&!confirm(`You already have ${dup.grp?'an order':'an expense'} with invoice ${ref}${dup.supplier?' from '+dup.supplier:''} (${fmtD(dup.date)}). Save this one as well?`))return}
     const has=(await getPhotos(oid)).some(isRcpt),rate=cur?k.aud/k.tot:1,audTot=cur?r2(k.aud):k.tot;let sLeft=k.sh,dLeft=k.dc,aLeft=audTot;const out=[];
-    keep.forEach((r,i)=>{const q=num(r.qty)||1,base=q*num(r.each),last=i===keep.length-1,share=base/k.B,sh=last?sLeft:k.sh*share,dc=last?dLeft:k.dc*share;sLeft-=sh;dLeft-=dc;
+    keep.forEach((r,i)=>{const q=num(r.qty)||1,base=q*num(r.each),last=i===keep.length-1,share=base/k.B,sh=r2(last?sLeft:k.sh*share),dc=r2(last?dLeft:k.dc*share);sLeft=r2(sLeft-sh);dLeft=r2(dLeft-dc); /* whole cents, so the shares add up to the postage exactly */
       const fTot=base-dc+sh,amount=last?r2(aLeft):r2(fTot*rate);aLeft=r2(aLeft-amount);const shA=r2(sh*rate),price=r2(amount-shA),o=r.old||{},d=String(r.desc).trim(),catSame=o.cat===r.cat;
       out.push({...o,id:o.id||uid(),grp:oid,oIdx:i,type:'out',date,supplier,abn,pay,ref,gst:cur?false:gst,cat:r.cat,desc:q!==1?`${d} ×${fmtN(q)}`:d,oDesc:d,oQty:q,oEach:num(r.each),price,ship:shA||'',oDisc:r2(dc*rate)||'',amount,
         oShip:k.sh||'',oDiscT:k.dc||'',oTotal:k.inv??'',oArea:lapOn?(r.area||'Silversmithing'):'Silversmithing',oCur:cur,oAud:cur?r2(k.aud):'',...(cur?{fx:true,cur,famt:r2(fTot)}:{fx:false,cur:'',famt:''}),rcptRef:oid,rcpt:has,biz:o.biz??100,
@@ -2870,7 +3071,9 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
           if(s){const had=Math.max(0,num(s.qty)),add=num(n.qty),cost=had>0?+((had*num(s.cost)+add*num(n.cost))/(had+add)).toFixed(4):num(n.cost);
             await put('stock',{...s,qty:r2(had+add),cost,supplier:supplier||s.supplier,date:date||s.date,log:[{d:today(),q:add,w:'Bought'+(ref?' (order '+ref+')':'')},...(s.log||[])].slice(0,80)});rec.stock=s.id;rec.sQty=add;rec.sMerged=true;topped++}
           else{await put('stock',n);rec.stock=n.id;rec.sQty=n.qty;made++}}
-        else if(rec.stock){const s=byId('stock',rec.stock),pk=num(s?.pack)||1,c=pk>1?+(rec.amount/((num(rec.oQty)||1)*pk)).toFixed(4):r2(rec.amount/(num(rec.oQty)||1));if(!s)delete rec.stock;else{const ch={};if(!rec.sMerged&&Math.abs(num(s.cost)-c)>0.004)ch.cost=c;if(s.cat==='equip'&&rec.oArea&&s.area!==rec.oArea)ch.area=rec.oArea;if(Object.keys(ch).length)await put('stock',{...s,...ch})}}
+        else if(rec.stock){const s=byId('stock',rec.stock),pk=num(s?.pack)||1,c=pk>1?+(rec.amount/((num(rec.oQty)||1)*pk)).toFixed(4):r2(rec.amount/(num(rec.oQty)||1));if(!s)delete rec.stock;else{const ch={};if(!rec.sMerged&&Math.abs(num(s.cost)-c)>0.004)ch.cost=c;
+            /* category changed to Cut stones: the stone in stock becomes a finished stone, counted in pieces */
+            if(s.cat==='stone'&&rec.cat==='Cut stones'&&!FIN.includes(s.kind)&&!rec.sMerged){const lo2=String(rec.oDesc||s.name).toLowerCase();ch.kind=/cabochon|\bcabs?\b|doublet|triplet/.test(lo2)?'Finished cabochon':'Faceted gem';if(num(s.pack)>1||s.unit!=='pcs'){ch.unit='pcs';ch.pack='';ch.qty=r2(num(s.qty)/(num(s.pack)||1));ch.cost=r2(rec.amount/(num(rec.oQty)||1))}}if(s.cat==='equip'&&rec.oArea&&s.area!==rec.oArea)ch.area=rec.oArea;if(Object.keys(ch).length)await put('stock',{...s,...ch})}}
         await put('ledger',rec)}
       for(const x of rets.filter(x=>!goneRets.includes(x)))if(x.supplier!==supplier||x.ref!==ref||x.abn!==abn)await put('ledger',{...x,supplier,ref,abn})}
     catch(err){if(!/locked/i.test(err?.message||''))toast('Couldn’t save everything. Please try again');return}
@@ -2902,20 +3105,29 @@ window.addEventListener('unhandledrejection',e=>noteErr(e.reason?.message||e.rea
 const errLog=()=>{try{return JSON.parse(localStorage.getItem(ERRK)||'[]')}catch(e){return[]}};
 /* ================= ABOUT, PRIVACY & ERASE ================= */
 /* ---- what's new: add an entry at the top for each update ---- */
-const BUILD='23 Nov 18:00';
+const BUILD='24 Nov 11:00';
 const CHANGES=[
+ {v:'3.1',d:'2026-11-24',new:['<b>Use Workshop on your computer too, kept in step with your phone.</b> Open the Workshop website on your computer and install it as an app (the install icon at the right of the address bar). Then turn on <b>Settings → Sync with your other devices</b> on both: changes on one show up on the other, and each still works without the internet.',
+  'Sync keeps your records in your own Google Drive, scrambled with a passphrase only you know. There’s no new account, and setting it up takes about five minutes on your computer.',
+  '<b>Undo for big mistakes.</b> Deleted something, or a big change went wrong (a stocktake, an order, a restore)? Settings → <b>Undo</b> lists everything deleted and every bigger change from the last 7 days. Tap <b>Put back</b>.',
+  '<b>See what sync is doing.</b> Settings → Sync → <b>Activity and options</b> shows what came in and went out, and when. Once a month the app checks that your devices hold exactly the same records and fixes any difference by itself. You can also run the check yourself.',
+  '<b>Rough and cut stones each have their place.</b> Lapidary → Rough holds your rough, slabs and preforms. Once a stone is faceted or cabbed it moves to the new <b>Silver → Stones</b> tab, ready to set. Open a piece of rough and tap <b>Cut a stone from this</b> to record what you cut; the rough goes down by what you used.',
+  'Orders file cut stones (faceted, cabochons, calibrated sizes) under the new <b>Cut stones</b> category, straight into Silver → Stones. Rough still goes to Lapidary.',
+  '<b>Share a receipt straight to Workshop</b> from your email, the Shop app or Files: Add order opens and reads it.',
+  'After reading a photo or picture-only receipt, any line it isn’t sure about is <b>marked to check</b>, so you only look at those.',
+  '<b>Buying something you already stock?</b> The order offers to add it to what you have, so your stock list stays tidy and the cost per gram or cm is averaged.',
+  '<b>Automatic backups:</b> once a week, if anything has changed, a backup is saved on your phone in Downloads/Workshop/Automatic backups. It stays there even if the app is removed. Turn it off in Settings → Backup.',
+  'Pip has been polished: now a proper cut gem that takes on your colour theme and looks right in dark mode, with a little sparkle. Pip also keeps to a handful of messages, reminders first.'],
+  fixed:['Closing a form you’ve typed in, with Close or the Back button, now asks first so you don’t lose your work. When the app is locked, Back leaves the app.',
+  'The app starts at your phone’s text size, and screens fit better with large text.',
+  'Postage on an order is now split across the items to the exact cent.',
+  'Soldering tripods, solder picks and photo light boxes now land in the right category.']},
  {v:'3.0',d:'2026-11-23',new:['<b>Calendar reminders</b> on your phone. Tap the <b>bell</b> on the Calendar page to get a morning summary on days with something on, a heads-up before jobs, invoices and deadlines are due, and a reminder the evening before a market. They show even when the app is closed, and tapping one opens the calendar. Choose what you’re reminded about and when. Your lock screen only shows that there’s a reminder, not what it’s about.',
   '<b>Shop app receipts</b> can be read when you add an order: the store, order number, date, each item with its quantity and option (like “1.2mm / 500mm / Dead Soft”), the discount, postage, total and how you paid. Receipts in US dollars are marked as USD, so you only need to add what your bank charged in A$.',
-  'The order window also reads <b>photos and screenshots</b> of receipts, and PDFs that are only a picture. It checks that the items add up to the subtotal and the total, and reads the picture again if they don’t. Any line it isn’t sure about is <b>marked to check</b>, so you only look at those.',
-  '<b>Share a receipt straight to Workshop</b> from your email, the Shop app or Files: Add order opens and reads it.',
-  '<b>Buying something you already stock?</b> The order offers to add it to what you have, so your stock list stays tidy and the cost per gram or cm is averaged.',
-  '<b>Automatic backups:</b> once a week, if anything has changed, a backup is saved on your phone in Downloads/Workshop/Automatic backups. It stays there even if the app is removed. Turn it off in Settings → Backup.'],
+  'The order window also reads <b>photos and screenshots</b> of receipts, and PDFs that are only a picture. It checks that the items add up to the subtotal and the total, and reads the picture again if they don’t. Anything it had to work out is flagged for you to check.'],
   fixed:['In the Android app, PDF invoices sometimes couldn’t be read, and never without the internet. They now read straight away, online or off.',
   'Metal bought in packs went into stock wrongly: 2 packs of 20 g casting grain went in as 2 g. It now goes in as 40 g at the right price per gram. Wire bought in lengths goes in by the centimetre, and stone parcels by the carat.',
-  'Closing a form you’ve typed in, with Close or the Back button, now asks first so you don’t lose your work. When the app is locked, Back leaves the app.',
-  'The app starts at your phone’s text size, and screens fit better with large text.',
-  'Pip has been polished: now a proper cut gem that takes on your colour theme and looks right in dark mode, with a little sparkle. Pip also keeps to a handful of messages, reminders first.',
-  'Some items landed in the wrong category. Hallmark and metal stamps, soldering tripods and solder picks now go into Tools, and moonstone, lapis, turquoise, jasper, agate and other stones (including preforms) into your stones.']},
+  'Some items landed in the wrong category. Hallmark and metal stamps now go into Tools, and moonstone, lapis, turquoise, jasper, agate and other stones (including preforms) into your stones.']},
  {v:'2.1',d:'2026-11-23',new:['<b>Digital receipts at the market:</b> after each sale, tap <b>Send receipt</b> to text or email the buyer a receipt PDF with your logo and every piece they bought.','When you send a receipt to someone new, you can add them to your customers in the same step. The sale is linked to them.']},
  {v:'2.0',d:'2026-11-23',new:['<b>Scan to sell:</b> print tags with a QR code or barcode for your jewellery and stones (open a piece and tap <b>Label</b>). At the market, tap <b>Scan</b> and point the phone at each tag. Each piece and its price is added to the sale, and you can keep scanning without closing the camera.','Card payments sent to Square now list the pieces and their codes, so your Square records show what sold.','Four label styles: <b>cut-out tags</b> with a QR code to tie on with thread (85 per A4 sheet), <b>fold-over barcode tags</b> that fold over a chain or ring and cut out with straight lines (38 per sheet), standard labels and small price labels. Print one per item or one for every piece. Pieces without a code are given one automatically.','Tick several items in Stock and tap <b>Labels…</b> to print just those.'],
   fixed:['Scanning works on every phone, even ones that can’t read codes by themselves, and it works offline.','Scanning a piece that’s at a shop on consignment now says so, instead of adding it to the sale.']},
@@ -2950,8 +3162,8 @@ let wnDone=false;function whatsNewCheck(){if(wnDone)return;let seen=null;try{see
   wnDone=true;try{localStorage.setItem(SEENK,cur)}catch(e){}whatsNew(seen||'1.6')}
 function aboutHTML(){const where=ONDEV?'on this phone':'on this device';
   return `<p style="margin-top:0"><b>${esc(appName())}</b> · version ${APP_VER} <span class="note">(build ${BUILD})</span> · <a href="#" id="wnShow">What’s new</a></p>
-   <p><b>Your records stay ${where}.</b> There’s no sign-up, no advertising and no tracking, and nothing is sent to the app’s maker. Back up regularly: if this ${ONDEV?'phone is lost or the app is uninstalled':'device is lost or its browser data is cleared'}, the records go with it.</p>
-   <p class="note">The app only goes online when you ask it to: opening a supplier link, sending an email or text, backing up to Google Drive, taking a Square payment, or making your first PDF or QR code${ONDEV?' (the Android app has these built in, so they also work offline)':' (the free tools for these download once)'}.</p>
+   ${syncOn()?`<p><b>Your records stay on your devices and in your own Google Drive</b>, where they’re scrambled with your passphrase so only your devices can read them. There’s no sign-up, no advertising and no tracking, and nothing is sent to the app’s maker.</p>`:`<p><b>Your records stay ${where}.</b> There’s no sign-up, no advertising and no tracking, and nothing is sent to the app’s maker. Back up regularly: if this ${ONDEV?'phone is lost or the app is uninstalled':'device is lost or its browser data is cleared'}, the records go with it.</p>`}
+   <p class="note">The app only goes online when you ask it to: opening a supplier link, sending an email or text, backing up to Google Drive, syncing with your other devices (if you turn it on), taking a Square payment, or making your first PDF or QR code${ONDEV?' (the Android app has these built in, so they also work offline)':' (the free tools for these download once)'}.</p>
    <p class="note">Tax features help you keep records for your accountant. They aren’t tax, legal or financial advice. Supplier details and prices were researched in November 2026; check with the supplier before ordering.</p>
    <h3 style="margin:16px 0 4px">Start fresh</h3><p class="note" style="margin:0 0 8px">Deletes every record and photo. Your settings (business details, logo and app lock) are kept. This can’t be undone, so make a backup first.</p>
    <button type="button" class="danger" id="eraseAll">Delete all my records…</button>${errLog().length?`<h3 style="margin:16px 0 4px">Problems noticed</h3><p class="note" style="margin:0 0 8px">${errLog().length} recent error${errLog().length===1?'':'s'}, most recently ${fmtD(errLog()[0].t.slice(0,10))}. If something keeps going wrong, copy these details to whoever helps you with the app.</p><div class="row"><button type="button" class="sm" id="errCopy">Copy error details</button><button type="button" class="sm ghost" id="errClear">Clear</button></div>`:''}`}
@@ -3381,6 +3593,12 @@ const HELP={
  'stock-stone':{t:'Stones & rough',what:'Every stone you own, from rough and slabs through to finished cabochons and faceted gems.',
   how:['Tap <b>Add stone or rough</b>. Choose the kind (rough, slab, cabochon, faceted…), the material, weight or quantity, cost and, for finished stones, your asking price.','Open an item to sell it, adjust the quantity, print a label, log time worked on it or see its history.','For finished stones, record any treatment. It prints on invoices as a disclosure, as Australian Consumer Law expects.','Use <b>Stocktake</b> to count everything and fix any differences in one go, and <b>Reorder list</b> to see what’s running low.','Tap <b>Select</b> to tick several items at once, then change their prices, location or low-stock level together, or delete them.'],
   tips:['Set a “low stock” level on things you keep re-buying and the app will warn you.','Typing a SKU into the top search box finds that item straight away, or tap the scan button beside it and point your camera at a label.','Add a photo to an item and a thumbnail shows in the list.']},
+ 'stock-stoneLap':{t:'Rough',what:'Your rough, slabs and preforms: the stones still to be cut. Once you facet or cab a stone it moves to Silver → Stones, ready to set in jewellery.',
+  how:['Tap <b>Add rough</b>. Enter the material, the weight (grams or carats) and what it cost.','When you cut a stone, open the rough and tap <b>Cut a stone from this</b>. Enter how much rough you used; the new stone goes to Silver → Stones and the rough goes down by that much.','Use <b>Stocktake</b> to count everything and fix any differences in one go.'],
+  tips:['Orders read from a receipt put rough here and cut stones in Silver → Stones automatically.','Set a “low stock” level on rough you keep re-buying and the app will warn you.']},
+ 'stock-stoneSil':{t:'Stones for jewellery',what:'Every finished stone ready to set: faceted gems, cabochons and specimens, whether you bought them cut or cut them yourself.',
+  how:['Tap <b>Add stone</b> for a stone you bought. Choose faceted or cabochon, the material, size, quantity and cost.','When you make a piece, add the stone under <b>Materials used</b> on the jewellery item. It comes out of stock when you save.','For each stone, record any treatment. It prints on invoices as a disclosure, as Australian Consumer Law expects.'],
+  tips:['Open a stone to see which of your jewellery designs it fits.','Rough, slabs and preforms are in Lapidary → Rough.']},
  'stock-equip':{t:'Equipment',what:'Your machines and tools: what they cost, where they are, when they were last serviced and what they are worth now.',
   how:['Add each machine with its cost and purchase date. Choose whether it’s for lapidary, silversmithing or both.','Enter a service interval (in days) and the date of the last service to get reminders.','Enter a useful life in years to see straight-line depreciation in Money → Reports.'],
   tips:['Consumables you use up (wheels, laps, saw blades, polish) can also go here with a low-stock level.']},
@@ -3449,7 +3667,7 @@ const HELP={
  'c-io':{t:'Import & export',what:'Spreadsheet (CSV) files of your records, and a way to bring in a whole list of stock at once.',how:['<b>Export</b> saves sales, stock, the ledger and more as spreadsheets for your accountant.','<b>Import stock</b> reads a spreadsheet of items. The app shows you which columns it expects.'],tips:[]},
  settings:{t:'Settings',what:'Your business details, prices, fees, features and how the app looks.',how:['Tap a heading at the top to jump to a section.','Features and appearance change straight away. Business details save when you tap <b>Save</b>.'],tips:['Make a backup regularly, especially before changing phones.']}
 };
-function helpKey(){if(tab==='stock')return 'stock-'+stockCat;if(['jobs','designs','guide','tools'].includes(tab))return tab+'-'+(tab==='designs'&&ws==='biz'?'lap':ws);return tab}
+function helpKey(){if(tab==='stock')return 'stock-'+stockCat+(stockCat==='stone'&&!noLap()?(ws==='silver'?'Sil':'Lap'):'');if(['jobs','designs','guide','tools'].includes(tab))return tab+'-'+(tab==='designs'&&ws==='biz'?'lap':ws);return tab}
 function showHelp(k){const h=HELP[k==='page'?helpKey():k];if(!h)return;
   openDlg(h.t,brand(`<div class="help"><p class="lead">${h.what}</p>${h.how.length?`<h4>How to use it</h4><ol>${h.how.map(x=>`<li>${x}</li>`).join('')}</ol>`:''}${h.tips.length?`<h4>Tips</h4><ul>${h.tips.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}</div>`),'<span class="sp"></span><button type="button" class="pri" onclick="dlg.close()">Got it</button>')}
 const infoBtn=k=>`<button type="button" class="info" data-help="${k}" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button>`;
@@ -3503,7 +3721,7 @@ function bindPrefs(){const B=$('#dBody'),set=o=>{putSettings(o);};
    if(e.target.id==='demoSet'){const on=COLS.some(c=>S[c].some(x=>x.demo));dlg.close();(on?clearSample():loadSample()).then(()=>{if(!on)location.hash='home'});return}
    const j=e.target.closest('[data-jump]');if(j){document.getElementById(j.dataset.jump)?.scrollIntoView({block:'start',behavior:'smooth'})}}}
 
-const navItems=()=>ws==='silver'&&noLap()?[...WS.silver.items.slice(0,2),['silver-stones','Stones','designs'],...WS.silver.items.slice(2)]:WS[ws].items;
+const navItems=()=>ws==='silver'?[...WS.silver.items.slice(0,2),['silver-stones','Stones','designs'],...WS.silver.items.slice(2)]:WS[ws].items;
 /* ================= SALES MASCOT ================= */
 const PAL_SVG=`<svg viewBox="0 0 100 100" aria-hidden="true">
  <defs>
@@ -3812,7 +4030,7 @@ function sampleData(){const t=today(),D=n=>addDays(t,n),id=k=>'demo-'+k;
   for(let d=-460;d<0;d+=ri(25,40)){E(d,ri(80,260),'Silver & metals',pick(['Sterling sheet and wire','Fine silver bezel strip','Silver solder and wire']),2)}
   for(let d=-450;d<0;d+=ri(45,70)){E(d,ri(40,120),'Consumables',pick(['Enamels and counter enamel','Sanding belts and polish','Pickle, flux and burrs']),pick([3,5,1]))}
   for(let d=-440;d<0;d+=ri(60,90)){E(d,ri(60,140),'Packaging','Gift boxes, pouches and mailers',4)}
-  E(-420,320,'Rough','Boulder opal parcel',1);E(-300,180,'Rough','Opal parcel',1);E(-260,84,'Rough','Agate Creek rough',1);E(-150,140,'Rough','Heated sapphire, 6 mm',1);
+  E(-420,320,'Rough','Boulder opal parcel',1);E(-300,180,'Rough','Opal parcel',1);E(-260,84,'Rough','Agate Creek rough',1);E(-150,140,'Cut stones','Heated sapphire, 6 mm',1);
   E(`${fyS}-03-02`,1450,'Equipment','Enamelling kiln',3,{asset:true,price:1385,ship:65});E(`${fyS-1}-08-20`,420,'Equipment','Flex shaft and handpiece',5,{asset:true});
   E(-380,640,'Insurance','Public and product liability insurance',0,{supplier:'Sample Insurance Ltd',gst:true});E(-15,665,'Insurance','Public and product liability insurance',0,{supplier:'Sample Insurance Ltd'});
   E(`${fyS-1}-10-14`,420,'Motor vehicle','Car registration',0,{supplier:'Sample Licensing Centre',biz:40,gst:false});E(`${fyS}-02-09`,265,'Motor vehicle','Car service',0,{supplier:'Sample Auto Service',biz:40});
@@ -3943,6 +4161,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-tip]');if(
 
 
 /* suggest an expense category from what was bought and who from */
+/* cut stones (for setting in jewellery) vs rough (for cutting): a gem or stone with a cut, shape or mm size, and nothing that says rough */
+const GEMW=/\b(ruby|rubies|sapphires?|emeralds?|garnets?|topaz|amethysts?|alexandrite|spinels?|cubic zirconia|cz|moissanite|tourmalines?|peridots?|citrines?|aquamarines?|tanzanite|iolite|opals?|moonstones?|labradorite|turquoise|lapis|onyx|jade|agate|jasper|quartz|diamonds?|morganite|kunzite|zircon|chrysoprase|carnelian|malachite|gemstones?|gems?|stones?|cabochons?|cabs?)\b/,
+  CUTW=/\b(cabochons?|cabs?|faceted|calibrated|brilliant|briolette|rose ?cut|checkerboard|cut stones?|loose stones?|round|oval|pear|marquise|princess|cushion|trillion|heart|baguette|emerald cut|octagon|square|teardrop)\b|\d+(?:\.\d+)?\s?(?:x|×)\s?\d+(?:\.\d+)?\s?mm|\b\d+(?:\.\d+)?\s?mm\b|\b\d+(?:\.\d+)?\s?ct\b(?!.*\b(?:lot|parcel|bulk)\b)/,
+  ROUGHW=/\b(rough|slabs?|preforms?|preformed|chunks?|nodules?|boulders?|tumbled|parcel|bulk|kg|kilo|per gram|by the gram|specimens?|burs?|drills?|wheels?|discs?|saws?|laps?|tools?|pliers|setters?|pushers?|gauges?|tweezers?|trays?|boxes|settings?|bezel cups?|cups?|mounts?|blanks?)\b/,
+  CUT_RULE={test:t=>GEMW.test(t)&&CUTW.test(t)&&!ROUGHW.test(t)};
 const CATSUG=[['Selling fees',/\b(etsy|ebay|paypal|square|stripe|shopify)\b.*\bfee|\bcommission\b|\btransaction fee/],['Bank & merchant fees',/\bbank fee|account fee|merchant|eftpos fee|card fee/],
  ['Packaging',/(?<!light |shadow |display |tool |storage )\bbox(es)?\b|gift bag|packing tape|packaging tape|\bbags?\b|pouch|packag|tissue|ribbon|mailer|padded|bubble wrap|jewellery card/],['Postage',/^(?!.*\b(hallmark|hallmarking|punch(es)?|metal stamps?|steel stamps?|design stamps?|letter stamps?|number stamps?|stamping)\b)(?:\bpost(age)?\b|auspost|australia post|sendle|courier|shipping|\bstamps?\b|parcel post|parcel fee|postage label)/],
  ['Stationery & office',/stationery|officeworks|\bpens?\b|\bpaper\b|printer|\bink\b|toner|envelope|\blabels?\b|notebook|folder/],['Marketing',/business cards?|flyer|\bads?\b|advert|promot|banner|sticker/],
@@ -3954,7 +4177,7 @@ const CATSUG=[['Selling fees',/\b(etsy|ebay|paypal|square|stripe|shopify)\b.*\bf
  ['Display & market gear',/display|\bstand\b|gazebo|\btable\b|tablecloth|\bbusts?\b|\btray\b|signage|cash box/],['Tools',/soldering tripod|tripod with mesh|mesh screen|solder(ing)? pick|titanium pick|third hand|cross[- ]?lock tweezer/],['Photography & props',/photo|lightbox|light box|camera|backdrop|tripod/],
  ['Motor vehicle',/\bfuel\b|petrol|diesel|\brego\b|car service|tyres?|\bcar\b/],['Travel & accommodation',/flight|hotel|accommodation|airbnb|parking|\btoll\b/],
  ['Consumables',/borax|saw blades?|\bblades?\b|emery|steel wool|pumice|sanding|\bburs?\b|\bburrs?\b|polishing cloth|(?<!ultrasonic )\bcleaner\b|cleaning (dip|solution|fluid)|\bdip\b|liver of sulph|steel shot|tumbl(ing|er) media|ceramic media|bristle|radial disc|drill bits?|\bmica\b|alundum|abrasive|wet and dry|\bpickle\b|\bflux\b|rouge|tripoli|cerium|diamond paste|dop wax|butane|gas canister|oxy|acetylene|propane|polishing compound|polishing paste|paste compound|\bdialux\b|polishing bars?|\bfelt\b|\bmops?\b|tumble ?polish|kiln wash|separator/],
- ['Rough',/^(?!.*\b(burs?|drills?|paste|compound|wheels?|discs?|saws?|files?|laps?|tweezers?|gauges?|setters?|pushers?|scoops?|trays?|boxes|sifters?|burnishers?|gravers?|pliers|mandrels?|tools?|holders?|sizers?|kilns?|clocks?|timers?|lamps?|machines?|tumblers?|saws?)\b).*\b(ruby|rubies|sapphires?|emeralds?|garnets?|topaz|amethysts?|alexandrite|spinels?|cubic zirconia|cz|moissanite|tourmalines?|peridots?|citrines?|aquamarines?|tanzanite|iolite|gemstones?|cabochons?|lab[- ]grown|lab[- ]created|faceted|moonstones?|lapis|lazuli|turquoise|jasper|agate|opals?|chrysoprase|labradorite|malachite|chalcedony|carnelian|obsidian|jade|quartz|amazonite|sodalite|rhodochrosite|sunstone|tigers? ?eye|preform(ed|s)?|\d+\+? ?carats?|\d+(\.\d+)? ?ct\b|rough|slabs?)\b/i],
+ ['Cut stones',CUT_RULE],['Rough',/^(?!.*\b(burs?|drills?|paste|compound|wheels?|discs?|saws?|files?|laps?|tweezers?|gauges?|setters?|pushers?|scoops?|trays?|boxes|sifters?|burnishers?|gravers?|pliers|mandrels?|tools?|holders?|sizers?|kilns?|clocks?|timers?|lamps?|machines?|tumblers?|saws?)\b).*\b(ruby|rubies|sapphires?|emeralds?|garnets?|topaz|amethysts?|alexandrite|spinels?|cubic zirconia|cz|moissanite|tourmalines?|peridots?|citrines?|aquamarines?|tanzanite|iolite|gemstones?|cabochons?|lab[- ]grown|lab[- ]created|faceted|moonstones?|lapis|lazuli|turquoise|jasper|agate|opals?|chrysoprase|labradorite|malachite|chalcedony|carnelian|obsidian|jade|quartz|amazonite|sodalite|rhodochrosite|sunstone|tigers? ?eye|preform(ed|s)?|\d+\+? ?carats?|\d+(\.\d+)? ?ct\b|rough|slabs?)\b/i],
  ['Tools',/hallmark|stamping|metal stamps?|steel stamps?|design stamps?|letter (stamps?|punch(es)?)|number (stamps?|punch(es)?)|soldering block|charcoal block|ring sizers?|\bgauge\b|pusher|mallet|glass brush|trivet|sifters?|firing fork|kiln fork|spatula|anvil|\btongs\b|burnisher|ring clamp|bench block|saw frame|bench pin/],
  ['Enamels',/\benamels?\b(?!l)|counter ?enamel|\bklyr|\bfrit\b|liquid enamel|painting enamel|\bflux for enamel/],
  ['Equipment',/machine|digital scales?|\bscales\b|kiln shelf|\blap\b|kiln|rolling mill|\btorch\b|flex ?shaft|cabbing|tumbler|\bsaw\b(?! blades?| frame)|polishing motor|ultrasonic|drill press/],
@@ -4072,7 +4295,7 @@ function forgotPin(){const d=LD();d.querySelector('.lockin').innerHTML=`<h2>Forg
     toast('Restoring…');const st={...(j.settings||{})};delete st.lock;const ph=Array.isArray(j.photos)?j.photos:[];S.settings.locked=[];
     if(db){for(const c of COLS){const old=[...S[c]];for(const x of old)try{await db.collection(c).doc(x.id).delete()}catch(err){}for(const r of (j[c]||[]))try{await put(c,r)}catch(err){}}
       try{const q=await db.collection('photos').get();for(const d2 of q.docs)await db.collection('photos').doc(d2.id).delete()}catch(err){}for(const p of ph){const{id,...b}=p;try{await db.collection('photos').doc(id||uid()).set(b)}catch(err){}}}
-    else{for(const c of COLS)S[c]=j[c]||[];DV++;S.settings={...S.settings,...st,lock:null};
+    else{for(const c of COLS)S[c]=j[c]||[];DV++;S.settings={...S.settings,...st,lock:null};if(syncOn()){syncCfg.since=0;syncW(SYNCK,syncCfg);syncLocalKeys().forEach(([k,u])=>syncDirty[k]={u,d:0});syncW(SYNCD,syncDirty)}
       if(PDB.ok){try{await PDB.clear();await PDB.putMany(ph);S.photos=ph.map(pMeta)}catch(err){S.photos=ph}}else S.photos=ph;saveLocal()}
     await putSettings({...st,lock:null});toast('Restored. Set a new PIN in Settings if you’d like one');setTimeout(()=>location.reload(),1200)}}
 document.addEventListener('keydown',e=>{if(!LD()?.open)return;if(/^\d$/.test(e.key)){e.preventDefault();lockKey(e.key)}else if(e.key==='Backspace'){e.preventDefault();lockKey('del')}else if(e.key==='Enter'&&$('#lkNext')){e.preventDefault();$('#lkNext').click()}},true);
@@ -4287,7 +4510,7 @@ const XL=(()=>{
 
 /* ===== ATO tax-return expense lines (P8 of the Business and professional items schedule) ===== */
 const ATO_P='Purchases and other costs',ATO_R='Rent expenses',ATO_MV='Motor vehicle expenses',ATO_RM='Repairs and maintenance',ATO_O='All other expenses';
-const ATO_MAP={'Rough':ATO_P,'Enamels':ATO_P,'Silver & metals':ATO_P,'Findings & chain':ATO_P,'Import GST & duty':ATO_P,'Rent & power':ATO_R,'Motor vehicle':ATO_MV,'Repairs & maintenance':ATO_RM};
+const ATO_MAP={'Rough':ATO_P,'Cut stones':ATO_P,'Enamels':ATO_P,'Silver & metals':ATO_P,'Findings & chain':ATO_P,'Import GST & duty':ATO_P,'Rent & power':ATO_R,'Motor vehicle':ATO_MV,'Repairs & maintenance':ATO_RM};
 const atoLine=c=>ATO_MAP[c]||ATO_O;
 function atoLines(r){const er=expRegister(r),add=(m,c,v)=>{m[c]=(m[c]||0)+v};const L={};[ATO_P,ATO_R,ATO_MV,ATO_RM,ATO_O].forEach(k=>L[k]={amt:0,cats:{}});let assets=0,nAs=0;
   er.forEach(o=>{if(o.asset){assets+=o.claim;nAs++;return}const k=atoLine(o.cat||'Other expense');L[k].amt+=o.claim;add(L[k].cats,o.cat||'Other expense',o.claim)});
@@ -4371,7 +4594,7 @@ function accountantBook(r,label){const st=S.settings,reg=!!st.gstReg,d=plData(r)
     if(rows.length&&money.length){const T=hd.map((t,i)=>i===0?{v:'Total',s:ST.totL}:{v:'',s:ST.totL});money.forEach(ci=>T[ci]=sumC(ci,h0,h1));R2.push(T)}
     if(!rows.length)R2.push([{v:'Nothing recorded for this period.',s:ST.note}]);
     return{name,rows:R2,freeze:h0-1,filter:rows.length?`A${h0-1}:${C(hd.length-1)}${h1}`:undefined,cols,footer:biz+' – '+name+' – '+label,tab}};
-  const stockSheet=simple(SF?'Stock 30 June':'Stock on hand',SF?`Stock on hand at 30 June ${fyStart(fk)+1}${SF.saved?' (counted '+fmtD(SF.c.date)+')':' (estimate from stock history)'}`:`Stock on hand at ${fmtD(endIso)} (estimate)`,['Item','Type','Quantity','Unit','Cost each','Value at cost'],stockRows.map(x=>[x.name,{stone:'Stones & rough',metal:'Metal & findings',jewel:'Jewellery'}[x.cat]||x.cat,{v:num(x.qty),s:ST.num},x.unit,num(x.cost),num(x.qty)*num(x.cost)]),[40,18,11,8,13,15],[4,5],'FF8A5CC2');
+  const stockSheet=simple(SF?'Stock 30 June':'Stock on hand',SF?`Stock on hand at 30 June ${fyStart(fk)+1}${SF.saved?' (counted '+fmtD(SF.c.date)+')':' (estimate from stock history)'}`:`Stock on hand at ${fmtD(endIso)} (estimate)`,['Item','Type','Quantity','Unit','Cost each','Value at cost'],stockRows.map(x=>[x.name,{stone:FIN.includes(x.kind)?'Cut stones':'Rough',metal:'Metal & findings',jewel:'Jewellery'}[x.cat]||x.cat,{v:num(x.qty),s:ST.num},x.unit,num(x.cost),num(x.qty)*num(x.cost)]),[40,18,11,8,13,15],[4,5],'FF8A5CC2');
   stockSheet.rows.forEach(rw=>{if(rw[4]&&rw[4].f)rw[4]={v:'',s:ST.totL}});
   const extra=[stockSheet];
   if(SO.length)extra.push(simple('Stock kept or gifted','Stock kept, given away or written off',['Date','Item','What happened','Quantity','Value at cost','Notes'],SO.map(o=>[{d:o.date},o.name,o.reason,{v:num(o.qty),s:ST.num},num(o.value),o.notes||'']),[12,34,26,10,14,30],[4]));
@@ -4646,7 +4869,7 @@ $('#addWish').onclick=()=>wishEdit();$('#wlQ').oninput=renderWish;
 $('#wlSeg').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;wlMode=b.dataset.v;renderWish()};
 $('#wlTiles').onclick=e=>{const a=e.target.closest('[data-noprice]');if(!a)return;e.preventDefault();const w=(S.wants||[]).find(x=>!x.bought&&(x.price===''||x.price==null));if(w){wishEdit(w);setTimeout(()=>{const el=$('#dform [name=price]');el?.focus();el?.closest('label')?.classList.add('flash')},200)}};
 $('#wlList').onclick=e=>{const it=e.target.closest('.item');if(it){const w=byId('wants',it.dataset.id);if(w)wishView(w)}};
-function render(){if(applyPrefs())return;setTimeout(runRepeats,1500);if(!wnDone)setTimeout(whatsNewCheck,1800);if(!areaFixed)setTimeout(fixAreas,2000);if(!sqBoot){sqBoot=true;setTimeout(sqBootCheck,1200);setTimeout(()=>autoBackup(),25000);setTimeout(shareIn,700);setTimeout(function rb(){if(dlg.open||locked||document.querySelector('dialog[open]')){setTimeout(rb,3000);return}remBootCheck()},4500)}$('#bizName').textContent=(S.settings.appName||'').trim()||S.settings.name||'Workshop';if(!lockBoot&&lockOn()){lockBoot=true;lockNow()}if(/ · /.test(document.title))document.title=document.title.replace(/ · [^·]*$/,' · '+appName());refreshCustDL();({home:renderHome,stock:renderStock,sales:renderSales,jobs:renderJobs,customers:renderCustomers,designs:renderDesigns,money:renderMoney,market:renderMarket,calendar:renderCalendar,wishlist:renderWish,taxtime:renderTaxTime,lap:renderLap,silver:renderSilver,guide:renderGuide,tools:()=>{}})[tab]();clearTimeout(palT);palT=setTimeout(palUpdate,250);remSync()}
+function render(){if(applyPrefs())return;setTimeout(runRepeats,1500);if(!wnDone)setTimeout(whatsNewCheck,1800);if(!areaFixed)setTimeout(fixAreas,2000);if(!sqBoot){sqBoot=true;setTimeout(sqBootCheck,1200);setTimeout(()=>autoBackup(),25000);if(syncOn())setTimeout(()=>syncNow(),2500);setTimeout(shareIn,700);setTimeout(function rb(){if(dlg.open||locked||document.querySelector('dialog[open]')){setTimeout(rb,3000);return}remBootCheck()},4500)}$('#bizName').textContent=(S.settings.appName||'').trim()||S.settings.name||'Workshop';if(!lockBoot&&lockOn()){lockBoot=true;lockNow()}if(/ · /.test(document.title))document.title=document.title.replace(/ · [^·]*$/,' · '+appName());refreshCustDL();({home:renderHome,stock:renderStock,sales:renderSales,jobs:renderJobs,customers:renderCustomers,designs:renderDesigns,money:renderMoney,market:renderMarket,calendar:renderCalendar,wishlist:renderWish,taxtime:renderTaxTime,lap:renderLap,silver:renderSilver,guide:renderGuide,tools:()=>{}})[tab]();clearTimeout(palT);palT=setTimeout(palUpdate,250);remSync()}
 let palT;
 let rt;const renderSoon=()=>{clearTimeout(rt);rt=setTimeout(render,30)};
 route();
