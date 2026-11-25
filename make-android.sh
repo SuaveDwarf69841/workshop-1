@@ -26,6 +26,8 @@ else
 fi
 cp "$ROOT/workshop.keystore" "$B/app/workshop.keystore"
 cp "$ROOT/index.html" "$B/app/src/main/assets/index.html"
+# the shared sync server address (one line), if this copy has one
+if [ -f "$ROOT/sync-server.txt" ]; then cp "$ROOT/sync-server.txt" "$B/app/src/main/assets/sync-server.txt"; fi
 
 # ---------- bundle the PDF and QR-code libraries and the fonts, so they work offline ----------
 ASSETS="$B/app/src/main/assets" python3 - <<'PY' || echo "Offline bundling skipped; the app will download these when online"
@@ -597,6 +599,8 @@ public class MainActivity extends Activity {
         }
         if (u == null && in.getClipData() != null && in.getClipData().getItemCount() > 0) u = in.getClipData().getItemAt(0).getUri();
         if (u == null) return false;
+        // Only files handed over by another app; never a direct path into this app's own storage.
+        if (!"content".equals(u.getScheme())) return false;
         try {
             String name = "receipt";
             try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
@@ -1033,6 +1037,82 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "";
             }
+        }
+
+        /** Sync: sends a request to the sync script from the phone itself, so the web view's
+         *  cross-site rules can't block it. The answer is collected with httpTake(). */
+        private final java.util.concurrent.ConcurrentHashMap<String, String> httpOut = new java.util.concurrent.ConcurrentHashMap<>();
+
+        @JavascriptInterface
+        public void httpPost(final String id, final String url, final String body) {
+            if (url == null || !url.startsWith("https://")) {
+                httpOut.put(id, "only https addresses");
+                runOnUiThread(() -> {
+                    if (web != null) web.evaluateJavascript("window.httpDone&&window.httpDone('" + id.replaceAll("[^A-Za-z0-9]", "") + "',-1)", null);
+                });
+                return;
+            }
+            new Thread(() -> {
+                int code = 0;
+                String text = "";
+                try {
+                    String u = url;
+                    for (int hop = 0; hop < 8; hop++) {
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
+                        c.setInstanceFollowRedirects(false);
+                        c.setConnectTimeout(30000);
+                        c.setReadTimeout(120000);
+                        if (hop == 0) {
+                            byte[] b = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                            c.setRequestMethod("POST");
+                            c.setDoOutput(true);
+                            c.setRequestProperty("Content-Type", "text/plain;charset=utf-8");
+                            c.setFixedLengthStreamingMode(b.length);
+                            try (OutputStream o = c.getOutputStream()) {
+                                o.write(b);
+                            }
+                        }
+                        code = c.getResponseCode();
+                        String loc = c.getHeaderField("Location");
+                        if (code >= 300 && code < 400 && loc != null) {
+                            u = new java.net.URL(new java.net.URL(u), loc).toString();
+                            c.disconnect();
+                            continue;
+                        }
+                        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                        if (in != null) {
+                            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                            byte[] chunk = new byte[16384];
+                            int n;
+                            while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
+                            in.close();
+                            text = new String(buf.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                        }
+                        c.disconnect();
+                        break;
+                    }
+                } catch (Exception e) {
+                    code = -1;
+                    text = e.getClass().getSimpleName() + ": " + e.getMessage();
+                }
+                httpOut.put(id, text);
+                final int fc = code;
+                runOnUiThread(() -> {
+                    if (web != null) web.evaluateJavascript("window.httpDone&&window.httpDone('" + id.replaceAll("[^A-Za-z0-9]", "") + "'," + fc + ")", null);
+                });
+            }).start();
+        }
+
+        @JavascriptInterface
+        public String httpTake(String id, int offset, int length) {
+            String t = httpOut.get(id);
+            if (t == null || offset >= t.length()) return "";
+            return t.substring(offset, Math.min(t.length(), offset + length));
+        }
+
+        @JavascriptInterface
+        public void httpForget(String id) {
+            httpOut.remove(id);
         }
 
         @JavascriptInterface
