@@ -739,6 +739,15 @@ button.info{position:relative}button.info::after{content:'';position:absolute;in
 section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){section.on{animation:none}}
 :root.palTuck .pal{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}.pal{transition:transform .25s ease,opacity .2s}
+
+/* ---- guide book ---- */
+.gbook h3.gbch{margin:6px 0 2px}.gbook details.gbsec{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card)}
+.gbook details.gbsec>summary{cursor:pointer;padding:12px 14px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:10px;min-height:44px;align-items:center}
+.gbook details.gbsec>summary::-webkit-details-marker{display:none}.gbook details.gbsec>summary::after{content:'›';transition:transform .15s;opacity:.6}.gbook details.gbsec[open]>summary::after{transform:rotate(90deg)}
+.gbook .gbbody{padding:0 14px 12px;line-height:1.55}.gbook .gbbody h4{margin:12px 0 4px;font-size:.95em}.gbook .gbbody ol,.gbook .gbbody ul{padding-left:20px;margin:6px 0}.gbook .gbbody li{margin:4px 0}
+.gbook .gbtip{border-left:3px solid var(--pri);background:color-mix(in srgb,var(--pri) 7%,transparent);padding:8px 10px;border-radius:0 8px 8px 0;margin:8px 0}
+.gbook .gbhit>small{display:block;margin:12px 2px -4px;opacity:.7}.gbook .list button.item{display:flex;align-items:center;gap:12px;width:100%;text-align:left}.gbook .list .item .r{font-size:1.4em;opacity:.5;flex:none}.gbook .list .item small{opacity:.75}
+#v-book #bkQ{flex:1;min-width:0;width:100%;max-width:640px}.gbook .list .item .grow{flex:1;min-width:0}
 </style>
 </head>
 <body>
@@ -908,6 +917,12 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
   <div id="gBody"></div>
 </section>
 
+<section id="v-book">
+  <div class="head"><div class="ht"><h2>Guide book</h2></div></div>
+  <div class="row" style="margin-bottom:14px"><input class="search" id="bkQ" type="search" placeholder="Search the guide (e.g. refund, GST, labels)" aria-label="Search the guide book"></div>
+  <div id="bkBody" class="gbook"></div>
+</section>
+
 <section id="v-tools">
   <div class="head"><div class="ht"><h2 id="toolTitle">Tools</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div></div><div class="chips" id="toolNav" style="margin-bottom:14px"><button type="button" data-go="c-price">Price a piece</button><button type="button" data-go="c-yield">Rough yield</button><button type="button" data-go="c-wt">Weight estimate</button><button type="button" data-go="c-ri">Critical angle</button><button type="button" data-go="c-be">Break-even</button><button type="button" data-go="c-metal">Metal weight</button><button type="button" data-go="c-ring">Ring blank</button><button type="button" data-go="c-bezel">Bezel length</button><button type="button" data-go="c-lab">Labels</button><button type="button" data-go="c-io">Import &amp; export</button></div>
   <div class="calcs" id="calcs">
@@ -1000,7 +1015,7 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
       <div class="out" data-o="bezel"></div>
     </div>
     <div class="card" id="c-lab">
-      <h3>Labels<button type="button" class="info" data-help="c-lab" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></h3><p class="note">Sheets of labels with a QR code, name, price and SKU: 24 standard or 65 small price labels per A4 page. In market mode, tap <b>Scan</b> and point the phone at a label to add that piece to the sale.</p>
+      <h3>Labels<button type="button" class="info" data-help="c-lab" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></h3><p class="note">Tags and labels with a QR code or barcode, name, price and code: cut-out tags, fold-over tags, standard or small price labels. In market mode, tap <b>Scan</b> and point the phone at a label to add that piece to the sale.</p>
       <div class="row" style="margin:10px 0"><select id="labSel" class="auto" aria-label="What to print labels for"><option value="fin">Finished stones &amp; jewellery</option><option value="all">Everything for sale in stock</option><option value="pick">Choose items…</option></select></div>
       <button class="pri" id="labBtn">Make label sheet (PDF)</button>
     </div>
@@ -1070,7 +1085,7 @@ function bkBanner(){bkOn=true;const st=S.settings,now=Date.now(),D=14*864e5;
   banner(`<span>Your records are only on this ${ONDEV?'phone':'device'}. Make a backup so they’re safe if it’s lost or reset.</span><span class="bkb"><button type="button" class="sm pri" id="bkNow">Back up now</button><button type="button" class="sm ghost" id="bkLater">Not now</button></span>`);b.classList.add('bk');
   $('#bkNow').onclick=()=>backupToDrive();$('#bkLater').onclick=()=>{try{localStorage.setItem('wsBkSnooze',String(Date.now()))}catch(e){}banner('');b.classList.remove('bk')}}
 const loadScript=(()=>{const c={};return u=>c[u]||(c[u]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;const tm=setTimeout(()=>s.onerror(),15000);s.onload=()=>{clearTimeout(tm);ok()};s.onerror=()=>{clearTimeout(tm);s.remove();delete c[u];no(new Error('load'))};document.head.append(s)}))})();
-const ONDEV=location.host==='appassets.androidplatform.net';const JSPDF=[...(ONDEV?['lib/jspdf.umd.min.js']:[]),'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'],QRLIB=[...(ONDEV?['lib/qrcode.min.js']:[]),'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'];
+const ONDEV=location.host==='appassets.androidplatform.net';const JSPDF=[...(ONDEV?['lib/jspdf.umd.min.js']:[]),'https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js','https://unpkg.com/jspdf@4.2.1/dist/jspdf.umd.min.js'],QRLIB=[...(ONDEV?['lib/qrcode.min.js']:[]),'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'];
 const loadAny=async us=>{for(const u of us){try{await loadScript(u);return}catch(e){}}throw new Error('load')};
 
 /* ================= storage ================= */
@@ -1114,7 +1129,7 @@ function pendReplay(){let j=null;try{j=JSON.parse(localStorage.getItem(PENDK)||'
     const a=S[c],x=a.findIndex(o=>o.id===id);if(r){x>=0?a[x]=r:a.push(r);markR(c,id)}else if(x>=0){a.splice(x,1);markDel(c,id)}});
   if(j.s){S.settings={...S.settings,...j.s};dirtyC.add('settings')}pend=j.r||j.c||j.s?{r:j.r||{},c:j.c||{},s:j.s||null}:pend;return true}
 /* writes what changed since the last save, all in one transaction */
-function saveIDB(opt){if(!recsReady&&!(opt&&opt.migrate))return Promise.resolve();
+let fullT=0;function saveIDB(opt){if(!recsReady&&!(opt&&opt.migrate))return Promise.resolve();
   if(!(opt&&opt.migrate)){/* journal first, even if a write is already under way */let ch=false;dirtyC.forEach(c=>{if(c!=='settings'){pend.c[c]=S[c]||[];ch=true}});dirtyR.forEach(([c,id],k)=>{pend.r[k]=byIdFast(c,id)||null;ch=true});dirtyDel.forEach(k=>{pend.r[k]=null;ch=true});
     if(dirtyAll||dirtyC.has('settings')){pend.s=S.settings;ch=true}if(ch)pendWrite()}
   if(stBusy){stAgain=true;return stBusy}
@@ -1132,7 +1147,7 @@ function saveIDB(opt){if(!recsReady&&!(opt&&opt.migrate))return Promise.resolve(
       if(setts)kv.put(S.settings,'settings');
       if(opt&&opt.migrate){kv.put(2,'fmt');[...COLS,'photos'].forEach(c=>kv.delete(c))}})
     .then(()=>{/* written: drop these from the journal unless they've changed again since */if(opt&&opt.migrate)return;Object.keys(jr).forEach(k=>{if(pend.r[k]===jr[k])delete pend.r[k]});Object.keys(jc).forEach(c=>{if(pend.c[c]===jc[c])delete pend.c[c]});if(setts&&pend.s===jS)pend.s=null;pendWrite()})
-    .catch(e=>{back();if(opt&&opt.migrate)throw e;noteErr('Saving records: '+(e&&e.message||e),'store',1);toast('Couldn’t save just now. It will try again in a moment.');setTimeout(()=>saveLocal(true),5000)})
+    .catch(e=>{back();if(opt&&opt.migrate)throw e;const full=isFull(e);noteErr('Saving records: '+(e&&e.message||e),'store',1);if(!full||Date.now()-fullT>60000){fullT=Date.now();toast(full?'Your phone is out of space, so your latest changes are waiting to be saved. Free up some space and they’ll save by themselves.':'Couldn’t save just now. It will try again in a moment.')}setTimeout(()=>saveLocal(true),full?20000:5000)})
     .finally(()=>{stBusy=null;if(stAgain){stAgain=false;saveIDB()}});
   return stBusy}
 /* first start with this version: copies the records into IndexedDB, then leaves only a marker in localStorage */
@@ -1163,7 +1178,8 @@ const PDB=(()=>{let dbp=null;const open=()=>dbp||(dbp=new Promise((ok,no)=>{try{
   const tx=(mode,fn)=>open().then(d=>new Promise((ok,no)=>{const t=d.transaction('photos',mode),st=t.objectStore('photos');const res=fn(st);t.oncomplete=()=>ok(res&&res.result);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error)}));
   const metas=()=>open().then(d=>new Promise((ok,no)=>{const out=[],q=d.transaction('photos').objectStore('photos').openCursor();q.onsuccess=()=>{const c=q.result;if(c){out.push(pMeta(c.value));c.continue()}else ok(out)};q.onerror=()=>no(q.error)}));
   const metasOf=ids=>open().then(d=>new Promise((ok,no)=>{const out=[],st=d.transaction('photos').objectStore('photos');let n=ids.length;if(!n)return ok(out);ids.forEach(id=>{const q=st.get(id);q.onsuccess=()=>{if(q.result)out.push(pMeta(q.result));if(--n===0)ok(out)};q.onerror=()=>{if(--n===0)ok(out)}})}));
-  return{ok:false,metas,metasOf,keys:()=>tx('readonly',st=>st.getAllKeys()),byRef:ref=>tx('readonly',st=>st.index('ref').getAll(ref)),all:()=>tx('readonly',st=>st.getAll()),clear:()=>tx('readwrite',st=>st.clear()),put:p=>tx('readwrite',st=>st.put(p)),putMany:ps=>tx('readwrite',st=>{ps.forEach(p=>st.put(p))}),del:id=>tx('readwrite',st=>st.delete(id))}})();
+  const getMany=ids=>open().then(d=>new Promise((ok,no)=>{const out=[],st=d.transaction('photos').objectStore('photos');let n=ids.length;if(!n)return ok(out);ids.forEach((id,i)=>{const q=st.get(id);q.onsuccess=()=>{if(q.result)out[i]=q.result;if(--n===0)ok(out.filter(Boolean))};q.onerror=()=>{if(--n===0)ok(out.filter(Boolean))}})}));
+  return{ok:false,metas,metasOf,getMany,keys:()=>tx('readonly',st=>st.getAllKeys()),byRef:ref=>tx('readonly',st=>st.index('ref').getAll(ref)),all:()=>tx('readonly',st=>st.getAll()),clear:()=>tx('readwrite',st=>st.clear()),put:p=>tx('readwrite',st=>st.put(p)),putMany:ps=>tx('readwrite',st=>{ps.forEach(p=>st.put(p))}),del:id=>tx('readwrite',st=>st.delete(id))}})();
 /* only a small summary of each photo is kept in memory; the image itself is read when needed */
 const pMeta=p=>({id:p.id,ref:p.ref,kind:p.kind,date:p.date,size:p.size||(p.data||'').length});
 /* Photo summaries are kept with the records, so opening the app never has to read the images themselves.
@@ -1173,7 +1189,9 @@ async function loadPhotosLocal(){try{const keys=await PDB.keys();PDB.ok=true;con
   const known=new Set(S.photos.map(p=>p.id)),miss=keys.filter(k=>!known.has(k));
   if(miss.length){for(let i=0;i<miss.length;i+=50){const ms=await PDB.metasOf(miss.slice(i,i+50));S.photos.push(...ms);ms.forEach(m=>markR('photos',m.id))}saveLocal(true)}}
   catch(e){PDB.ok=false}}
-async function photoSave(p){if(PDB.ok){try{await PDB.put(p);S.photos.push(pMeta(p));markR('photos',p.id);saveSoon();syncMark('photos',p.id);return}catch(e){PDB.ok=false}}S.photos.push(p);saveLocal();syncMark('photos',p.id)}
+const isFull=e=>/Quota|NoSpace|disk|space|full/i.test(String(e&&(e.name+' '+e.message)||e));
+const FULL_MSG='Your phone is out of space, so that wasn’t saved. Free up some space (old photos or videos, unused apps) and try again.';
+async function photoSave(p){if(PDB.ok){try{await PDB.put(p);S.photos.push(pMeta(p));markR('photos',p.id);saveSoon();syncMark('photos',p.id);return}catch(e){if(isFull(e))throw e;PDB.ok=false}}S.photos.push(p);saveLocal();syncMark('photos',p.id)}
 async function photoDel(id){S.photos=S.photos.filter(p=>p.id!==id);markDel('photos',id);saveSoon();syncMark('photos',id,Date.now(),true);if(PDB.ok){try{await PDB.del(id);return}catch(e){}}saveLocal()}
 let svT;const saveSoon=()=>{clearTimeout(svT);svT=setTimeout(()=>saveLocal(true),60)};addEventListener('pagehide',()=>{if(svT){clearTimeout(svT);saveLocal(true)}});
 let savedLen=0;function saveLocal(known){svT=0;if(!known)dirtyAll=true;if(!recsReady)return;if(idbMode){saveIDB();if(LS_MIRROR)try{localStorage.setItem('lapi',JSON.stringify(PDB.ok?{...S,photos:[]}:S))}catch(e){}return}
@@ -1181,6 +1199,8 @@ let savedLen=0;function saveLocal(known){svT=0;if(!known)dirtyAll=true;if(!recsR
 const clean=o=>{const b={...o};delete b.id;delete b._new;Object.keys(b).forEach(k=>b[k]===undefined&&delete b[k]);return b};
 async function put(c,obj){
   const undoPrev=obj.id?byId(c,obj.id):null;
+  /* each new stock movement gets its own stamp, so movements made on two devices can be put together */
+  if(c==='stock'&&Array.isArray(obj.log)&&obj.log.length){const pk=new Set((undoPrev?.log||[]).map(e=>e.t||JSON.stringify(e)));if(obj.log.some(e=>!e.t&&!pk.has(JSON.stringify(e))))obj={...obj,log:obj.log.map(e=>e.t||pk.has(JSON.stringify(e))?e:{...e,t:logT()})}}
   if(!lockBypass&&LOCKC.includes(c)&&(S.settings.locked||[]).length){const old=obj.id&&byId(c,obj.id);if(isLockedDate(obj.date)||isLockedDate(old?.date)){toast('That financial year is locked. Unlock it in Tax time to make changes.');throw new Error('That financial year is locked')}}
   const id=obj.id||uid();const body=clean(obj);body.updated=Date.now();
   if(db){try{await db.collection(c).doc(id).set(body)}catch(e){toast(e.code==='quota_exceeded'?'Storage is full':'Could not save, please try again');throw e}}
@@ -1215,7 +1235,7 @@ const syncOn=()=>!db&&!!(syncCfg&&syncCfg.on&&syncCfg.url&&syncCfg.key)&&!syncOl
 const syncIsDemo=(c,x)=>!!x&&(x.demo||String(x.id||'').startsWith('demo-'));
 function syncMark(c,id,u,del){if(!syncOn()||syncApplying||!id)return;if(!del&&c!=='_settings'&&c!=='photos'&&syncIsDemo(c,byId(c,id)))return;if(String(id).startsWith('demo-'))return;
   syncDirty[c+'|'+id]={u:u||Date.now(),d:del?1:0};syncW(SYNCD,syncDirty);syncSoon(6000)}
-function syncSoon(ms){if(!syncOn())return;clearTimeout(syncT);syncT=setTimeout(()=>syncNow(),ms??6000)}
+let syncNetFails=0;function syncSoon(ms){if(!syncOn())return;clearTimeout(syncT);syncT=setTimeout(()=>syncNow(),ms??6000)}
 /* ---- encryption ---- */
 const sEnc=new TextEncoder(),sDec=new TextDecoder();
 const sB64=u8=>{let s='';for(let i=0;i<u8.length;i+=32768)s+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));return btoa(s)};
@@ -1258,9 +1278,20 @@ async function syncPayload(k,e){const i=k.indexOf('|'),c=k.slice(0,i),id=k.slice
 let syncGet=[],syncInL=[];
 const SYNCL='wsSyncLog';let syncLog=syncJ(SYNCL,[]);
 const syncLbl=(c,x,del)=>c==='_settings'?'Settings':c==='photos'?(del?'Photo removed':'Photo'):(del?'Deleted ':'')+(UNDO_NAMES[c]?undoName(c,1).replace(/^./,ch=>ch.toUpperCase()):'Record')+(x?': '+undoRecName(c,x):'');
-async function syncApply(recs,{keepNewer=true}={}){if(!recs.length)return 0;let n=0;syncApplying=true;
+const logT=()=>Date.now()+'.'+String(100000+Math.floor(Math.random()*900000));
+/* Stock changed on two devices before they synced (a sale on each phone at a market, say): keep the other
+   copy's details and add the movements this copy has that it doesn't, so no sale or purchase is lost. */
+function stockMerge(mine,other){const M=(mine.log||[]).filter(e=>e.t),O=other.log||[];if(!M.length)return null;
+  const ok=new Set(O.filter(e=>e.t).map(e=>e.t)),oT=O.filter(e=>e.t).map(e=>parseFloat(e.t)),floor=O.length>=80&&oT.length?Math.min(...oT):-Infinity;
+  const extra=M.filter(e=>!ok.has(e.t)&&parseFloat(e.t)>floor);if(!extra.length)return null;
+  const qty=Math.max(0,+(num(other.qty)+extra.reduce((a,e)=>a+num(e.q),0)).toFixed(4)),log=[...extra,...O].map((e,i)=>[e,i]).sort((a,b)=>(parseFloat(b[0].t)||0)-(parseFloat(a[0].t)||0)||a[1]-b[1]).map(x=>x[0]).slice(0,80);
+  return{...other,qty,log,thumb:other.thumb||mine.thumb||''}}
+async function syncApply(recs,{keepNewer=true}={}){if(!recs.length)return 0;let n=0,mergedN=0;syncApplying=true;
   let bad=0;
   try{for(const r of recs){try{const i=r.k.indexOf('|'),c=r.k.slice(0,i),id=r.k.slice(i+1),mine=syncDirty[r.k];
+      if(c==='stock'&&!r.d){const loc=byId(c,id);if(loc){const o=await sOpen(r.x);o.id=id;
+          const newer=keepNewer&&mine&&mine.u>r.u,m=newer?stockMerge(o,loc):stockMerge(loc,o);
+          if(m){const u=Math.max(Date.now(),r.u+1,mine?.u||0);m.updated=u;const a=S[c],j=a.findIndex(x=>x.id===id);a[j]=m;markR(c,id);syncDirty[r.k]={u,d:0};mergedN++;n++;syncInL.push(syncLbl(c,m));continue}}}
       if(keepNewer&&mine&&mine.u>r.u)continue;
       if(c==='_settings'){if(r.d)continue;const o=await sOpen(r.x);syncInL.push(syncLbl(c));const keep={};SYNC_LOCAL.forEach(k=>{if(k in S.settings)keep[k]=S.settings[k]});S.settings={...o,...keep,_u:r.u};dirtyC.add('settings');n++;continue}
       if(c==='photos'){if(r.d){if(S.photos.some(p=>p.id===id)){S.photos=S.photos.filter(p=>p.id!==id);markDel('photos',id);try{if(PDB.ok)await PDB.del(id)}catch(e){}n++}continue}
@@ -1271,6 +1302,7 @@ async function syncApply(recs,{keepNewer=true}={}){if(!recs.length)return 0;let 
     catch(e){/* one damaged record mustn't stop the rest */bad++}}}
   finally{syncApplying=false}
   if(bad)noteErr(`Sync: ${bad} record${bad===1?'':'s'} couldn’t be read and ${bad===1?'was':'were'} skipped`,'sync',1);
+  if(mergedN){syncW(SYNCD,syncDirty);syncSoon(1500)}
   if(n){DV++;saveLocal(true);syncW(SYNCP,syncPh);render();calc?.()}return n}
 async function syncPhotos(){while(syncGet.length&&syncOn()){const m=syncGet[0];
     try{const j=await syncCall({op:'getPhoto',token:syncCfg.token,id:m.id});const d=await sOpen(j.x);const p={...m,data:d.data};
@@ -1299,12 +1331,14 @@ async function syncNow(manual){if(!syncOn()||syncBusy||!recsReady)return;if(navi
     const p=await syncPullAll(num(syncCfg.since));
     await syncApply([...back,...p.recs.filter(r=>sent[r.k]!==r.u)]);syncCfg.since=p.seq;
     if(outL.length||syncInL.length){syncLog.unshift({t:Date.now(),o:outL.length,i:syncInL.length,ol:outL.slice(0,5),il:syncInL.slice(0,5)});syncLog=syncLog.slice(0,40);syncW(SYNCL,syncLog)}
-    syncCfg.last=Date.now();syncCfg.err='';if(!syncCfg.checked)syncCfg.checked=Date.now();syncW(SYNCK,syncCfg);syncSet('ok');
+    syncCfg.last=Date.now();syncCfg.err='';syncNetFails=0;if(!syncCfg.checked)syncCfg.checked=Date.now();syncW(SYNCK,syncCfg);syncSet('ok');
     if(Date.now()-num(syncCfg.checked)>30*864e5)setTimeout(()=>syncCheck(),3000);
     if(syncGet.length)syncPhotos();
     if(Object.keys(syncDirty).length)syncSoon(4000);if(manual)toast('Synced')}
-  catch(e){const m=String(e&&e.message||e);noteErr('Sync: '+m,'sync',1);syncCfg.err=/wrong passphrase/.test(m)?'pass':/^net:|abort|fetch|network|load failed/i.test(m)?'net':m==='no database'?'Cloudflare: the worker isn’t linked to its database (Settings → Bindings, name DB)':m;syncW(SYNCK,syncCfg);syncSet(syncCfg.err==='net'?'offline':'error');
-    if(manual||syncCfg.err==='pass')toast(syncCfg.err==='pass'?'Sync stopped: the passphrase doesn’t match your other devices. Check it in Settings → Sync with your other devices':syncCfg.err==='net'?'Couldn’t reach the sync service. It will try again when you’re online':'Sync didn’t work: '+syncCfg.err);
+  catch(e){const m=String(e&&e.message||e),isNet=/^net:|abort|fetch|network|load failed/i.test(m);
+      /* a dropped connection (the app sent to the back mid-send, a weak signal, wi-fi to mobile) is tried again shortly and only noted if it keeps happening */
+      if(isNet){syncNetFails++;if(syncNetFails>=3)noteErr('Sync: '+m+' ('+syncNetFails+' times in a row)','sync',1);if(syncNetFails<=5)setTimeout(()=>{if(document.visibilityState==='visible')syncSoon(0)},15000*syncNetFails)}else noteErr('Sync: '+m,'sync',1);syncCfg.err=/wrong passphrase/.test(m)?'pass':/^net:|abort|fetch|network|load failed/i.test(m)?'net':m==='no database'?'Cloudflare: the worker isn’t linked to its database (Settings → Bindings, name DB)':m;syncW(SYNCK,syncCfg);syncSet(syncCfg.err==='net'?'offline':'error');
+    if(manual||syncCfg.err==='pass')toast(syncCfg.err==='pass'?(syncCfg.code?'Sync stopped: this device’s sync code doesn’t match your other devices. Join again with the code from Settings → Sync with your other devices':'Sync stopped: the passphrase doesn’t match your other devices. Check it in Settings → Sync with your other devices'):syncCfg.err==='net'?'Couldn’t reach the sync service. It will try again when you’re online':'Sync didn’t work: '+syncCfg.err);
     if(syncCfg.err!=='pass')syncSoon(90000)}
   finally{syncBusy=false}}
 /* monthly (and on request): compare every record with the online copy and fix any difference */
@@ -1476,7 +1510,7 @@ async function fillPhotos(el){if(!el)return;const ref=el.dataset.ref,kinds=el.da
   el.innerHTML=ps.map(p=>`<div class="ph"><img src="${p.data}" alt="${esc(p.kind)}" data-big="${p.id}"><span class="k">${esc(p.kind)}</span><button type="button" data-delph="${p.id}" aria-label="Remove photo">×</button></div>`).join('')+
     kinds.map(k=>`<label class="addph">+ ${esc(k)}<input type="file" accept="image/*" data-kind="${esc(k)}"></label>`).join('');
   el.onchange=async e=>{const f=e.target.files?.[0];if(!f)return;toast('Adding photo…');try{const kd=e.target.dataset.kind||'',isR=/Receipt|invoice/i.test(kd),data=isR?await fileToJpeg(f,1600,.7,true):/Certificate/i.test(kd)?await fileToJpeg(f,1600,.75):await fileToJpeg(f);const p={ref,kind:e.target.dataset.kind,data,date:today()};
-    if(db)await db.collection('photos').doc(uid()).set(p);else await photoSave({id:uid(),...p});fillPhotos(el);toast('Photo added')}catch(err){toast('That image could not be read')}};
+    if(db)await db.collection('photos').doc(uid()).set(p);else await photoSave({id:uid(),...p});if(!refUsed(ref))dlgDirty=true;fillPhotos(el);toast('Photo added')}catch(err){toast(isFull(err)?FULL_MSG:'That image could not be read')}};
   el.onclick=async e=>{const d=e.target.dataset.delph;if(d){if(db)await db.collection('photos').doc(d).delete();else await photoDel(d);fillPhotos(el);return}
     const b=e.target.dataset.big;if(b){const p=ps.find(x=>x.id===b);if(p){el.nextElementSibling?.classList.contains('big-img')&&el.nextElementSibling.remove();el.insertAdjacentHTML('afterend',`<img class="big-img" src="${p.data}" alt="">`);el.nextElementSibling.onclick=function(){this.remove()}}}};
 }
@@ -1498,10 +1532,15 @@ async function firstPhoto(ref){const p=await getPhotos(ref);return p[0]?.data}
 /* ================= dialog & forms ================= */
 const dlg=$('#dlg');let dlgDirty=false;
 /* typing in a form and then closing it (Close, Back or Esc) asks first, so work isn't lost by accident */
-const dlgMayClose=()=>!dlgDirty||!$('#dFoot .pri,#dFoot #dSave,#dSave')||confirm('Close without saving? What you’ve typed will be lost.');
+const dlgMayClose=()=>!dlgDirty||!$('#dFoot .pri,#dFoot #dSave,#dSave')||confirm('Close without saving? What you’ve entered, including any photos, will be lost.');
 $('#dBody').addEventListener('input',e=>{if(e.isTrusted&&e.target.matches('input:not([type=file]):not([type=checkbox]):not([type=radio]),textarea'))dlgDirty=true},true);
-$('#dClose').onclick=()=>{if(dlgMayClose())dlg.close()};dlg.addEventListener('cancel',e=>{if(!dlgMayClose())e.preventDefault()});dlg.addEventListener('close',()=>{const t=$('#toast');if(t.parentNode===dlg){document.body.append(t);t.classList.remove('indlg')}});
-let dlgCleanup=null;function openDlg(title,body,foot){dlgDirty=false;if(dlgCleanup){const f=dlgCleanup;dlgCleanup=null;f()}$('#dTitle').textContent=title;$('#dBody').innerHTML=body;$('#dFoot').innerHTML=foot||'';$('#dform').onsubmit=e=>e.preventDefault();$('#dBody').oninput=null;$('#dBody').onchange=null;$('#dBody').onclick=null;if(!dlg.open){dlg.showModal();dlg.focus()}$('#dBody').scrollTop=0;dlg.scrollTop=0;$$('#dBody .photos').forEach(fillPhotos)}
+$('#dClose').onclick=()=>{if(dlgMayClose())dlg.close()};dlg.addEventListener('cancel',e=>{if(!dlgMayClose())e.preventDefault()});/* photos added to a new form that was never saved belong to nothing: remove them a little after the form goes */
+const refUsed=ref=>COLS.some(c=>(S[c]||[]).some(x=>x.id===ref||x.rcptRef===ref||x.grp===ref));
+function dlgPhotoRefs(){return[...document.querySelectorAll('#dBody .photos[data-ref]')].map(e=>e.dataset.ref).filter(Boolean)}
+function dropOrphans(refs){if(!refs.length)return;setTimeout(async()=>{for(const r of refs){if(refUsed(r)||dlg.open&&document.querySelector(`#dBody .photos[data-ref="${CSS.escape(r)}"]`))continue;
+  for(const ph of S.photos.filter(x=>x.ref===r&&x.date===today()))try{await photoDel(ph.id)}catch(e){}}},4000)}
+dlg.addEventListener('close',()=>{dropOrphans(dlgPhotoRefs());const t=$('#toast');if(t.parentNode===dlg){document.body.append(t);t.classList.remove('indlg')}});
+let dlgCleanup=null;function openDlg(title,body,foot){if(dlg.open)dropOrphans(dlgPhotoRefs());dlgDirty=false;if(dlgCleanup){const f=dlgCleanup;dlgCleanup=null;f()}$('#dTitle').textContent=title;$('#dBody').innerHTML=body;$('#dFoot').innerHTML=foot||'';$('#dform').onsubmit=e=>e.preventDefault();$('#dBody').oninput=null;$('#dBody').onchange=null;$('#dBody').onclick=null;if(!dlg.open){dlg.showModal();dlg.focus()}$('#dBody').scrollTop=0;dlg.scrollTop=0;$$('#dBody .photos').forEach(fillPhotos)}
 const opt=(list,val)=>list.map(o=>{const[a,b]=Array.isArray(o)?o:[o,o];return `<option value="${esc(a)}" ${String(a)===String(val??'')?'selected':''}>${esc(b)}</option>`}).join('');
 function field(f,v){
   const val=v??f.def??'';const cls=`${f.full?'full':''}`;const only=f.only?` data-only="${f.only}"`:'';const hint=f.hintHTML?' '+f.hintHTML:f.hint?` <small>${esc(f.hint)}</small>`:'';
@@ -1556,13 +1595,13 @@ const onAppr=()=>{const s=new Set();S.jobs.filter(j=>j.kind==='appr'&&j.status==
 const ICON={home:'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',stock:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',sales:'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   jobs:'M14 7l3-3 3 3-3 3zM15.5 8.5L5 19l-1 1M8 4l3 3-6 6-3-3z',customers:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 20a5 5 0 0 0-4-5',designs:'M6 4h12l4 6-10 11L2 10zM2 10h20M9 4l3 6 3-6M12 21l-3-11M12 21l3-11',
   money:'M4 20V10M10 20V4M16 20v-7M22 20H2',tools:'M5 3h14v18H5zM8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v6'};
-Object.assign(ICON,{tax:'M6 3h9l4 4v14H6zM14 3v5h5M9 12h6M9 16h6M9 8h2',star:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',cal:'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5M8 14h2M12 14h2M16 14h2M8 17h2M12 17h2',pen:'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3',equip:'M15 4a5 5 0 0 0-4.6 6.9L3 18.3 5.7 21l7.4-7.4A5 5 0 0 0 20 9l-3 1-2-2 1-3z',ring:'M12 9a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM9 3h6l-3 6z',metal:'M3 18h18l-2-5H5zM6 13l1.5-4h9l1.5 4',market:'M3 9l2-5h14l2 5M3 9h18v1a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM5 12v8h14v-8'});
+Object.assign(ICON,{book:'M4 4h6a3 3 0 0 1 2 1 3 3 0 0 1 2-1h6v15h-6a2 2 0 0 0-2 2 2 2 0 0 0-2-2H4zM12 5v16',tax:'M6 3h9l4 4v14H6zM14 3v5h5M9 12h6M9 16h6M9 8h2',star:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',cal:'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5M8 14h2M12 14h2M16 14h2M8 17h2M12 17h2',pen:'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3',equip:'M15 4a5 5 0 0 0-4.6 6.9L3 18.3 5.7 21l7.4-7.4A5 5 0 0 0 20 9l-3 1-2-2 1-3z',ring:'M12 9a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM9 3h6l-3 6z',metal:'M3 18h18l-2-5H5zM6 13l1.5-4h9l1.5 4',market:'M3 9l2-5h14l2 5M3 9h18v1a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM5 12v8h14v-8'});
 const WS={lap:{l:'Lapidary',s:'Lapidary',items:[['lap','Overview','home'],['lap-stock','Rough','designs'],['lap-equip','Equipment','equip'],['lap-designs','Designs','pen'],['lap-jobs','Cutting jobs','jobs'],['lap-suppliers','Suppliers','customers'],['lap-tools','Tools','tools']]},
   silver:{l:'Silversmithing',s:'Silver',items:[['silver','Overview','home'],['silver-stock','Jewellery','ring'],['silver-metal','Metals & findings','metal'],['silver-equip','Equipment','equip'],['silver-designs','Designs','pen'],['silver-jobs','Commissions & repairs','jobs'],['silver-suppliers','Suppliers','customers'],['silver-tools','Tools','tools']]},
-  biz:{l:'Business',s:'Business',items:[['home','Overview','home'],['sales','Sales','sales'],['market','Market mode','market'],['calendar','Calendar','cal'],['jobs','Jobs & approvals','jobs'],['customers','Contacts','customers'],['money','Money','money'],['wishlist','Wish list','star'],['taxtime','Tax time','tax'],['tools','Tools','tools']]}};
+  biz:{l:'Business',s:'Business',items:[['home','Overview','home'],['sales','Sales','sales'],['market','Market mode','market'],['calendar','Calendar','cal'],['jobs','Jobs & approvals','jobs'],['customers','Contacts','customers'],['money','Money','money'],['wishlist','Wish list','star'],['taxtime','Tax time','tax'],['tools','Tools','tools'],['book','Guide book','book']]}};
 const RT={lap:['lap','lap'],'lap-stock':['lap','stock','stone'],'lap-equip':['lap','stock','equip'],'lap-designs':['lap','designs'],'lap-jobs':['lap','jobs'],'lap-tools':['lap','tools'],'lap-suppliers':['lap','guide'],
   silver:['silver','silver'],'silver-stock':['silver','stock','jewel'],'silver-metal':['silver','stock','metal'],'silver-equip':['silver','stock','equip'],'silver-designs':['silver','designs'],'silver-jobs':['silver','jobs'],'silver-tools':['silver','tools'],'silver-suppliers':['silver','guide'],'silver-stones':['silver','stock','stone'],
-  home:['biz','home'],sales:['biz','sales'],market:['biz','market'],calendar:['biz','calendar'],jobs:['biz','jobs'],customers:['biz','customers'],money:['biz','money'],wishlist:['biz','wishlist'],taxtime:['biz','taxtime'],tools:['biz','tools']};
+  home:['biz','home'],book:['biz','book'],sales:['biz','sales'],market:['biz','market'],calendar:['biz','calendar'],jobs:['biz','jobs'],customers:['biz','customers'],money:['biz','money'],wishlist:['biz','wishlist'],taxtime:['biz','taxtime'],tools:['biz','tools']};
 let ws='biz';
 const SILVT=['Commission','Enamelling','Repair','Resize','Enamel repair','Stone setting','Engraving','Restoration','Remodel','Cleaning & polish'];
 const areaFor=(x,w)=>!x.area||x.area==='Both'||x.area===(w==='silver'?'Silversmithing':'Lapidary');
@@ -1705,7 +1744,7 @@ function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;
     extra:`${compBlock}<h3 style="margin:18px 0 4px">${cat==='stone'?'Photos &amp; certificates':'Photos'}</h3>${photoBlock(rec.id,cat==='stone'?'Photo,Certificate,Receipt':jw?'Photo':'Photo,Receipt')}`,
     another:isNew?()=>stockEdit(null,cat):null,
     onDel:isNew?null:()=>cat==='equip'&&!rec.disp&&!['Consumable','Polish / compound'].includes(rec.kind)?equipGoneAsk(rec):del('stock',rec.id,rec.name),
-    save:async o0=>{const{buy,abn,pay,gstIn,shipIn,...o}=o0;const shp=Math.max(0,num(shipIn));if(jw)readComps();const n={...rec,...o,cat};
+    save:async o0=>{const{buy,abn,pay,gstIn,shipIn,...o}=o0;const shp=Math.max(0,num(shipIn));if(jw)readComps();const n={...rec,...o,cat};{const now=byId('stock',rec.id);if(now&&now.thumb)n.thumb=now.thumb}
       if(cat==='stone'&&n.from&&num(n.used)>0){const p=byId('stock',n.from),had=num(p?.qty)+(rec.from===n.from?num(rec.used):0);if(p&&num(n.used)>had+1e-9&&!confirm(`You’ve only got ${fmtN(had)} ${p.unit||''} of ${p.name}. Use ${fmtN(num(n.used))} ${p.unit||''} anyway? The rough will go down to 0.`))return false}if(isNew)n.sku=nextSku();
       if(jw)n.comps=comps.filter(c=>c.item&&num(c.qty)>0).map(c=>{const x=byId('stock',c.item);return{item:c.item,qty:num(c.qty),cost:x?num(x.cost):num(c.cost),name:x?.name||c.name||'',unit:x?.unit||c.unit||'',cat:x?.cat||c.cat||''}});
       recost(n);
@@ -2923,16 +2962,22 @@ function openSettings(){const H=(id,t)=>({k:'_'+id,t:'html',full:1,html:`<h3 cla
    <h3 class="seth" id="setBack">Backup</h3><p class="note">Keep a copy of all your records and photos somewhere safe, or restore one. <span id="bSize"></span></p>
    <div class="row"><button type="button" class="pri" id="bDrive">Back up to Google Drive</button><button type="button" id="bDl">Download backup</button><button type="button" id="bCopy">Copy records only</button><label class="btn" style="display:inline-flex;align-items:center">Restore from file<input type="file" id="bFile" accept=".json,application/json" hidden></label></div>
    ${autoBkOK()?`<label class="check" style="margin-top:12px"><input type="checkbox" id="bAuto" ${S.settings.autoBk===false?'':'checked'}> Save a backup on this phone every week</label><p class="note" style="margin:4px 0 0" id="bAutoNote">${autoBkNote()}</p>`:''}
-   <h3 class="seth" id="setAbout">About &amp; privacy</h3><div id="aboutSet"></div>`});
+   <h3 class="seth" id="setGuide">Guide book</h3><p class="note">How everything in the app works, chapter by chapter, with a search.</p><div class="row"><button type="button" id="gbSet">Open the guide book</button></div>
+   <h3 class="seth" id="setAbout">About &amp; privacy</h3><div id="aboutSet"></div>`});if($('#gbSet'))$('#gbSet').onclick=()=>{dlg.close();gbGo(null)};
   bindPrefs();bindLogo();bindLock();bindSq();bindAbout();const data=backupJSON;
   if(!db){const n=S.photos.length,mb=S.photos.reduce((a,p)=>a+(p.size||(p.data||'').length)*.75,0)/1048576;const rec=((localStorage.getItem('lapi')||'').length*2)/1048576;$('#bSize').textContent=(n?`You have ${n} photo${n===1?'':'s'} using ${mb<0.1?'under 0.1':mb.toFixed(1)} MB. `:'')+(idbMode?'Your records are kept in the app’s own database, with room for many years.':PDB.ok?`Your records use ${rec<0.1?'under 0.1':rec.toFixed(1)} MB of about 10 MB available${rec>7?'. That’s getting full: back up, then delete old bank statement lines you no longer need':''}.`:'')}
   const mark=()=>putSettings({lastBackup:Date.now()});
-  $('#bDrive').onclick=()=>backupToDrive();$('#undoOpen').onclick=()=>undoList();if($('#sySet'))$('#sySet').onclick=()=>syncSetup();if($('#sySync'))$('#sySync').onclick=()=>syncNow(true);if($('#syMore'))$('#syMore').onclick=()=>syncDetails();if($('#syAdd'))$('#syAdd').onclick=()=>syncShowCode();if($('#bAuto'))$('#bAuto').onchange=async e=>{await putSettings({autoBk:e.target.checked});if(e.target.checked){await autoBackup(true)}$('#bAutoNote').textContent=autoBkNote()};$('#bDl').onclick=async()=>{toast('Preparing backup…');if(await saveFile(`${appName()} backup ${today()}.json`,await data()))mark()};$('#bCopy').onclick=async()=>{if(await copyText(await data(false))){mark();setTimeout(()=>toast('Copied (records only: photos are too big to copy)'),1200)}};
-  $('#bFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;let j;try{j=JSON.parse(await f.text())}catch(err){toast('That file is not a backup');return}
-    toast('Restoring…');for(const c of COLS)for(const r of (j[c]||[]))await put(c,r);
-    if(Array.isArray(j.photos)&&j.photos.length){if(db){for(const p of j.photos){const{id,...b}=p;try{await db.collection('photos').doc(id||uid()).set(b)}catch(e){}}}else{const have=new Set(S.photos.map(p=>p.id)),add=j.photos.filter(p=>p.id&&!have.has(p.id));add.forEach(p=>syncMark('photos',p.id));if(PDB.ok){try{await PDB.putMany(add);S.photos.push(...add.map(pMeta))}catch(e){S.photos.push(...add);saveLocal()}}else{S.photos.push(...add);saveLocal()}}}
-    if(j.settings)await putSettings(j.settings);dlg.close();toast(`Backup restored${j.photos?.length?` with ${j.photos.length} photo${j.photos.length===1?'':'s'}`:''}`)}}
+  $('#bDrive').onclick=()=>backupToDrive();$('#undoOpen').onclick=()=>undoList();if($('#sySet'))$('#sySet').onclick=()=>syncSetup();if($('#sySync'))$('#sySync').onclick=()=>syncNow(true);if($('#syMore'))$('#syMore').onclick=()=>syncDetails();if($('#syAdd'))$('#syAdd').onclick=()=>syncShowCode();if($('#bAuto'))$('#bAuto').onchange=async e=>{await putSettings({autoBk:e.target.checked});if(e.target.checked){await autoBackup(true)}$('#bAutoNote').textContent=autoBkNote()};$('#bDl').onclick=async()=>{toast('Preparing backup…');const nm=`${appName()} backup ${today()}.json`;try{if(window.AndroidBridge&&AndroidBridge.fileStart){const where=await bridgeWrite(nm,'application/json','',w=>backupWrite(true,w));if(where==='error'){toast('Could not save the backup');return}toast('Saved to '+where);mark();return}
+      if(await saveFile(nm,window.claude?.use?await data():await backupBlob()))mark()}catch(e){toast('Couldn’t prepare the backup')}};$('#bCopy').onclick=async()=>{if(await copyText(await data(false))){mark();setTimeout(()=>toast('Copied (records only: photos are too big to copy)'),1200)}};
+  $('#bFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;toast('Restoring…');let have=null;
+    const addPh=async ph=>{if(db){for(const p of ph){const{id,...b}=p;try{await db.collection('photos').doc(id||uid()).set(b)}catch(e){}}return}
+      have=have||new Set(S.photos.map(p=>p.id));const add=ph.filter(p=>p.id&&!have.has(p.id));add.forEach(p=>{have.add(p.id);syncMark('photos',p.id)});if(!add.length)return;
+      if(PDB.ok){try{await PDB.putMany(add);S.photos.push(...add.map(pMeta));markR('photos',add[0].id);add.forEach(p=>markR('photos',p.id));saveSoon();return}catch(e){}}S.photos.push(...add);saveLocal()};
+    let j;try{j=await readBackup(f,addPh)}catch(err){toast('That file is not a backup');return}
+    for(const c of COLS)for(const r of (j[c]||[]))await put(c,r);
+    if(j.settings)await putSettings(j.settings);dlg.close();toast(`Backup restored${j._phN?` with ${j._phN} photo${j._phN===1?'':'s'}`:''}`)}}
 $('#setBtn').onclick=openSettings;$('#setBtn2').onclick=openSettings;
+{let t;$('#bkQ').addEventListener('input',e=>{clearTimeout(t);t=setTimeout(()=>{gbQ=e.target.value;if(!gbQ.trim())gbOpen=gbOpen||null;renderBook()},150)})}
 
 /* ================= ORDERS: one invoice, several items ================= */
 const ordLines=g=>S.ledger.filter(x=>x.grp===g).sort((a,b)=>num(a.oIdx)-num(b.oIdx));
@@ -3026,32 +3071,44 @@ function shopJunk(t){let k=t.trim().split(/\s+/);const MEAS=/^\d+(?:[.,]\d+)?\s?
   while(k.length>1){const a=k[0],L=a.replace(/[^A-Za-z]/g,''),n=k[1];
     if((/^[1Il|]$/.test(a)&&/^[a-z]/.test(n))||(!L&&!/\d/.test(a))||(a.length<=3&&/[^A-Za-z0-9]/.test(a))||(L.length===1&&a.length<=2)
       ||(a.length<=3&&!MEAS.test(a)&&MEAS.test(n)) /* bits of a product photo before "1.8mm …" */
+      ||(/^\d{1,4}$/.test(a)&&/^[^A-Za-z0-9(#]+$/.test(n)) /* "233 =": photo specks read as a number and a symbol */
       ||(/^[A-Za-z]{2}$/.test(a)&&/^[A-Z][a-z]{2,}/.test(n)&&!/^(UV|AA|AB|EU|UK|US|XL|XS|No|Mr|Ms|Dr|St|Mt)$/.test(a)))k.shift();else break}
   return k.join(' ').replace(/^[^A-Za-z0-9(#]+/,'').replace(/[^A-Za-z0-9)\]%"']+$/,'').trim()}
 function parseShopReceipt(T){if(!/^\s*receipt\s*$/im.test(T)||!/order\s*#\s*\d{3,}/i.test(T)||!/^\s*subtotal\b/im.test(T))return null;
   const L=T.split('\n').map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean);let i=L.findIndex(l=>/order\s*#\s*\d{3,}/i.test(l));const end=L.findIndex((l,j)=>j>i&&/^subtotal\b/i.test(l));if(i<0||end<0)return null;
   const AM=/^(.*?)\s*(?:(USD|AUD|CAD|NZD|EUR|GBP|US|A)\s?\$?|\$)\s?(\d[\d,]*(?:[.,]\d{1,2})?)\s*$/i,AM2=/^(.*?[A-Za-z)\]].*?)\s+([3S8s§]?)(\d{1,4}\.\d{2})\s*$/,items=[];let cur=null,cy='';
   const amt=v=>{let t=v.replace(/,(?=\d{3}\b)/g,'');if(/,\d{2}$/.test(t))t=t.replace(/,(\d{2})$/,'.$1');if(!/\./.test(t)&&t.length>=3)t=t.slice(0,-2)+'.'+t.slice(-2);return parseFloat(t)||0};
+  /* Each item is a block: name lines, a variant line ("6mm [GNQ3]"), maybe "Refunded", maybe "×3". The price sits level
+     with the middle of the block, so after the price line there are about as many lines as before it. */
+  const isVar=t=>/^\d/.test(t)||/^[a-z]/.test(t)||/\[[A-Z0-9]{2,8}[\])]/.test(t)&&!/^[A-Z][a-z]+ [A-Z][a-z]/.test(t)||/ · /.test(t);
   const close=()=>{if(cur&&cur.amt>0&&cur.name.length){let nl=cur.name.slice();if(!cur.vr&&nl.length>1&&!/(?:[-–(,&]\s*\S?|\b(?:by|the|and|for|with|of|in))$/i.test(nl[0])){const rest=nl.slice(1).join(' ');if(/^[\d(]|^[a-z]|\/|×/.test(rest)){nl=[nl[0]];cur.vr=rest}}
-    const tidy=s=>s.replace(/\s+/g,' ').replace(/\b[il](?=mm\b)/g,'1').replace(/(\d)(grams?|metres?|meters?|carats?)\b/gi,'$1 $2').replace(/ \/(?=\S)|(?<=\S)\/ /g,' / ').replace(/ -(?=[A-Z]\b)/g,' - ').trim();
-    const nm=tidy(nl.join(' ').replace(/\s+-\s*$/,'')),q=cur.qty||1;items.push({desc:(nm+(cur.vr?' – '+tidy(cur.vr):'')).slice(0,120),qty:q,each:+(cur.amt/q).toFixed(4),amt:cur.amt,alt:cur.alt,qu:cur.qu,...(cur.qu?{chk:'quantity'}:{})})}cur=null};
+    const tidy=s=>s.replace(/\s+/g,' ').replace(/\b[il](?=mm\b)/g,'1').replace(/(\d)(grams?|metres?|meters?|carats?)\b/gi,'$1 $2').replace(/ \/(?=\S)|(?<=\S)\/ /g,' / ').replace(/ -(?=[A-Z]\b)/g,' - ').replace(/\[([A-Z0-9]{2,8})\)/g,'[$1]').replace(/\s*[-–·]\s*$/,'').trim();
+    const nm=tidy(nl.join(' ').replace(/\s+-\s*$/,'')),q=cur.qty||1;(cur.ref?refunded:items).push({desc:(nm+(cur.vr?' – '+tidy(cur.vr):'')).slice(0,120),qty:q,each:+(cur.amt/q).toFixed(4),amt:cur.amt,alt:cur.alt,qu:cur.qu,...(cur.qu?{chk:'quantity'}:{})})}cur=null};
+  const NEW=()=>({name:[],vr:'',amt:null,qty:1,before:0,after:0,alone:false,ref:false,qd:0});
+  const add=t=>{if(cur.vr){cur.vr+=' '+t;return}const prev=cur.name[cur.name.length-1]||'',open=(prev.match(/\(/g)||[]).length>(prev.match(/\)/g)||[]).length||/[-–(,&]$/.test(prev)||/\s[-–]\s*[A-Za-z]{1,2}$/.test(prev);
+    if(cur.name.length&&!open&&isVar(t))cur.vr=t;else cur.name.push(t)};
+  const refOf=t=>{if(/\brefunded\b/i.test(t)){cur&&(cur.ref=true);return t.replace(/\s*[-–·•]?\s*\brefunded\b\s*/i,' ').trim()}return t};
+  const refunded=[];
   for(const raw of L.slice(i+1,end)){const l=raw.replace(/\b([A-Z]{1,3}\$?)\s?O(?=[.,]\d\d\b)/g,'$10').replace(/\$\s?O(?=[.,]\d\d\b)/g,'$0');
     const q=/^(?:\S{1,4}\s+){0,2}[x×X«*]\s?(\d{1,3})$/.exec(l);if(q){if(cur&&cur.amt!=null){cur.qty=+q[1];cur.qd=1}continue}
     if(/^(?:\S{1,4}\s+){0,2}[x×X«*]\s?[^\s\d]$/.test(l)&&cur&&cur.amt!=null&&!cur.qd){cur.qu=1;cur.qd=1;continue} /* "×?": a quantity that couldn't be read */
-    let a=AM.exec(l);if(!a){const b=AM2.exec(l);if(b){const s=/^[S§]$/i.test(b[2]);a=[b[0],b[1],'',s?b[3]:b[2]+b[3]];if(b[2]&&!s)a.alt=parseFloat(b[3])}}if(a){if(cur&&cur.amt!=null)close();if(!cur)cur={name:[],amt:null,qty:1,vr:''};const pre=shopJunk(a[1]);if(pre)cur.name.push(pre);cur.amt=amt(a[3]);cur.alt=a.alt;if(a[2]&&/^(USD|US)$/i.test(a[2]))cy='USD';else if(a[2]&&/^(CAD|NZD|EUR|GBP)$/i.test(a[2]))cy=a[2].toUpperCase();continue}
-    const t=shopJunk(l);if(!t||!/[A-Za-z0-9]{3}/.test(t))continue;
-    if(!cur){cur={name:[t],amt:null,qty:1,vr:''};continue}
-    if(cur.amt==null){cur.name.push(t);continue}
-    if(!cur.vr&&!cur.qd&&/^[A-Z][a-z]/.test(t)&&!/[\d\/]/.test(t)&&t.length<=30&&cur.name.length&&!/[.)]$/.test(cur.name[cur.name.length-1])){cur.name.push(t);cur.qd=0;continue} /* a name that wraps onto the next line */
-    if(!cur.vr&&!cur.qd&&(/^[\d(]/.test(t)||/^[a-z]/.test(t)||t.length<=12)){cur.vr=t;continue}
-    close();cur={name:[t],amt:null,qty:1,vr:''}}
+    let a=AM.exec(l);if(!a){const b=AM2.exec(l);if(b){const s=/^[S§]$/i.test(b[2]);a=[b[0],b[1],'',s?b[3]:b[2]+b[3]];if(b[2]&&!s)a.alt=parseFloat(b[3])}}
+    if(a){if(cur&&cur.amt!=null)close();if(!cur)cur=NEW();const pre=refOf(shopJunk(a[1]));if(pre&&/[A-Za-z0-9]{2}/.test(pre))add(pre);else cur.alone=true;cur.amt=amt(a[3]);cur.alt=a.alt;
+      if(a[2]&&/^(USD|US)$/i.test(a[2]))cy='USD';else if(a[2]&&/^(CAD|NZD|EUR|GBP)$/i.test(a[2]))cy=a[2].toUpperCase();continue}
+    if(/^\W*refunded\W*$/i.test(l)){if(cur)cur.ref=true;continue}
+    let t=shopJunk(l);if(!t||!/[A-Za-z0-9]{3}/.test(t))continue;
+    if(!cur){cur=NEW();t=refOf(t);if(t){cur.name.push(t);cur.before++}continue}
+    if(cur.amt==null){t=refOf(t);if(t){add(t);cur.before++}continue}
+    const ended=cur.qd||(cur.alone&&(cur.vr||cur.name.length>=2))||cur.after>=Math.max(1,cur.before);
+    if(!ended){t=refOf(t);if(t){add(t);cur.after++}continue}
+    close();cur=NEW();t=refOf(t);if(t){cur.name.push(t);cur.before++}}
   close();{/* a "$" read as 3, S or 8 makes one price far too big: the subtotal shows which */
     const sl=L.find(l=>/^subtotal\b/i.test(l)),sm=sl&&/(\d[\d,]*[.,]\d{2})\s*$/.exec(sl),sub=sm?amt(sm[1]):0;
-    if(sub){const tot=items.reduce((a,x)=>a+x.amt,0);if(Math.abs(tot-sub)>0.015){const f=items.find(x=>x.alt!=null&&Math.abs(tot-x.amt+x.alt-sub)<0.015);if(f){f.amt=f.alt;f.each=+(f.alt/f.qty).toFixed(4);f.chk='price'}}}
-    items.forEach(x=>{delete x.amt;delete x.alt})}
+    if(sub){const all=[...items,...refunded],tot=all.reduce((a,x)=>a+x.amt,0);if(Math.abs(tot-sub)>0.015){const f=all.find(x=>x.alt!=null&&Math.abs(tot-x.amt+x.alt-sub)<0.015);if(f){f.amt=f.alt;f.each=+(f.alt/f.qty).toFixed(4);f.chk='price'}}}
+    var refAmt=+refunded.reduce((a,x)=>a+x.amt,0).toFixed(2);[...items,...refunded].forEach(x=>{delete x.amt;delete x.alt})}
   let pay=0,payBy='';{const pm=L.findIndex(l=>/^payment method/i.test(l));if(pm>=0)for(const l of L.slice(pm+1,pm+5)){if(!payBy&&/pay\s?pal|shop\s?pay|afterpay|apple\s?pay|google\s?pay|zip\s?pay/i.test(l))payBy='PayPal / online';const mm=/\$\s?(\d[\d,]*[.,]\d{2})\s*$/.exec(l);if(mm&&!pay)pay=amt(mm[1])}}
   const st=L.findIndex(l=>/^store$/i.test(l));let store='';if(st>=0&&L[st+1]){let k=L[st+1].split(' ').map(t=>t.replace(/[~"“”‘’(){}|\\[\]]/g,'')).filter(Boolean);while(k.length>2&&(/^[A-Z]{1,4}$/.test(k[0])||/^[A-Za-z]$/.test(k[0])||!/[A-Za-z]{2}/.test(k[0])))k.shift();store=shopJunk(k.join(' '))}
-  return items.length?{items,cur:cy,store,pay,payBy}:null}
+  return items.length||refunded.length?{items,refunded:refunded.map(r=>({desc:r.desc,qty:r.qty})),refAmt,cur:cy,store,pay,payBy}:null}
 function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:0,ref:'',abn:'',date:'',first:''};const T=String(text||'').replace(/\r/g,'').replace(/\b(USD|AUD|CAD|NZD|EUR|GBP)\s?(\$?)\s?O(?=[.,]\d\d\b)/g,'$1 $20').replace(/\b(USD|AUD|CAD|NZD|EUR|GBP)(?=\$?\d)/g,'$1 ');
   {const f=T.split('\n').map(l=>l.trim().split(/\s{3,}/)[0].replace(/\b(tax\s+invoice|invoice|receipt|order\s+confirmation)\b.*$/gi,'').replace(/\s+/g,' ').trim()).find(l=>/[a-z]{3}/i.test(l)&&!/\d{3}|@|www\.|http|abn|page|^(item|qty|description|product|date|bill|ship|sold)\b/i.test(l));if(f&&f.length<=60)out.first=f}
   const ab=T.match(/A\.?B\.?N\.?[:\s]*((?:\d\s*){11})/i);if(ab&&abnOK(ab[1]))out.abn=fmtABN(ab[1]);
@@ -3100,6 +3157,10 @@ function parseInvoice(text){const out={items:[],ship:0,disc:0,total:0,sub:0,gst:
     if(!(each>0))continue;out.items.push({desc:desc.slice(0,120),qty,each});wrapOK=true}
   const lo=parseLocInvoice(T);if(lo){out.items=lo.items;out.refunded=lo.refunded}
   const sr=!lo&&parseShopReceipt(T);if(sr){out.items=sr.items;if(sr.cur)out.cur=sr.cur;if(sr.store)out.store=sr.store;if(sr.pay)out.payAmt=sr.pay;if(sr.payBy)out.payBy=sr.payBy;out.shop=1;
+    /* items the shop refunded are left out; the subtotal, tax and payment shown still include them */
+    if(sr.refunded&&sr.refunded.length){out.refunded=sr.refunded;const ra=num(sr.refAmt);if(out.sub)out.sub=+(out.sub-ra).toFixed(2);
+      if(out.refund&&out.gst&&!out.gstIn){const rg=+(out.refund-ra).toFixed(2);if(rg>0&&rg<=ra*0.25)out.gst=+(out.gst-rg).toFixed(2)}
+      if(out.total&&out.refund&&out.payAmt&&rcEq(out.payAmt-out.refund,out.total))out.payAmt=out.total;else if(out.total&&out.payAmt>out.total)out.payAmt=out.total}
     /* a screenshot often stops before the Total line: subtotal and shipping still give it */
     if(!out.total&&out.sub)out.total=Math.round((out.sub+num(out.ship)-num(out.disc))*100)/100}
   return out}
@@ -3297,36 +3358,42 @@ window.addEventListener('unhandledrejection',e=>noteErr(e.reason?.message||e.rea
 const errLog=()=>{try{return JSON.parse(localStorage.getItem(ERRK)||'[]')}catch(e){return[]}};
 /* ================= ABOUT, PRIVACY & ERASE ================= */
 /* ---- what's new: add an entry at the top for each update ---- */
-const BUILD='25 Nov 17:43';
+const BUILD='06 Dec 11:40';
 const CHANGES=[
- {v:'3.1',d:'2026-11-24',new:['<b>Use Workshop on your computer too, kept in step with your phone.</b> Open the Workshop website on your computer and install it as an app (the install icon at the right of the address bar). Then turn on <b>Settings → Sync with your other devices</b> on both: changes on one show up on the other, and each still works without the internet.',
-  '<b>Smoother on the phone.</b> The top of the screen tucks away as you scroll down a list and comes back when you scroll up. Pip steps aside while you scroll. Stock filters sit behind one <b>Filters</b> button, which shows how many are on. Buttons and tick boxes are easier to tap, and number boxes open the number keypad with the old number ready to type over.',
+ {v:'3.2.1',d:'2026-12-06',fixed:['Jewellery and stock photos now show in the list for every item you add, not just the first few. Items that were left without a picture get theirs back by themselves the next time the list opens.',
+   'If the connection drops while the app is syncing (for example when you switch away from the app mid-send), it now tries again by itself within seconds instead of waiting for the next round, and no longer fills the error list with these.',
+   'Two phones selling the same piece before they sync (at a market, say) now both take it off your stock. Before, only one sale came off the count.',
+   'Backups of any size now work, even after years of receipt photos. They’re written and read back a piece at a time instead of all at once, so a big backup no longer runs the phone out of memory. Older backups still restore as before.',
+   'If your phone runs out of space, the app now says so instead of saying a photo couldn’t be read, and your latest changes save by themselves once there’s room again.',
+   'A photo added to a new job, item, expense or order that you then close without saving is cleared away, instead of taking up space. Closing such a form now asks first.']},
+ {v:'3.2',d:'2026-12-01',new:['<b>Guide book.</b> Everything the app does, chapter by chapter, with a search: Business → <b>Guide book</b>, or Settings → Guide book. Each ⓘ explanation also has a <b>More in the guide book</b> button that opens the matching section.'],
+  fixed:['Shop app receipts read better: items whose price sits beside the middle of a long name no longer run into the next item, refunded items are left out (and listed), and the total is what you actually paid after the refund.',
+   'The part that makes PDFs (invoices, labels, consignment sheets, the tax pack) is updated to its latest version, which includes security fixes.']},
+ {v:'3.1',d:'2026-11-24',new:['<b>Smoother on the phone.</b> The top of the screen tucks away as you scroll down a list and comes back when you scroll up. Pip steps aside while you scroll. Stock filters sit behind one <b>Filters</b> button, which shows how many are on. Buttons and tick boxes are easier to tap, and number boxes open the number keypad with the old number ready to type over.',
   'A small <b>Synced</b> light at the top shows whether your devices are in step. Tap it to see what was sent and received.',
   'The backup reminder only shows when there’s no recent backup of any kind, and has a <b>Back up now</b> button right there.',
-  '<b>Sync with nothing to set up.</b> Open Settings → Sync with your other devices and tap <b>Turn on sync</b> on the device with your records. Then, on your other device, choose <b>Join with a code</b> and scan the code it shows. Records are scrambled on the device with that code before they leave it, so nobody else can read them, and changes reach your other device within seconds of it being open.',
+  '<b>Use Workshop on your computer too, kept in step with your phone, with nothing to set up.</b> Install the Workshop website on your computer (the install icon at the right of the address bar). On the device with your records, open Settings → Sync with your other devices and tap <b>Turn on sync</b>. Then, on your other device, choose <b>Join with a code</b> and scan the code it shows. Records are scrambled with that code before they leave a device, so nobody else can read them, and changes reach your other device within seconds of it being open.',
   '<b>Undo for big mistakes.</b> Deleted something, or a big change went wrong (a stocktake, an order, a restore)? Settings → <b>Undo</b> lists everything deleted and every bigger change from the last 7 days. Tap <b>Put back</b>.',
   '<b>See what sync is doing.</b> Settings → Sync → <b>Activity and options</b> shows what came in and went out, and when. Once a month the app checks that your devices hold exactly the same records and fixes any difference by itself. You can also run the check yourself.',
   '<b>Rough and cut stones each have their place.</b> Lapidary → Rough holds your rough, slabs and preforms. Once a stone is faceted or cabbed it moves to the new <b>Silver → Stones</b> tab, ready to set. Open a piece of rough and tap <b>Cut a stone from this</b> to record what you cut; the rough goes down by what you used.',
   'Orders file cut stones (faceted, cabochons, calibrated sizes) under the new <b>Cut stones</b> category, straight into Silver → Stones. Rough still goes to Lapidary.',
-  '<b>Share a receipt straight to Workshop</b> from your email, the Shop app or Files: Add order opens and reads it.',
-  'After reading a photo or picture-only receipt, any line it isn’t sure about is <b>marked to check</b>, so you only look at those.',
   '<b>Buying something you already stock?</b> The order offers to add it to what you have, so your stock list stays tidy and the cost per gram or cm is averaged.',
-  '<b>Automatic backups:</b> once a week, if anything has changed, a backup is saved on your phone in Downloads/Workshop/Automatic backups. It stays there even if the app is removed. Turn it off in Settings → Backup.',
   'Pip has been polished: now a proper cut gem that takes on your colour theme and looks right in dark mode, with a little sparkle. Pip also keeps to a handful of messages, reminders first.'],
   fixed:['Records are now kept in the app’s own database, one entry per record, instead of one big block. There’s room for many years of records (the old way ran out at about 5 MB), saving a change writes just that record, and the app opens faster. Photos’ details are kept with the records, so opening the app no longer reads every photo. Your records move over by themselves the first time you open this version.',
    'Faster with lots of records: searching stock and sales waits for a pause in typing, and switching screens does less repeated work.',
    'Some small text was hard to read: today’s date in the calendar, the green and orange status labels, and Pip’s number in dark mode. They now meet the accessibility standard for contrast.',
-   'Sync could stall in the Android app, or say it couldn’t connect when the address was right. The phone now sends sync requests itself, large sets of records go in smaller pieces, and if something goes wrong the app says what it was. If you set sync up with the Google script, set it up again with Cloudflare (Settings → Sync with your other devices).',
    'Closing a form you’ve typed in, with Close or the Back button, now asks first so you don’t lose your work. When the app is locked, Back leaves the app.',
   'The app starts at your phone’s text size, and screens fit better with large text.',
   'Postage on an order is now split across the items to the exact cent.',
-  'Soldering tripods, solder picks and photo light boxes now land in the right category.']},
+  'Photo light boxes now land in the right category.']},
  {v:'3.0',d:'2026-11-23',new:['<b>Calendar reminders</b> on your phone. Tap the <b>bell</b> on the Calendar page to get a morning summary on days with something on, a heads-up before jobs, invoices and deadlines are due, and a reminder the evening before a market. They show even when the app is closed, and tapping one opens the calendar. Choose what you’re reminded about and when. Your lock screen only shows that there’s a reminder, not what it’s about.',
   '<b>Shop app receipts</b> can be read when you add an order: the store, order number, date, each item with its quantity and option (like “1.2mm / 500mm / Dead Soft”), the discount, postage, total and how you paid. Receipts in US dollars are marked as USD, so you only need to add what your bank charged in A$.',
-  'The order window also reads <b>photos and screenshots</b> of receipts, and PDFs that are only a picture. It checks that the items add up to the subtotal and the total, and reads the picture again if they don’t. Anything it had to work out is flagged for you to check.'],
+  'The order window also reads <b>photos and screenshots</b> of receipts, and PDFs that are only a picture. It checks that the items add up to the subtotal and the total, and reads the picture again if they don’t. Anything it had to work out is flagged for you to check.',
+  '<b>Automatic backups:</b> once a week, if anything has changed, a backup is saved on your phone in Downloads/Workshop/Automatic backups. It stays there even if the app is removed. Turn it off in Settings → Backup.',
+  '<b>Share a receipt straight to Workshop</b> from your email, the Shop app or Files: Add order opens and reads it.'],
   fixed:['In the Android app, PDF invoices sometimes couldn’t be read, and never without the internet. They now read straight away, online or off.',
   'Metal bought in packs went into stock wrongly: 2 packs of 20 g casting grain went in as 2 g. It now goes in as 40 g at the right price per gram. Wire bought in lengths goes in by the centimetre, and stone parcels by the carat.',
-  'Some items landed in the wrong category. Hallmark and metal stamps now go into Tools, and moonstone, lapis, turquoise, jasper, agate and other stones (including preforms) into your stones.']},
+  'Some items landed in the wrong category. Hallmark and metal stamps, soldering tripods and solder picks now go into Tools, and moonstone, lapis, turquoise, jasper, agate and other stones (including preforms) into your stones.']},
  {v:'2.1',d:'2026-11-23',new:['<b>Digital receipts at the market:</b> after each sale, tap <b>Send receipt</b> to text or email the buyer a receipt PDF with your logo and every piece they bought.','When you send a receipt to someone new, you can add them to your customers in the same step. The sale is linked to them.']},
  {v:'2.0',d:'2026-11-23',new:['<b>Scan to sell:</b> print tags with a QR code or barcode for your jewellery and stones (open a piece and tap <b>Label</b>). At the market, tap <b>Scan</b> and point the phone at each tag. Each piece and its price is added to the sale, and you can keep scanning without closing the camera.','Card payments sent to Square now list the pieces and their codes, so your Square records show what sold.','Four label styles: <b>cut-out tags</b> with a QR code to tie on with thread (85 per A4 sheet), <b>fold-over barcode tags</b> that fold over a chain or ring and cut out with straight lines (38 per sheet), standard labels and small price labels. Print one per item or one for every piece. Pieces without a code are given one automatically.','Tick several items in Stock and tap <b>Labels…</b> to print just those.'],
   fixed:['Scanning works on every phone, even ones that can’t read codes by themselves, and it works offline.','Scanning a piece that’s at a shop on consignment now says so, instead of adding it to the sale.']},
@@ -3344,7 +3411,7 @@ const CHANGES=[
  {v:'1.2',d:'2026-11-22',fixed:['Some items were put in the wrong category (for example opal “parcels” as postage).','Invoice reading: sizes like 50x50 were read as quantities, credit lines were added as purchases, and some dates and discounts were missed.','Bank statements: amounts like “$-12.50” were read as money coming in.','A wish-list item bought in an order could be counted twice.','Expenses with a shared receipt looked like they had none.'],
   new:['Stock and equipment show when and where they were bought, with a link to the order.']},
  {v:'1.1',d:'2026-11-22',new:['<b>Orders:</b> read an invoice (PDF or pasted email) and every item is entered for you, sharing one receipt, without counting the total twice.','Choose for each item whether it goes into stock, consumables or equipment, and which workshop.','Return an item from an order, and keep the purchase history of equipment that breaks or is sold.']}];
-const APP_VER=CHANGES[0].v+' · November 2026';
+const APP_VER=CHANGES[0].v+' · December 2026';
 const SEENK='wsSeenVer',vNum=v=>String(v||'0').split('.').map(Number).reduce((a,n,i)=>a+n/Math.pow(1000,i),0);
 function whatsNew(from){const list=CHANGES.filter(c=>from==null||vNum(c.v)>vNum(from));if(!list.length)return;
   const all=from==null,nw=list.flatMap(c=>c.new||[]),fx=list.flatMap(c=>c.fixed||[]);
@@ -3361,7 +3428,7 @@ let wnDone=false;function whatsNewCheck(){if(wnDone)return;let seen=null;try{see
   wnDone=true;try{localStorage.setItem(SEENK,cur)}catch(e){}whatsNew(seen||'1.6')}
 function aboutHTML(){const where=ONDEV?'on this phone':'on this device';
   return `<p style="margin-top:0"><b>${esc(appName())}</b> · version ${APP_VER} <span class="note">(build ${BUILD})</span> · <a href="#" id="wnShow">What’s new</a></p>
-   ${syncOn()?`<p><b>Your records stay on your devices and in your own sync database</b>, where they’re scrambled with your passphrase so only your devices can read them. There’s no sign-up, no advertising and no tracking, and nothing is sent to the app’s maker.</p>`:`<p><b>Your records stay ${where}.</b> There’s no sign-up, no advertising and no tracking, and nothing is sent to the app’s maker. Back up regularly: if this ${ONDEV?'phone is lost or the app is uninstalled':'device is lost or its browser data is cleared'}, the records go with it.</p>`}
+   ${syncOn()?`<p><b>Your records stay on your devices and in your own sync database</b>, where they’re scrambled with your sync code so only your devices can read them. There’s no sign-up, no advertising and no tracking, and nothing is sent to the app’s maker.</p>`:`<p><b>Your records stay ${where}.</b> There’s no sign-up, no advertising and no tracking, and nothing is sent to the app’s maker. Back up regularly: if this ${ONDEV?'phone is lost or the app is uninstalled':'device is lost or its browser data is cleared'}, the records go with it.</p>`}
    <p class="note">The app only goes online when you ask it to: opening a supplier link, sending an email or text, backing up to Google Drive, syncing with your other devices (if you turn it on), taking a Square payment, or making your first PDF or QR code${ONDEV?' (the Android app has these built in, so they also work offline)':' (the free tools for these download once)'}.</p>
    <p class="note">Tax features help you keep records for your accountant. They aren’t tax, legal or financial advice. Supplier details and prices were researched in November 2026; check with the supplier before ordering.</p>
    <h3 style="margin:16px 0 4px">Start fresh</h3><p class="note" style="margin:0 0 8px">Deletes every record and photo. Your settings (business details, logo and app lock) are kept. This can’t be undone, so make a backup first.</p>
@@ -3377,6 +3444,176 @@ async function eraseAll(){let n=0;lockBypass=true;const q=COLS.flatMap(c=>[...(S
   try{if(db){const ps=await db.collection('photos').get();for(const d of ps.docs)await db.collection('photos').doc(d.id).delete()}else for(const p of [...S.photos])await photoDel(p.id)}catch(e){}
   try{localStorage.removeItem('sqPend')}catch(e){}
   await putSettings({locked:[],demoOn:false,ms:[],supHide:[]});cart=[];render();toast(`Deleted ${fmtN(n)} records. You’re starting fresh`)}
+/* ================= GUIDE BOOK: everything the app does, in one place ================= */
+const GB=(()=>{const ol=a=>`<ol>${a.map(x=>`<li>${x}</li>`).join('')}</ol>`,ul=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`,p=x=>`<p>${x}</p>`,h4=x=>`<h4>${x}</h4>`;
+  const help=k=>{const h=HELP[k];if(!h)return'';return p(h.what)+(h.how.length?h4('How to use it')+ol(h.how):'')+(h.tips.length?h4('Tips')+ul(h.tips):'')};
+  const tip=(k,lead)=>TIPS[k]?`<div class="gbtip">${lead?`<b>${lead}</b> `:''}${TIPS[k]}</div>`:'';
+  const S_=(id,t,b,go)=>({id,t,b,go});
+  return[
+  {id:'start',t:'Getting started',d:'What Workshop is, setting it up, and finding your way around.',s:[
+    S_('what','What Workshop does',()=>p('Workshop runs a small lapidary, silversmithing and enamelling business from your phone or computer: stock from rough to finished jewellery, sales and invoices, market days, jobs and commissions, customers, money, GST and tax time.')+
+      p('It has three sides, switched with <b>Lapidary · Silver · Business</b> at the top of the menu:')+ul(['<b>Lapidary</b>: rough, cutting jobs, cutting designs, lapidary equipment, tools and the gemstone supplier guide.','<b>Silver</b>: jewellery, stones ready to set, metals and findings, commissions and repairs, jewellery designs, tools and the metals and enamels guide.','<b>Business</b>: the overview, sales, Market mode, calendar, jobs and approvals, contacts, money, wish list, tax time, tools and this guide book.'])+
+      p('Everything works without the internet. Your records are kept on your device, and only leave it if you back up or turn on sync.')),
+    S_('install','Installing and updating',()=>h4('Android phone or tablet')+ol(['Open the Android app file (.apk) you were given and tap it to install. If asked, allow your browser or Files app to install unknown apps.','If Play Protect warns you, tap <b>More details → Install anyway</b>.','To update, install the new file over the old one. Your records stay.'])+
+      h4('iPhone, iPad and other phones')+ol(['Open the website in Safari (iPhone/iPad) or Chrome.','Safari: tap <b>Share → Add to Home Screen</b>. Chrome: tap <b>⋮ → Add to home screen</b>.'])+
+      h4('Computer')+ol(['Open the website in Chrome or Edge and click the install icon in the address bar. It then opens in its own window and works offline.','On a Mac you can also use Safari: <b>File → Add to Dock</b>.'])+
+      p('After an update, <b>What’s new</b> shows the changes once. You can see it again any time in <b>Settings → About</b>.')),
+    S_('setup','First-time setup',()=>p('Ten minutes here makes invoices, prices and tax figures right from the start. Open <b>Settings</b> and work down:')+ol([
+      '<b>Business details</b>: your business name, ABN, phone, email and address. They print on invoices. Add your logo too.',
+      '<b>Tax &amp; pricing</b>: tick <b>Registered for GST</b> if you are, and set your hourly rate, retail and wholesale markups, first invoice number and payment terms.',
+      '<b>Fees &amp; metals</b>: your card reader fee, and today’s silver and gold prices per gram.',
+      '<b>Invoices &amp; labels</b>: your SKU prefix, sales channels with their fees (for example an online shop at 6.5% + 30c), payment details for invoices and an invoice footer.',
+      '<b>Features</b>: turn off <b>Lapidary features</b> if you only do silversmithing, and choose which screen the app opens on.',
+      'Then add your stock: rough and stones, metals and findings, jewellery and equipment.'])+
+      p('Want to look around first? <b>Settings → Features → Try sample data</b> fills the app with a pretend business. <b>Remove sample data</b> takes it all out again without touching your own records.'),'home'),
+    S_('nav','Finding your way around',()=>ul([
+      '<b>The menu</b> (left on a computer, top on a phone) shows the screens for the side you’re on. On a phone, the top tucks away as you scroll down and comes back when you scroll up.',
+      '<b>Search everything</b> at the top finds stock, SKUs, contacts and invoices. Type a SKU, or tap the scan button and point the camera at a label, to jump straight to an item.',
+      '<b>ⓘ buttons</b> explain each screen and many form fields. Turn them off in <b>Settings → Features → Info buttons</b> once you know your way around.',
+      '<b>Pip</b>, the little gem in the corner, shows reminders and sales news. Tap it to see what’s up. See <a href="#" data-gb="records/pip">Pip, your sales buddy</a>.',
+      '<b>Forms</b> slide up from the bottom. If you’ve typed something, closing one (or pressing Back) asks before throwing it away.',
+      '<b>Keyboard shortcuts</b> on a computer: <b>/</b> search, <b>N</b> new sale, <b>M</b> Market mode, <b>C</b> calendar, <b>H</b> overview, <b>Esc</b> close a window, <b>?</b> list them all.'])),
+    S_('home','The business overview',()=>help('home'),'home')]},
+
+  {id:'lapidary',t:'Lapidary',d:'Rough, cutting stones, designs, cutting jobs and lapidary tools.',s:[
+    S_('lap','Lapidary overview',()=>help('lap'),'lap'),
+    S_('stock-stoneLap','Rough',()=>help('stock-stoneLap'),'lap-stock'),
+    S_('cutting','From rough to a finished stone',()=>ol(['Open the rough you’re cutting from in <b>Lapidary → Rough</b>.','Tap <b>Cut a stone from this</b>.','Enter the finished stone’s details (cabochon or faceted, size, weight) and how much rough you used. Link it to a cutting design if you used one.','Save. The new stone goes to <b>Silver → Stones</b>, ready to set, and the rough goes down by the amount you used. The stone’s cost is worked out from the rough you used.'])+
+      p('Cut a stone without recording the rough? Use <b>Record a cut stone</b> on the Lapidary overview.')+p('Stones you buy already cut (faceted gems, cabochons) go straight to <b>Silver → Stones</b>. Only rough, slabs and preforms live in Lapidary.'),'lap-stock'),
+    S_('lapequip','Lapidary equipment',()=>help('stock-equip'),'lap-equip'),
+    S_('designs-lap','Cutting designs',()=>help('designs-lap'),'lap-designs'),
+    S_('jobs-lap','Cutting jobs',()=>help('jobs-lap'),'lap-jobs'),
+    S_('guide-lap','Gemstone supplier guide',()=>help('guide-lap'),'lap-suppliers'),
+    S_('tools-lap','Lapidary calculators',()=>help('tools-lap')+h4('Rough yield')+help('c-yield')+h4('Weight estimate')+help('c-wt')+h4('Critical angle')+help('c-ri'),'lap-tools')]},
+
+  {id:'silver',t:'Silversmithing',d:'Jewellery, stones to set, metals, designs, commissions and silversmithing tools.',s:[
+    S_('silver','Silversmithing overview',()=>help('silver'),'silver'),
+    S_('stock-jewel','Jewellery',()=>help('stock-jewel'),'silver-stock'),
+    S_('making','Making a piece, step by step',()=>ol(['Start from <b>Add jewellery</b>, or tap <b>Make</b> beside a stone under <b>Stones ready to set</b>, or on a jewellery design.','Choose the type, style, metal, any enamel, shape, setting and finish. <b>Suggest a name</b> writes a name from those details.','Under <b>Materials used</b>, add the stone, metal (by weight) and findings from your stock.','Add your hours. Times you logged with Started now / Finished now are filled in.','Check the cost and the suggested price (from your markups in Settings), set your price and save. The materials come out of stock.','Open the piece to print a label, mark it a ★ favourite for Market mode, or sell it.'])+
+      p('The disclosure line (metals, enamel, stones and any stone treatment) prints on invoices automatically, as Australian Consumer Law expects.'),'silver-stock'),
+    S_('stock-stoneSil','Stones for jewellery',()=>help('stock-stoneSil'),'silver-stones'),
+    S_('stock-metal','Metals &amp; findings',()=>help('stock-metal'),'silver-metal'),
+    S_('silequip','Silversmithing equipment',()=>help('stock-equip'),'silver-equip'),
+    S_('designs-silver','Jewellery designs',()=>help('designs-silver'),'silver-designs'),
+    S_('design-page','What’s on a design',()=>ul(['<b>Cabochon designs</b> keep the outline, profile, size and your <b>grit sequence</b> (for example 80, 220, 600, 1200, 3000).','<b>Faceted designs</b> keep the <b>facet tiers</b>, one per line: tier, angle, index settings and a note. The diagram is drawn from them, and you can add numbered <b>instructions</b>.','<b>Jewellery designs</b> keep the type of piece, metals, stone size, a <b>materials list</b> (one item per line), step-by-step <b>instructions</b>, sketches and photos.','A jewellery design lists <b>your stones that fit</b>, with a <b>Make with this stone</b> button that starts the piece with the stone and the design already filled in. It also lists the pieces you’ve made from it.','A cutting design lists the stones you’ve cut to it.'])),
+    S_('jobs-silver','Commissions &amp; repairs',()=>help('jobs-silver')+tip('cond','Customer’s item condition:')+tip('enok','Enamel colours:'),'silver-jobs'),
+    S_('guide-silver','Metals, enamels and equipment guide',()=>help('guide-silver'),'silver-suppliers'),
+    S_('tools-silver','Silversmithing calculators',()=>help('tools-silver')+h4('Metal weight &amp; cost')+help('c-metal')+h4('Ring size &amp; blank length')+help('c-ring')+h4('Bezel strip length')+help('c-bezel'),'silver-tools')]},
+
+  {id:'stock',t:'Working with stock',d:'Things that work the same for every kind of stock.',s:[
+    S_('adding','Adding and editing items',()=>ul(['Each stock screen has an <b>Add</b> button at the top. Fill in what you know; you can come back later.','Enter a <b>cost</b> and the purchase also goes into Money as an expense (you can untick that if you’ve already recorded it).','Open any item to edit it, adjust the quantity, sell it, print a label, log time on it or see its history.','Buying the same thing again through <b>Add order</b> adds to the existing item, with the cost averaged, rather than making a duplicate.'])+tip('buy','Recording the purchase:')),
+    S_('itempage','An item’s page and its buttons',()=>p('Tap any item in a stock list to open its page. It shows the photos, details, where it came from and where it went, sales, time logged and a history of every change in quantity. The buttons along the bottom depend on what the item is:')+
+      ul(['<b>★ Favourite</b>: favourites show first in Market mode, so your best sellers are one tap away.',
+        '<b>Make another</b> (jewellery) or <b>Duplicate</b> (everything else): starts a new item filled in from this one. Handy for a run of similar pieces or a new parcel of the same rough.',
+        '<b>Label</b>: prints a label or tag for this piece (see <i>Labels and scanning</i>).',
+        '<b>Cut a stone from this</b> (rough): records a finished stone cut from it. The rough’s quantity goes down and its cost carries over to the new stone.',
+        '<b>Use in jewellery</b> (finished stones): starts a new piece of jewellery with this stone already in its materials.',
+        '<b>Kept / gifted</b>: for stock that leaves the business without being sold (see the next section).',
+        '<b>To a shop</b>: sends it to a shop or gallery on consignment.',
+        '<b>Sell</b>: starts a sale with this item in it.',
+        '<b>Serviced today</b> (equipment with a service interval): marks the machine as serviced and restarts its reminder.',
+        '<b>Edit</b>: change anything about it, including the quantity.'])+
+      p('Links on the page jump to related records: the rough a stone was cut from, the stones and metal a piece was made with, the design it follows, the shop it’s at, and the order it was bought on. A stone’s page also lists <b>jewellery designs that fit</b> it, each with a <b>Make it</b> button.')),
+    S_('stockout','Kept, gifted, donated or written off',()=>p('When stock leaves the business without a sale, record it so your stock figures and tax stay right: open the item and tap <b>Kept / gifted</b>, then choose what happened.')+
+      ul(['<b>Kept for myself</b>, <b>Given as a gift</b> or <b>Donated</b>: counted as if the business sold it to you, at its value (usually what it cost).','<b>Damaged, lost or written off</b>: a write-off. Its cost stays a business cost and nothing is added to income.'])+
+      tip('stockout','Why it matters:')+p('Everything recorded this way is listed in <b>Tax time</b> under <i>Stock kept, gifted or written off</i>, with the totals your accountant needs.'),'taxtime'),
+    S_('photos','Photos',()=>ul(['Add photos to any stock item, job, expense or receipt. A thumbnail shows in lists.','Photos are shrunk to a sensible size to save space, and are included in full backups and sync.','Receipt photos count as records for the ATO. Thermal receipts fade, so photograph them early.'])),
+    S_('labels','Labels and scanning',()=>p('Every label has the piece’s name, price and code, so you can scan it to find the piece or ring it up. Pieces without a code are given one when you print. Print at 100% size (not “fit to page”). There are four styles:')+
+      ul(['<b>Cut-out tags</b>: 85 per A4 sheet of plain paper, with a QR code and a dot to punch for thread.','<b>Fold-over tags</b>: 38 per sheet, with a barcode. Cut along the straight lines and fold over a chain or ring. On sticker paper the halves stick together.','<b>Standard labels</b>: 24 per A4 sheet (like Avery L7159).','<b>Small price labels</b>: 65 per A4 sheet (like Avery L7651).'])+
+      p('For an item with several in stock you can print one label for the item or one for every piece.')+ul(['Make a sheet for all finished stones and jewellery, or everything for sale, from <b>Tools → Labels</b>.','Print labels for one piece (open it, tap <b>Label</b>) or many (tap <b>Select</b>, tick them, then <b>Labels…</b>).','Scan a label with the scan button beside the search box, or in Market mode, to find the item or add it to a sale. QR codes and barcodes both work, and scanning works offline. In Market mode the camera stays open so you can scan piece after piece.','You can also type or scan a code straight into any search box.','Card payments sent to Square list each piece and its code, so your Square records show what sold.']),'tools'),
+    S_('counting','Stocktake, reorder and low stock',()=>ul(['<b>Stocktake</b> lets you count everything and fix differences in one go.','<b>Reorder list</b> shows what’s at or below its low-stock level, ready to order.','Set a <b>low stock</b> level on anything you keep re-buying (solder, gauges, rough). It shows under Needs attention and Pip reminds you.','<b>Consumables</b> (flux, pickle, enamels, polish, wheels, blades) live with equipment and get the same running-low reminders.'])),
+    S_('select','Changing many items at once',()=>p('Tap <b>Select</b> on a stock list, tick the items, then change their prices, location or low-stock level together, print labels, or delete them. Deleted items can be put back from <b>Settings → Undo</b> for 7 days.')),
+    S_('time','Logging your time',()=>p('On jobs and stock items, tap <b>Started now</b> when you begin and <b>Finished now</b> when you stop. No timer runs in the background. The hours add up and fill in the labour on jewellery, quotes and job costs.')),
+    S_('filters','Searching and filtering lists',()=>ul(['Each list has its own search box and sort order.','On a phone, the filters (type, metal, shape, enamel, collection…) sit behind the <b>Filters</b> button, which shows how many are on.','Tick <b>Show sold out</b> to include items with none left.']))]},
+
+  {id:'selling',t:'Selling',d:'Sales, invoices, refunds, consignment, Square and Market mode.',s:[
+    S_('sales','Sales and invoices',()=>help('sales'),'sales'),
+    S_('refund','Refunds and returns',()=>ol(['Open the sale and tap <b>Refund or return…</b>.','Choose the items and how many, and whether each goes back into stock.','Save. The refund is recorded as a negative sale linked to the original, which shows <b>Part refunded</b>.'])+p('For something you bought and sent back to a supplier, see <a href="#" data-gb="money/orders">Orders and reading receipts</a>.'),'sales'),
+    S_('channels','Sales channels and fees',()=>p('Set each place you sell in <b>Settings → Invoices &amp; labels → Sales channels</b>, one per line: <b>Name | fee % | fixed fee</b>, for example <i>Etsy | 6.5 | 0.30</i>. Choose the channel on each sale and its fee comes off your profit automatically. Card reader fees for Market mode are set in <b>Fees &amp; metals</b>.')),
+    S_('consign','Consignment',()=>p('Leave pieces at a shop or gallery with <b>Consignment</b> on the Sales screen. They stay in your stock, marked as at that shop, until they sell. When the shop sends its report, open the shop, tap <b>Read shop report</b> (a PDF, spreadsheet or pasted email) and tick what sold. Each sale goes in at the full price with the shop’s commission as a fee.')+tip('commgst','GST on commission:'),'sales'),
+    S_('market','Market mode',()=>help('market'),'market'),
+    S_('square','Square card payments',()=>ul(['<b>In the Android app</b>, link Square in <b>Settings → Square</b>. In Market mode, <b>Card · Square</b> opens the Square app with the amount filled in, and the sale records itself once the customer has paid.','<b>Anywhere</b>, bring in Square sales from the Square Dashboard: <b>Transactions → Export → Transactions CSV</b>, then <b>Sales → Import from Square</b>. Matching sales get Square’s real fee, and missing ones can be added.'])+tip('sqapp','Square Application ID:'),'market')]},
+
+  {id:'people',t:'Jobs, customers and planning',d:'Jobs and approvals, contacts, the calendar and your wish list.',s:[
+    S_('jobs-biz','Jobs and approvals',()=>help('jobs-biz'),'jobs'),
+    S_('customers','Contacts: customers and suppliers',()=>help('customers'),'customers'),
+    S_('calendar','Calendar',()=>help('calendar'),'calendar'),
+    S_('reminders','Phone reminders',()=>p('In the Android app, tap the bell on the Calendar to choose what you’re reminded about:')+ul(['A morning summary on days with something on.','A heads-up before job due dates, approvals due back, services and deadlines.','A reminder the evening before a market.','Reminders at the time of anything you gave a time to.'])+p('The first time, Android asks whether Workshop may send notifications: tap <b>Allow</b>. Reminders keep working after the phone restarts. On other devices, use <b>Add to phone calendar</b> on the Calendar instead.'),'calendar'),
+    S_('wishlist','Your wish list',()=>help('wishlist'),'wishlist')]},
+
+  {id:'money',t:'Money',d:'Expenses, orders and receipts, reports and GST.',s:[
+    S_('money','Money overview',()=>help('money'),'money'),
+    S_('expense','Adding an expense',()=>ol(['In Money, tap <b>Add expense</b>.','Enter the date, amount, supplier and what it was, and pick a category.','Take or add a photo of the receipt.','Tick or untick GST, set the business-use % for things you also use personally, and say how you paid.','Save.'])+tip('gst','GST:')+tip('biz','Business use:')+tip('pay','Paid with:')+tip('rep','Repeating costs:')+tip('asset','Equipment:')+tip('fx','Bought from overseas:'),'money'),
+    S_('orders','Orders and reading receipts',()=>p('Use <b>Add order</b> when one invoice covers several things.')+tip('order')+h4('Ways to bring a receipt in')+ul(['<b>Read an invoice or receipt</b>: pick a PDF, a photo or a screenshot.','<b>Share → Workshop</b> from your email, Files or the Shop app (Android app).','<b>Paste</b> the text of an order email.'])+
+      h4('Getting the most accurate reading')+ul(['A PDF from an order email, or <b>Print → Save as PDF</b> from the supplier’s website, contains real text and reads almost perfectly.','Pictures and picture-only PDFs (such as Shop app receipts) are read by the app itself. Lines it’s unsure of are <b>highlighted</b>: check those first, then the names.','The app checks the items add up to the receipt’s total and tells you if they do. If prices were before GST, it adds GST to each item and says so.','Items the shop <b>refunded</b> are left out and listed underneath, and the total is what you actually paid.'])+
+      h4('Returning an item')+p('Open the item’s line in Money and tap <b>Return this item</b>. Stock comes out and the refund is recorded.')+tip('shipstock','Postage:'),'money'),
+    S_('reports','Reports, BAS and GST',()=>p('Open <b>Money</b>. <b>Ledger</b> lists every entry, with <b>Where the money went</b> showing spending by category. Switch to <b>Reports</b> and choose the period (month, quarter, BAS quarter or financial year) to see:')+
+      ul(['<b>Profit &amp; loss</b> and the <b>GST summary for your BAS</b>.','<b>For your accountant</b>: the accountant workbook (Excel) and the tax records pack (PDF). See <i>Tax time</i>.','<b>Best sellers by material</b>, <b>sales by channel</b> and <b>sales by product type</b>.','<b>Metal used in jewellery</b>, and on the lapidary side <b>rough used in cutting</b> and <b>rough price history</b> (what you’ve paid per gram or carat over time).','<b>Market days</b> compared: takings, stall fees and what each day really made.','<b>Equipment value and depreciation</b>, worked out straight-line over the useful life you enter for each item.'])+p('GST figures are a guide. Check BAS figures with your accountant.'),'money'),
+    S_('tax-check','Tax records check',()=>help('tax-check'),'taxtime')]},
+
+  {id:'tax',t:'Tax time',d:'The end of the financial year, step by step.',s:[
+    S_('taxtime','Tax time overview',()=>help('taxtime'),'taxtime'),
+    S_('stockcount','Stock count at 30 June',()=>tip('stockcount')+tip('stockout','Stock you used or wrote off:'),'taxtime'),
+    S_('owner','Owner money',()=>tip('owner')+p('The Owner money tab in Tax time also lists every <b>business purchase paid personally</b>, so you and your accountant can see what the business owes you.'),'taxtime'),
+    S_('trips','Car trips',()=>tip('trips')+tip('tripwhy','Purpose:'),'taxtime'),
+    S_('homews','Home workshop hours',()=>tip('hours'),'taxtime'),
+    S_('bankcheck','Bank statement check',()=>tip('bank')+p('In your banking app or website, download the business account’s transactions as a CSV file, then tap <b>Load statement (CSV)</b> on the Tax time screen. Load as many statements as you like; repeats are skipped. Matched lines are ticked off; add or dismiss the rest.'),'taxtime'),
+    S_('equipreg','Equipment register',()=>tip('equipreg')+tip('disp','When equipment leaves:'),'taxtime'),
+    S_('setaside','Putting money aside for tax',()=>tip('setaside'),'home'),
+    S_('tax-pack','For your accountant',()=>help('tax-pack'),'taxtime'),
+    S_('lockyear','Locking the year',()=>tip('lock'),'taxtime')]},
+
+  {id:'records',t:'Your records: safe, synced and private',d:'Backups, undo, sync between devices, the app lock and Pip.',s:[
+    S_('where','Where your records are kept',()=>ul(['Everything is kept in the app’s own database on each device, one entry per record, with room for many years. Photos are kept the same way.','Nothing leaves the device unless you back up, share a file, or turn on sync.','No accounts, ads or tracking.'])),
+    S_('backup','Backups',()=>ul(['<b>Settings → Backup → Back up to Google Drive</b> saves a full backup (records and photos) to Drive, or anywhere you choose.','<b>Download backup</b> saves the file to the device. <b>Copy records only</b> copies them without photos.','<b>Android app</b>: tick <b>Save a backup on this phone every week</b>. Backups go to <b>Downloads → Workshop → Automatic backups</b>, and the newest 4 are kept.','A reminder shows when there’s been no backup for a while. Choose how often in <b>Settings → Features → Backup reminder</b>.','<b>Restore from file</b> loads a backup. Records with the same ID are updated; nothing else is removed.'])+p('Back up before changing phones, and keep a copy somewhere other than the phone.')),
+    S_('undo','Undo',()=>p('<b>Settings → Undo → Recently deleted or changed</b> lists anything deleted, and bigger changes made in one go, for 7 days. Tap one to put it back.')),
+    S_('sync','Sync between your devices',()=>p('Keep your phone and computer (and any other devices) in step. Each device keeps its own full copy and works offline.')+
+      h4('Turning it on')+ol(['On the device with your records: <b>Settings → Sync with your other devices → Turn on sync → Start sync on this device</b>.','Your records are sent, then a <b>QR code</b> and a <b>sync code</b> show. Write the code down somewhere safe.','On each other device: <b>Turn on sync → Join with a code</b>, then <b>Scan the code</b> (or type it). On a new device, choose <b>Use the synced records</b>.'])+
+      h4('When it syncs')+ul(['A few seconds after you change something.','When you open the app or switch back to it.','Every 2 minutes while it’s open, and when the internet comes back.','Any time you tap <b>Sync now</b>, or the <b>Synced</b> light at the top.'])+
+      h4('Good to know')+ul(['If the same thing is changed on two devices before they sync, the later change wins.','Once a month the app checks every record matches and fixes any difference. <b>Activity and options</b> shows what came in and went out.','<b>Add another device</b> shows the code again.','The sync code is the key to your records: they’re scrambled with it before leaving the device, so nobody else, including whoever runs the sync server, can read them. Only use it on your own devices.','Each business has its own code, so two businesses using the same app never see each other’s records.','Text size, light or dark, the app lock, reminders and Square stay separate on each device.'])),
+    S_('applock','App lock',()=>tip('applock')+ol(['<b>Settings → App lock</b>: choose a PIN, and turn on fingerprint or face if your device has it.','Choose how long you can be away before it locks again.'])+p('Forgot the PIN? Tap <b>Forgot PIN</b> on the lock screen. You’ll need a backup to get back in.')),
+    S_('pip','Pip, your sales buddy',()=>ul(['Pip sits in the corner with reminders (jobs due, low stock, unpaid invoices, markets coming up) and sales news. A number shows when something needs you.','Tap Pip to see the messages, and tap a message to go to it.','Set a <b>monthly sales goal</b> in <b>Settings → Features</b> and Pip tracks your progress. You can rename Pip there too, or turn it off.','Pip steps aside while you scroll.'])),
+    S_('sample','Sample data and starting fresh',()=>ul(['<b>Try sample data</b> (Settings → Features) adds a pretend business to explore. It’s marked as sample, and <b>Remove sample data</b> takes it out without touching your records.','<b>Settings → About → Delete all my records</b> erases everything except your settings. You type DELETE to confirm, and it offers a backup first.']))]},
+
+  {id:'settings',t:'Settings, section by section',d:'What every setting does.',s:[
+    S_('features','Features',()=>ul(['<b>Lapidary features</b>: turn off to keep just silversmithing and business.','<b>Sales buddy</b>: show or hide Pip, rename it, and set a monthly sales goal.','<b>Info buttons</b>: show or hide the ⓘ explanations.','<b>Animations</b>: turn off for a calmer, faster feel.','<b>Sample data</b>: add or remove the pretend business.','<b>Open the app on</b>: the screen you start on.','<b>Backup reminder</b>: how often to remind you to back up.'])),
+    S_('look','Appearance',()=>ul(['<b>Colour theme</b>: choose the colours you like.','<b>Light or dark</b>: Auto follows your device.','<b>Text size</b>: Small to Larger. In the Android app it starts at your phone’s own text size.','<b>Spacing</b>: Roomy or Compact.'])),
+    S_('bizset','Business, tax and pricing',()=>ul(['<b>Business details and logo</b> print on invoices, quotes and labels. <b>App name</b> renames the app itself.','<b>Registered for GST</b> shows GST on invoices and works out your BAS figures.','<b>Hourly rate</b> and <b>markups</b> drive suggested prices. <b>First invoice number</b> and <b>payment terms</b> set invoice numbers and due dates.','<b>Card reader fee</b>, <b>silver and gold prices</b>, how rough weights show in reports, and whether fees and postage include GST.'])+tip('appname','App name:')+tip('logo','Logo:')),
+    S_('invset','Invoices, labels and Square',()=>ul(['<b>SKU prefix</b> for new stock codes.','<b>Sales channels</b> and their fees.','<b>Payment details</b> and an <b>invoice footer</b>.','<b>Square</b>: link Square for card payments in Market mode (Android app).'])),
+    S_('about','About, What’s new and error reports',()=>ul(['<b>What’s new</b> lists the changes in each version.','If something goes wrong, <b>Copy error report</b> copies the details (no records) so it can be fixed.','The version and build number show here too.']))]},
+
+  {id:'android',t:'The Android app',d:'Extras only the Android app has.',s:[
+    S_('share','Share → Workshop',()=>p('From your email, Files, the Shop app or a photo, tap <b>Share</b> and choose <b>Workshop</b>. The receipt opens straight in a new order, ready to read.'),'money'),
+    S_('autobk','Automatic weekly backups',()=>p('Tick <b>Settings → Backup → Save a backup on this phone every week</b>. Backups go to <b>Downloads → Workshop → Automatic backups</b> and the newest 4 are kept. Copy one to your computer or Drive now and then, in case the phone is lost.')),
+    S_('notif','Notifications',()=>p('Reminders from the Calendar arrive as phone notifications. See <a href="#" data-gb="people/reminders">Phone reminders</a>.')),
+    S_('back','The Back button and text size',()=>ul(['<b>Back</b> closes the open window first (asking if you’ve typed something), then goes back a screen. When the app is locked, Back leaves the app.','Text size follows your phone’s setting until you choose your own in Settings.']))]},
+
+  {id:'help',t:'Help and troubleshooting',d:'Answers to common questions.',s:[
+    S_('scanfix','A receipt or invoice read wrongly',()=>ul(['Check the highlighted lines first, then the names and quantities.','Use a PDF from the order email, or save the supplier’s web page as a PDF: real text reads far better than a picture.','For a photo, lay the receipt flat in good light and fill the frame.','You can always type or fix any line before saving.'])),
+    S_('syncfix','Sync messages',()=>ul(['<b>Offline / Waiting for the internet</b>: nothing’s wrong. It catches up when you’re back online.','<b>Doesn’t know where the sync server is</b>: join by scanning the QR code from a device that already syncs, which brings the server with it.','<b>No device has started sync with that code</b>: check the code, or start sync on the device that has your records.','<b>Sync was restarted with a new code</b>: someone started sync again on another device. Join with the new code.','Something looks missing: <b>Activity and options → Check everything matches</b>.'])),
+    S_('openfix','“Your records couldn’t be opened”',()=>p('Your records are still on the device. Close the app completely (swipe it away) and open it again. If it keeps happening, restart the device. If it still won’t open, restore your latest backup.')),
+    S_('pinfix','Forgot the app lock PIN',()=>p('Tap <b>Forgot PIN</b> on the lock screen and follow the steps. You’ll need a backup, so keep backups up to date.')),
+    S_('installfix','The Android app won’t install',()=>ul(['Allow your browser or Files app to install unknown apps when asked.','If Play Protect warns you, tap <b>More details → Install anyway</b>.','On Samsung, if Auto Blocker stops it, turn it off in <b>Settings → Security and privacy → Auto Blocker</b>, install, then turn it back on.'])),
+    S_('report','Reporting a problem',()=>p('Open <b>Settings → About</b> and tap <b>Copy error report</b>, then send it with a screenshot of what you saw. The report contains technical details only, not your records.'))]}
+  ]})();
+let gbOpen=null,gbQ='';
+const GB_HELP={stockout:'stock/stockout','c-lab':'stock/labels',home:'start/home',lap:'lapidary/lap',silver:'silver/silver','stock-stone':'silver/stock-stoneSil','stock-stoneLap':'lapidary/stock-stoneLap','stock-stoneSil':'silver/stock-stoneSil','stock-equip':'silver/silequip','stock-jewel':'silver/stock-jewel','stock-metal':'silver/stock-metal',sales:'selling/sales',market:'selling/market','jobs-biz':'people/jobs-biz','jobs-lap':'lapidary/jobs-lap','jobs-silver':'silver/jobs-silver',wishlist:'people/wishlist',taxtime:'tax/taxtime','tax-check':'money/tax-check','tax-pack':'tax/tax-pack',customers:'people/customers','designs-lap':'lapidary/designs-lap','designs-silver':'silver/designs-silver',calendar:'people/calendar',money:'money/money','guide-lap':'lapidary/guide-lap','guide-silver':'silver/guide-silver','tools-biz':'stock/labels','tools-lap':'lapidary/tools-lap','tools-silver':'silver/tools-silver',settings:'settings/features'};
+function gbFind(path){const[c,s]=String(path||'').split('/');const ch=GB.find(x=>x.id===c);return ch?{ch,sec:ch.s.find(x=>x.id===s)}:null}
+function gbGo(path){gbOpen=path;gbQ='';if(location.hash!=='#book')location.hash='book';else renderBook()}
+function gbText(h){return h.replace(/<[^>]+>/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').toLowerCase()}
+function renderBook(){const b=$('#bkBody'),q=$('#bkQ');if(!b)return;if(q&&q.value!==gbQ)q.value=gbQ;const ql=gbQ.trim().toLowerCase();
+  const secHTML=(ch,s,open)=>`<details class="gbsec" id="gb-${ch.id}-${s.id}"${open?' open':''}><summary>${s.t}</summary><div class="gbbody">${brand(s.b())}${s.go?`<p><button type="button" class="sm" data-gbgo="${s.go}">Open this screen</button></p>`:''}</div></details>`;
+  if(ql){const words=ql.split(/\s+/).filter(Boolean),hits=[];GB.forEach(ch=>ch.s.forEach(s=>{const t=gbText(s.t+' '+s.b());if(words.every(w=>t.includes(w)))hits.push([ch,s])}));
+    b.innerHTML=hits.length?`<p class="note">${hits.length} result${hits.length===1?'':'s'} for “${esc(gbQ)}”</p>`+hits.map(([ch,s])=>`<div class="gbhit"><small>${ch.t}</small>${secHTML(ch,s,hits.length<=3)}</div>`).join(''):`<p class="note">Nothing found for “${esc(gbQ)}”. Try a shorter word, like “refund”, “GST” or “label”.</p>`}
+  else if(gbOpen){const f=gbFind(gbOpen);if(!f){gbOpen=null;return renderBook()}const ch=f.ch;
+    b.innerHTML=`<p><button type="button" class="sm ghost" id="bkBack">‹ All chapters</button></p><h3 class="gbch">${ch.t}</h3><p class="note">${ch.d}</p>`+ch.s.map(s=>secHTML(ch,s,f.sec&&f.sec.id===s.id||ch.s.length<=2)).join('')+
+      (()=>{const i=GB.indexOf(ch),n=GB[i+1];return n?`<p style="margin-top:16px"><button type="button" class="sm" data-gbch="${n.id}">Next: ${n.t} ›</button></p>`:''})();
+    $('#bkBack').onclick=()=>{gbOpen=null;renderBook();scrollTo(0,0)};if(f.sec)setTimeout(()=>document.getElementById(`gb-${ch.id}-${f.sec.id}`)?.scrollIntoView({block:'start',behavior:'smooth'}),60)}
+  else b.innerHTML=`<p class="note">Everything Workshop does, chapter by chapter. Search for a word, or open a chapter.</p><div class="list">${GB.map((ch,i)=>`<button type="button" class="item" data-gbch="${ch.id}"><div class="grow"><b>${i+1}. ${ch.t}</b><br><small>${ch.d}</small></div><span class="r">›</span></button>`).join('')}</div>`;
+  b.querySelectorAll('[data-gbch]').forEach(x=>x.onclick=()=>{gbOpen=x.dataset.gbch;renderBook();scrollTo(0,0)});
+  b.querySelectorAll('[data-gbgo]').forEach(x=>x.onclick=()=>{location.hash=x.dataset.gbgo});
+  b.querySelectorAll('[data-gb]').forEach(x=>x.onclick=e=>{e.preventDefault();gbQ='';gbOpen=x.dataset.gb;renderBook()})}
+
 /* ================= global search ================= */
 $('#gq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();gsearch()}});$('#gq').addEventListener('search',gsearch);
 function gsearch(){const q=$('#gq').value.trim().toLowerCase();if(q.length<2)return;const has=(...a)=>a.join(' ').toLowerCase().includes(q);
@@ -3862,13 +4099,13 @@ const HELP={
  'c-metal':{t:'Metal weight & cost',what:'The weight of sheet, strip or wire before you cut it, and what it will cost.',how:['Choose the shape and metal, then enter the size in millimetres (or choose a B&amp;S gauge).','Price per gram comes from Settings unless you type one in. Add a little extra for waste.'],tips:[]},
  'c-ring':{t:'Ring size & blank length',what:'How long to cut the strip for a ring of a given size.',how:['Choose the AU/UK ring size (or type the inside diameter).','Enter the band thickness and width to get the blank length and the metal weight.'],tips:['Check against your own mandrel and allow a little extra to file the seam.']},
  'c-bezel':{t:'Bezel strip length',what:'How much bezel strip to cut to wrap around a stone.',how:['Choose oval or round, enter the stone size and the bezel thickness.'],tips:['Cut slightly long and file to fit.']},
- 'c-lab':{t:'Labels',what:'A sheet of 24 stick-on labels (A4, 3 × 8) with a QR code, name, weight, price and SKU.',how:['Choose which items to print, then tap <b>Make label sheet</b> and print the PDF at 100% size.'],tips:['Scan or type the SKU into the search box to find the item.']},
+ 'c-lab':{t:'Labels',what:'Labels and tags with a QR code or barcode, name, price and code: cut-out tags (85 per A4 sheet), fold-over barcode tags (38), standard labels (24) or small price labels (65).',how:['Choose which items to print, tap <b>Make label sheet</b>, pick a style and print the PDF at 100% size.'],tips:['Scan or type the SKU into the search box to find the item.']},
  'c-io':{t:'Import & export',what:'Spreadsheet (CSV) files of your records, and a way to bring in a whole list of stock at once.',how:['<b>Export</b> saves sales, stock, the ledger and more as spreadsheets for your accountant.','<b>Import stock</b> reads a spreadsheet of items. The app shows you which columns it expects.'],tips:[]},
  settings:{t:'Settings',what:'Your business details, prices, fees, features and how the app looks.',how:['Tap a heading at the top to jump to a section.','Features and appearance change straight away. Business details save when you tap <b>Save</b>.'],tips:['Make a backup regularly, especially before changing phones.']}
 };
 function helpKey(){if(tab==='stock')return 'stock-'+stockCat+(stockCat==='stone'&&!noLap()?(ws==='silver'?'Sil':'Lap'):'');if(['jobs','designs','guide','tools'].includes(tab))return tab+'-'+(tab==='designs'&&ws==='biz'?'lap':ws);return tab}
-function showHelp(k){const h=HELP[k==='page'?helpKey():k];if(!h)return;
-  openDlg(h.t,brand(`<div class="help"><p class="lead">${h.what}</p>${h.how.length?`<h4>How to use it</h4><ol>${h.how.map(x=>`<li>${x}</li>`).join('')}</ol>`:''}${h.tips.length?`<h4>Tips</h4><ul>${h.tips.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}</div>`),'<span class="sp"></span><button type="button" class="pri" onclick="dlg.close()">Got it</button>')}
+function showHelp(k){const hk=k==='page'?helpKey():k,h=HELP[hk];if(!h)return;const gp=GB_HELP[hk];
+  openDlg(h.t,brand(`<div class="help"><p class="lead">${h.what}</p>${h.how.length?`<h4>How to use it</h4><ol>${h.how.map(x=>`<li>${x}</li>`).join('')}</ol>`:''}${h.tips.length?`<h4>Tips</h4><ul>${h.tips.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}</div>`),`${gp?`<button type="button" id="hGb">More in the guide book</button>`:''}<span class="sp"></span><button type="button" class="pri" onclick="dlg.close()">Got it</button>`);if(gp)$('#hGb').onclick=()=>{dlg.close();gbGo(gp)}}
 const infoBtn=k=>`<button type="button" class="info" data-help="${k}" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button>`;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-help]');if(!b)return;e.preventDefault();e.stopPropagation();showHelp(b.dataset.help)},true);
 
@@ -4122,8 +4359,18 @@ async function scanCode(onFound,keep,raw){
   catch(e){msg('The camera isn’t available here. Allow camera access, or type the SKU below.');$('.scanbox')?.remove()}}
 /* ---- little photo thumbnails on stock ---- */
 async function makeThumb(dataUrl){const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=dataUrl});const s=96,c=document.createElement('canvas');c.width=c.height=s;const k=Math.max(s/img.width,s/img.height),w=img.width*k,h=img.height*k;c.getContext('2d').drawImage(img,(s-w)/2,(s-h)/2,w,h);return c.toDataURL('image/jpeg',.7)}
-async function syncThumb(ref,ps){syncRcpt(ref,ps);const x=byId('stock',ref);if(!x)return;const first=ps.find(p=>p.kind!=='Receipt');
-  if(first&&!x.thumb){try{await put('stock',{...x,thumb:await makeThumb(first.data)})}catch(e){}}else if(!first&&x.thumb){await put('stock',{...x,thumb:''})}}
+async function syncThumb(ref,ps){syncRcpt(ref,ps);const x=byId('stock',ref);if(!x)return;const first=ps.find(p=>p.kind!=='Receipt'&&p.data);
+  /* read the item again after the thumbnail is made, so nothing changed meanwhile is overwritten */
+  if(first&&!x.thumb){try{const th=await makeThumb(first.data),y=byId('stock',ref);if(y&&!y.thumb)await put('stock',{...y,thumb:th})}catch(e){}}else if(!ps.some(p=>p.kind!=='Receipt')&&x.thumb){await put('stock',{...x,thumb:''})}}
+/* Any stock item with a photo but no thumbnail gets one, a few at a time in the background. This covers new items
+   (their photos are added before the item is saved) and fixes any that were missed before. */
+const thumbQ=new Set(),thumbNo=new Set();let thumbBusy=false,thDV=-1;
+function ensureThumbs(ids){ids.forEach(i=>{if(!thumbNo.has(i))thumbQ.add(i)});if(thumbBusy||!thumbQ.size)return;thumbBusy=true;
+  (async()=>{try{for(const id of thumbQ){thumbQ.delete(id);const x=byId('stock',id);if(!x||x.thumb)continue;
+      const first=(await getPhotos(id)).find(p=>p.kind!=='Receipt'&&p.data);if(!first){thumbNo.add(id);continue}
+      try{const th=await makeThumb(first.data),y=byId('stock',id);if(y&&!y.thumb)await put('stock',{...y,thumb:th})}catch(e){thumbNo.add(id)}}}
+    finally{thumbBusy=false;if(thumbQ.size)ensureThumbs([])}})()}
+function thumbHeal(){if(thDV===DV||!recsReady)return;thDV=DV;const has=new Set(S.photos.filter(p=>p.kind!=='Receipt').map(p=>p.ref)),miss=S.stock.filter(x=>!x.thumb&&has.has(x.id)).map(x=>x.id);if(miss.length)ensureThumbs(miss)}
 const thumbHTML=x=>x.thumb?`<img class="thumb" src="${x.thumb}" alt="">`:`<span class="thumb ph-${x.cat}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ICON[{stone:'designs',jewel:'ring',metal:'metal',equip:'equip'}[x.cat]||'stock']}"/></svg></span>`;
 /* ---- birthdays and anniversaries ---- */
 const nextYearly=(d,from)=>{if(!d)return '';const md=d.slice(5);let y=+from.slice(0,4);let c=`${y}-${md}`;if(md==='02-29'&&!(y%4===0&&(y%100||y%400===0)))c=`${y}-02-28`;if(c<from){y++;c=`${y}-${md}`;if(md==='02-29'&&!(y%4===0&&(y%100||y%400===0)))c=`${y}-02-28`}return c};
@@ -4395,11 +4642,40 @@ let repT=0;async function runRepeats(){if(Date.now()-repT<30000)return;repT=Date
   for(const x of S.ledger.filter(l=>l.rep&&!l.repOf&&l.date&&!l.grp)){let n=1,d=repAt(x.date,x.rep,1);while(d<=t&&n<=1200){const id=x.id+'~'+d;if(!have.has(id)&&!isLockedDate(d)&&!(x.repSkip||[]).includes(d)){const{id:_,rep,rcpt,rcptRef,repSkip,...rest}=x;try{await put('ledger',{...rest,id,date:d,repOf:x.id,rcpt:false});have.add(id)}catch(e){}}n++;d=repAt(x.date,x.rep,n)}}}
 /* ---- backups ---- */
 async function allPhotos(){if(db){try{const q=await db.collection('photos').get();return q.docs.map(d=>({id:d.id,...d.data()}))}catch(e){return[]}}if(PDB.ok){try{return await PDB.all()}catch(e){}}return S.photos}
-async function backupJSON(withPh=true){return JSON.stringify({app:'lapidary-workbench',v:3,date:today(),...Object.fromEntries(COLS.map(c=>[c,S[c]])),settings:S.settings,...(withPh?{photos:await allPhotos()}:{})})}
-async function backupToDrive(){toast('Preparing backup…');const name=`${appName()} backup ${today()}.json`;let json;try{json=await backupJSON()}catch(e){toast('Couldn’t prepare the backup');return}
+/* A backup is ordinary JSON, written with one photo per line. That lets a backup of any size, even after years of
+   receipt photos, be written and read back a piece at a time instead of as one huge block of text. */
+async function backupWrite(withPh,emit){const head=JSON.stringify({app:'lapidary-workbench',v:3,date:today(),...Object.fromEntries(COLS.map(c=>[c,S[c]])),settings:S.settings});
+  if(!withPh){await emit(head);return}
+  await emit(head.slice(0,-1)+',"photos":[');let first=true;const one=async p=>{await emit((first?'\n':',\n')+JSON.stringify(p));first=false};
+  if(!db&&PDB.ok){const ids=await PDB.keys();for(let i=0;i<ids.length;i+=40)for(const p of await PDB.getMany(ids.slice(i,i+40)))await one(p)}
+  else for(const p of await allPhotos())await one(p);
+  await emit('\n]}')}
+async function backupJSON(withPh=true){const parts=[];await backupWrite(withPh,x=>{parts.push(x)});return parts.join('')}
+async function backupBlob(){let blob=new Blob([]),parts=[],n=0;await backupWrite(true,x=>{parts.push(x);n+=x.length;if(n>8e6){blob=new Blob([blob,...parts]);parts=[];n=0}});return new Blob([blob,...parts],{type:'application/json'})}
+/* Android: write straight to a file, a piece at a time */
+async function bridgeWrite(name,mime,target,fill){if(!(window.AndroidBridge&&AndroidBridge.fileStart))return null;if(AndroidBridge.fileStart(name)!=='ok')return'error';
+  const enc=new TextEncoder(),CH=786432;let buf='',bad=false;
+  const send=async str=>{const u8=enc.encode(str);for(let i=0;i<u8.length;i+=CH){const sub=u8.subarray(i,i+CH);let bin='';for(let k=0;k<sub.length;k+=32768)bin+=String.fromCharCode.apply(null,sub.subarray(k,k+32768));if(AndroidBridge.fileAppend(btoa(bin))!=='ok'){bad=true;return}}await new Promise(r=>setTimeout(r))};
+  try{await fill(async x=>{if(bad)throw new Error('write');buf+=x;if(buf.length>=CH){const b=buf;buf='';await send(b)}});if(buf&&!bad)await send(buf)}catch(e){return'error'}
+  return bad?'error':AndroidBridge.fileFinish(mime,target||'')}
+/* Read a backup file. Big ones are read a piece at a time: the records come back as usual and the photos are
+   handed over in small batches through onPhotos(batch,records), so the phone never holds the whole file at once. */
+async function readBackup(f,onPhotos){
+  if(f.size<40e6){const j=JSON.parse(await f.text());if(Array.isArray(j.photos)&&j.photos.length){const ph=j.photos;delete j.photos;for(let i=0;i<ph.length;i+=40)await onPhotos(ph.slice(i,i+40),j);j._phN=ph.length}return j}
+  const dec=new TextDecoder(),CH=4e6;let pos=0,buf='',head=null,n=0,batch=[];
+  const line=async l=>{if(head===null){const tail=',"photos":[';if(!l.endsWith(tail))throw new Error('one block');head=JSON.parse(l.slice(0,-tail.length)+'}');return}
+    if(l[0]===']')return;if(l.endsWith(','))l=l.slice(0,-1);batch.push(JSON.parse(l));n++;if(batch.length>=40){await onPhotos(batch,head);batch=[]}};
+  try{while(pos<f.size){const ab=await f.slice(pos,pos+CH).arrayBuffer();pos+=CH;buf+=dec.decode(ab,{stream:pos<f.size});
+      if(head===null&&buf.length>2e8&&buf.indexOf('\n')<0)throw new Error('one block');
+      const ls=buf.split('\n');buf=ls.pop();for(const l of ls)if(l)await line(l)}
+    if(buf.trim())await line(buf.trim());if(batch.length)await onPhotos(batch,head)}
+  catch(e){if(head)throw e;/* an older backup written as one block */const j=JSON.parse(await f.text());if(Array.isArray(j.photos)&&j.photos.length){const ph=j.photos;delete j.photos;for(let i=0;i<ph.length;i+=40)await onPhotos(ph.slice(i,i+40),j);j._phN=ph.length}return j}
+  if(!head)throw new Error('not a backup');head._phN=n;return head}
+async function backupToDrive(){toast('Preparing backup…');const name=`${appName()} backup ${today()}.json`;
   const done=()=>putSettings({lastBackup:Date.now()});
-  if(window.AndroidBridge&&AndroidBridge.fileStart){const r=await bridgeBig(name,json,'application/json','drive');if(r==='error'){toast('Couldn’t save the backup. Use Download backup instead');return}
+  if(window.AndroidBridge&&AndroidBridge.fileStart){const r=await bridgeWrite(name,'application/json','drive',w=>backupWrite(true,w));if(r==='error'){toast('Couldn’t save the backup. Use Download backup instead');return}
     await done();setTimeout(()=>toast(r==='drive'?'In Google Drive, check the folder and tap Save. A copy is also in Downloads/Workshop':'Choose Google Drive, then tap Save. A copy is also in Downloads/Workshop'),300);return}
+  let json;try{json=await backupJSON()}catch(e){toast('Couldn’t prepare the backup');return}
   if(window.AndroidBridge&&AndroidBridge.shareFile){let b64;try{b64=btoa(unescape(encodeURIComponent(json)))}catch(e){toast('Couldn’t prepare the backup');return}
     const r=AndroidBridge.shareFile(name,b64,'application/json','drive');if(r==='error'){toast('Couldn’t open Google Drive. Use Download backup instead');return}
     await done();setTimeout(()=>toast(r==='drive'?'In Google Drive, check the folder and tap Save. A copy is also in Downloads/Workshop':'Choose Google Drive, then tap Save. A copy is also in Downloads/Workshop'),300);return}
@@ -4416,7 +4692,7 @@ let autoBkBusy=false;
 async function autoBackup(force){if(!autoBkOK()||autoBkBusy||S.settings.autoBk===false)return;const st=S.settings,sig=autoBkSig();
   if(!force&&((st.lastAuto&&Date.now()-st.lastAuto<7*864e5)||sig===st.lastAutoSig))return;
   if(!COLS.some(c=>(S[c]||[]).some(x=>!x.demo&&!String(x.id).startsWith('demo-'))))return;
-  autoBkBusy=true;try{const json=await backupJSON(true),r=await bridgeBig(`${appName()} auto-backup ${today()}.json`,json,'application/json','auto');
+  autoBkBusy=true;try{const r=await bridgeWrite(`${appName()} auto-backup ${today()}.json`,'application/json','auto',w=>backupWrite(true,w));
     if(r&&r!=='error'){await putSettings({lastAuto:Date.now(),lastAutoSig:sig});if(force)toast('Backup saved on this phone in '+r)}
     else{noteErr('Automatic backup: '+r,'backup',1);if(force)toast('Couldn’t save the backup. Try Download backup instead')}}
   catch(e){noteErr('Automatic backup: '+(e&&e.message||e),'backup',1)}finally{autoBkBusy=false}}
@@ -4491,12 +4767,16 @@ function showNext(){if($('#lkNext'))return;const b=document.createElement('butto
 function forgotPin(){const d=LD();d.querySelector('.lockin').innerHTML=`<h2>Forgot your PIN?</h2><p>For your security, the PIN can’t be shown or reset. To get back in, this phone’s records are cleared and you restore your latest backup (from Google Drive or Downloads/Workshop).</p>
    <label class="addph" style="margin:10px auto">Clear and restore a backup<input type="file" accept=".json,application/json" id="lkRestore" hidden></label><button type="button" class="ghost" id="lkBack">Back</button>`;
   $('#lkBack').onclick=()=>lockShow('unlock','Enter your PIN');
-  $('#lkRestore').onchange=async e=>{const f=e.target.files[0];if(!f)return;let j;try{j=JSON.parse(await f.text())}catch(err){toast('That file is not a backup');return}if(!j||!Array.isArray(j.stock)){toast('That file is not a backup');return}
-    toast('Restoring…');const st={...(j.settings||{})};delete st.lock;const ph=Array.isArray(j.photos)?j.photos:[];S.settings.locked=[];
+  $('#lkRestore').onchange=async e=>{const f=e.target.files[0];if(!f)return;toast('Restoring…');const ph=[];let cleared=false,big=false;
+    /* photos go straight into the photo store in batches (after it's been emptied), so a big backup never sits in memory whole */
+    const addPh=async(b,head)=>{if(!head||!Array.isArray(head.stock))throw new Error('not a backup');if(db||!PDB.ok){ph.push(...b);return}
+      if(!cleared){await PDB.clear();cleared=true}await PDB.putMany(b);big=true;ph.push(...b.map(pMeta))};
+    let j;try{j=await readBackup(f,addPh)}catch(err){toast('That file is not a backup');return}if(!j||!Array.isArray(j.stock)){toast('That file is not a backup');return}
+    const st={...(j.settings||{})};delete st.lock;S.settings.locked=[];
     if(db){for(const c of COLS){const old=[...S[c]];for(const x of old)try{await db.collection(c).doc(x.id).delete()}catch(err){}for(const r of (j[c]||[]))try{await put(c,r)}catch(err){}}
       try{const q=await db.collection('photos').get();for(const d2 of q.docs)await db.collection('photos').doc(d2.id).delete()}catch(err){}for(const p of ph){const{id,...b}=p;try{await db.collection('photos').doc(id||uid()).set(b)}catch(err){}}}
     else{for(const c of COLS)S[c]=j[c]||[];DV++;S.settings={...S.settings,...st,lock:null};if(syncOn()){syncCfg.since=0;syncW(SYNCK,syncCfg);syncLocalKeys().forEach(([k,u])=>syncDirty[k]={u,d:0});syncW(SYNCD,syncDirty)}
-      if(PDB.ok){try{await PDB.clear();await PDB.putMany(ph);S.photos=ph.map(pMeta)}catch(err){S.photos=ph}}else S.photos=ph;saveLocal()}
+      if(big)S.photos=ph;else if(PDB.ok){try{await PDB.clear();S.photos=[]}catch(err){S.photos=ph}}else S.photos=ph;saveLocal()}
     await putSettings({...st,lock:null});toast('Restored. Set a new PIN in Settings if you’d like one');setTimeout(()=>location.reload(),1200)}}
 document.addEventListener('keydown',e=>{if(!LD()?.open)return;if(/^\d$/.test(e.key)){e.preventDefault();lockKey(e.key)}else if(e.key==='Backspace'){e.preventDefault();lockKey('del')}else if(e.key==='Enter'&&$('#lkNext')){e.preventDefault();$('#lkNext').click()}},true);
 document.addEventListener('visibilitychange',()=>{if(!lockOn())return;if(document.hidden){hiddenAt=Date.now();return}
@@ -5070,7 +5350,7 @@ $('#addWish').onclick=()=>wishEdit();$('#wlQ').oninput=renderWish;
 $('#wlSeg').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;wlMode=b.dataset.v;renderWish()};
 $('#wlTiles').onclick=e=>{const a=e.target.closest('[data-noprice]');if(!a)return;e.preventDefault();const w=(S.wants||[]).find(x=>!x.bought&&(x.price===''||x.price==null));if(w){wishEdit(w);setTimeout(()=>{const el=$('#dform [name=price]');el?.focus();el?.closest('label')?.classList.add('flash')},200)}};
 $('#wlList').onclick=e=>{const it=e.target.closest('.item');if(it){const w=byId('wants',it.dataset.id);if(w)wishView(w)}};
-function render(){if(!recsReady)return;if(applyPrefs())return;setTimeout(runRepeats,1500);if(!wnDone)setTimeout(whatsNewCheck,1800);if(!areaFixed)setTimeout(fixAreas,2000);if(!sqBoot){sqBoot=true;setTimeout(sqBootCheck,1200);setTimeout(()=>autoBackup(),25000);if(syncOn())setTimeout(()=>syncNow(),2500);setTimeout(shareIn,700);setTimeout(function rb(){if(dlg.open||locked||document.querySelector('dialog[open]')){setTimeout(rb,3000);return}remBootCheck()},4500)}$('#bizName').textContent=(S.settings.appName||'').trim()||S.settings.name||'Workshop';if(!lockBoot&&lockOn()){lockBoot=true;lockNow()}if(/ · /.test(document.title))document.title=document.title.replace(/ · [^·]*$/,' · '+appName());refreshCustDL();({home:renderHome,stock:renderStock,sales:renderSales,jobs:renderJobs,customers:renderCustomers,designs:renderDesigns,money:renderMoney,market:renderMarket,calendar:renderCalendar,wishlist:renderWish,taxtime:renderTaxTime,lap:renderLap,silver:renderSilver,guide:renderGuide,tools:()=>{}})[tab]();clearTimeout(palT);palT=setTimeout(palUpdate,250);remSync();if(bkOn)bkBanner();syncChipShow()}
+function render(){if(!recsReady)return;if(applyPrefs())return;setTimeout(runRepeats,1500);if(!wnDone)setTimeout(whatsNewCheck,1800);if(!areaFixed)setTimeout(fixAreas,2000);if(!sqBoot){sqBoot=true;setTimeout(sqBootCheck,1200);setTimeout(()=>autoBackup(),25000);if(syncOn())setTimeout(()=>syncNow(),2500);setTimeout(shareIn,700);setTimeout(function rb(){if(dlg.open||locked||document.querySelector('dialog[open]')){setTimeout(rb,3000);return}remBootCheck()},4500)}$('#bizName').textContent=(S.settings.appName||'').trim()||S.settings.name||'Workshop';if(!lockBoot&&lockOn()){lockBoot=true;lockNow()}if(/ · /.test(document.title))document.title=document.title.replace(/ · [^·]*$/,' · '+appName());refreshCustDL();({home:renderHome,stock:renderStock,sales:renderSales,jobs:renderJobs,customers:renderCustomers,designs:renderDesigns,money:renderMoney,market:renderMarket,calendar:renderCalendar,wishlist:renderWish,taxtime:renderTaxTime,lap:renderLap,silver:renderSilver,guide:renderGuide,book:renderBook,tools:()=>{}})[tab]();clearTimeout(palT);palT=setTimeout(palUpdate,250);remSync();if(bkOn)bkBanner();syncChipShow();setTimeout(thumbHeal,400)}
 let palT;
 
 /* ---- polish pass behaviours ---- */
