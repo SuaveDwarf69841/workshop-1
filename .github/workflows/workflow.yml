@@ -27,7 +27,10 @@ jobs:
       - name: Put the app under Releases
         env:
           GH_TOKEN: ${{ github.token }}
+          TZ: Australia/Perth
         run: |
-          gh release create "build-${{ github.run_number }}" "Workshop-${{ github.run_number }}.apk" \
-            --title "Workshop build ${{ github.run_number }}" \
+          # named by date and time, so a re-run never clashes with an earlier release
+          TAG="build-$(date +%Y%m%d-%H%M)"
+          gh release create "$TAG" "Workshop-${{ github.run_number }}.apk" --latest \
+            --title "Workshop build ${{ github.run_number }} ($(date '+%-d %b %Y'))" \
             --notes "Tap Workshop-${{ github.run_number }}.apk to download, then open it to install or update."
