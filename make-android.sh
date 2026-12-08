@@ -5,6 +5,10 @@ set -euo pipefail
 
 ROOT="$(pwd)"
 RUN="${GITHUB_RUN_NUMBER:-1}"
+# Android only installs an update whose version code is higher than the installed one. GitHub's run number
+# can start again from 1 (for example when the workflow file is replaced), so the code comes from the clock instead:
+# minutes since Nov 2023. It always goes up and is far above any earlier run number.
+VCODE=$(( ( $(date +%s) - 1700000000 ) / 60 ))
 B="$ROOT/android-build"
 rm -rf "$B"
 mkdir -p "$B/app/src/main/assets" "$B/app/src/main/java/au/workshop/app" \
@@ -37,7 +41,7 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
 def get(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
         return r.read()
-libs = {"jspdf.umd.min.js": ["https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"],
+libs = {"jspdf.umd.min.js": ["https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js", "https://unpkg.com/jspdf@4.2.1/dist/jspdf.umd.min.js"],
         "qrcode.min.js": ["https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js", "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"],
         "pdf.min.js": ["https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs", "https://unpkg.com/pdfjs-dist@6.2.108/legacy/build/pdf.min.mjs"],
         "pdf.worker.min.js": ["https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/pdf.worker.min.mjs", "https://unpkg.com/pdfjs-dist@6.2.108/legacy/build/pdf.worker.min.mjs"],
@@ -141,7 +145,7 @@ android {
         applicationId 'au.workshop.app'
         minSdk 26
         targetSdk 34
-        versionCode $RUN
+        versionCode $VCODE
         versionName "$APP_VER"
     }
     signingConfigs {
