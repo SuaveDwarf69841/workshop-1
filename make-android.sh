@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(pwd)"
-RUN="${GITHUB_RUN_NUMBER:-1}"
+RUN="${BUILD_NO:-${GITHUB_RUN_NUMBER:-1}}"
 # Android only installs an update whose version code is higher than the installed one. GitHub's run number
 # can start again from 1 (for example when the workflow file is replaced), so the code comes from the clock instead:
 # minutes since Nov 2023. It always goes up and is far above any earlier run number.

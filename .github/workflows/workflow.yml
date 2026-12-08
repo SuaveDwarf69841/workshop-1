@@ -22,6 +22,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Work out the build number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # carry on from the highest build number already under Releases
+          LAST=$(gh api "repos/${{ github.repository }}/releases?per_page=100" --paginate \
+            --jq '.[] | (.tag_name, .name)' | grep -oE '^(build-|Workshop build )[0-9]+($| )' | grep -oE '[0-9]+' | sort -n | tail -1)
+          echo "BUILD_NO=$(( ${LAST:-0} + 1 ))" >> "$GITHUB_ENV"
       - name: Build the app
         run: bash make-android.sh
       - name: Put the app under Releases
@@ -29,8 +37,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TZ: Australia/Perth
         run: |
-          # named by date and time, so a re-run never clashes with an earlier release
-          TAG="build-$(date +%Y%m%d-%H%M)"
-          gh release create "$TAG" "Workshop-${{ github.run_number }}.apk" --latest \
-            --title "Workshop build ${{ github.run_number }} ($(date '+%-d %b %Y'))" \
-            --notes "Tap Workshop-${{ github.run_number }}.apk to download, then open it to install or update."
+          N="$BUILD_NO"
+          TAG="build-$N"
+          # a re-run after a release was already made gets its own name rather than failing
+          if gh release view "$TAG" >/dev/null 2>&1; then TAG="build-$N-$(date +%H%M)"; fi
+          gh release create "$TAG" "Workshop-$N.apk" --latest \
+            --title "Workshop build $N ($(date '+%-d %b %Y'))" \
+            --notes "Tap Workshop-$N.apk to download, then open it to install or update."
