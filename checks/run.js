@@ -13,7 +13,7 @@ const only = args.join(' ').toLowerCase();
 const NOW = '2026-12-02T10:00:00+08:00'; // a fixed day, so the checks give the same answer all year round
 const LIMIT = 45000;
 
-const AREAS = { Opening: './opening', Sales: './sales', Stock: './stock', Sync: './sync', Backups: './backups' };
+const AREAS = { Opening: './opening', Sales: './sales', Stock: './stock', Consignment: './consign', Sync: './sync', Backups: './backups' };
 
 async function browser() {
   let pw;
