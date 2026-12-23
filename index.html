@@ -740,6 +740,34 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
 @media(prefers-reduced-motion:reduce){section.on{animation:none}}
 :root.palTuck .pal{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}.pal{transition:transform .25s ease,opacity .2s}
 
+/* ---- Market mode: stock first; on a phone the sale sits in a bar at the bottom that opens up ---- */
+.mkfind{display:flex;gap:8px;margin-bottom:10px}.mkfind .search{flex:1;min-width:0;width:auto}.mkfind button{flex:none}
+.mktog,.mkshade{display:none}.mkpay{display:flex;gap:8px}.mkpay .big{padding:0 6px;min-width:0}
+.tilebtn{position:relative}.mkq{position:absolute;top:8px;right:8px;min-width:28px;height:28px;padding:0 8px;border-radius:14px;background:var(--pri);color:var(--pri-ink);font-weight:700;font-size:14px;display:grid;place-items:center}
+.tilebtn.in{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.mklast{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:8px 8px 8px 12px;border-radius:12px;background:var(--soft)}.mklast span{flex:1;min-width:0}
+:root.phn .mk{padding-bottom:150px}
+:root.phn .mkcart{position:fixed;left:0;right:0;top:auto;bottom:0;z-index:12;margin:0;order:0;border-radius:18px 18px 0 0;border-width:1px 0 0;padding:0 14px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px -12px #0007;max-height:86vh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column}
+:root.phn .mkcart>*{flex:none}
+:root.phn .mktog{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 2px;border:0;border-radius:0;background:var(--card);box-shadow:none;text-align:left;position:sticky;top:0;z-index:1}
+.mktog span{display:grid;line-height:1.25}.mktog small{font-weight:500;color:var(--mut)}.mktog>b{font-size:26px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+:root.phn .mkcart:not(.open) .mkmore{display:none}
+:root.phn .mkpay{order:9;position:sticky;bottom:calc(-12px - env(safe-area-inset-bottom));background:var(--card);padding:8px 0 2px}
+:root.phn .mkcart.open .mkpay{padding-bottom:12px}
+:root.phn .mkcart .out{display:none}
+:root.phn .mkshade.open{display:block;position:fixed;inset:0;background:#0007;z-index:11}
+:root.phn .mkgrid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}:root.phn .tilebtn .mthumb{aspect-ratio:4/3}
+:root.mkbar .toast:not(.indlg){z-index:13}
+:root.phn .topbar.mkoff{display:none}
+
+/* ---- overviews: quick buttons on one line, what needs doing first ---- */
+:root.phn6 .qbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}:root.phn6 .qbar button{padding:0 4px;font-size:14.5px}
+:root.zq420 .qbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+.attn{margin-bottom:18px}.attn h3{margin-bottom:10px}.attn .alerts .almore{justify-content:center;color:var(--pri);font-weight:600;background:none;border-style:dashed}
+:root:not(.phn) .attn .alerts{grid-template-columns:repeat(2,minmax(0,1fr))}:root:not(.phn) .attn .empty{grid-column:1/-1}
+
+.tilebtn.in:disabled{opacity:1}.tilebtn.in:disabled .mthumb{opacity:.55}
+
 /* ---- guide book ---- */
 .gbook h3.gbch{margin:6px 0 2px}.gbook details.gbsec{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card)}
 .gbook details.gbsec>summary{cursor:pointer;padding:12px 14px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:10px;min-height:44px;align-items:center}
@@ -769,38 +797,39 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
 
 <section id="v-home">
   <div class="head"><div class="ht"><h2>Business overview</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div></div>
-  <div class="row" style="margin-bottom:16px">
-    <button class="pri" data-q="sale">New sale</button><button data-q="job">New job</button><button data-q="expense">Add expense</button><button data-q="market">Market mode</button>
+  <div class="row qbar" style="margin-bottom:16px">
+    <button class="pri" data-q="sale">New sale</button><button data-q="job">New job</button><button data-q="expense">Expense</button><button data-q="market">Market</button>
   </div>
-  <div id="hSetup"></div><div class="tiles" id="hTiles"></div>
+  <div id="hSetup"></div>
+  <div class="card attn"><h3>Needs attention</h3><div class="alerts" id="hAlerts"></div></div>
+  <div class="tiles" id="hTiles"></div>
   <div class="grid2">
     <div class="card"><h3>Sales and expenses, last 12 months</h3><div id="hChart"></div></div>
-    <div class="card"><h3>Needs attention</h3><div class="alerts" id="hAlerts"></div></div>
+    <div class="card"><h3>This month by side</h3><div class="bars" id="hSides"></div></div>
   </div>
-  <div class="card"><h3>This month by side</h3><div class="bars" id="hSides"></div></div>
   <div class="card"><div class="head" style="margin:0 0 6px"><h3>Recent sales</h3><button class="sm ghost" onclick="location.hash='sales'">All sales</button></div><div class="list" id="hRecent"></div></div>
 </section>
 
 <section id="v-lap">
   <div class="head"><div class="ht"><h2>Lapidary</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div></div>
   <div class="row" style="margin-bottom:16px"><button class="pri" data-q="rough">Add rough</button><button data-q="cutstone">Record a cut stone</button><button data-q="cutjob">New cutting job</button><button data-q="lapdes">New design</button></div>
+  <div class="card attn"><h3>Needs attention</h3><div class="alerts" id="lapAlerts"></div></div>
   <div class="tiles" id="lapTiles"></div>
   <div class="grid2">
     <div class="card"><h3>Your rough</h3><p class="note" style="margin:-4px 0 10px">Rough, slabs and preforms. When you finish a stone, tap Cut a stone: it goes to Silver → Stones, ready to set.</p><div class="list" id="lapReady"></div></div>
-    <div class="card"><h3>Needs attention</h3><div class="alerts" id="lapAlerts"></div></div>
+    <div class="card"><h3>Recently cut</h3><div class="list" id="lapRecent"></div></div>
   </div>
-  <div class="card"><h3>Recently cut</h3><div class="list" id="lapRecent"></div></div>
 </section>
 
 <section id="v-silver">
   <div class="head"><div class="ht"><h2>Silversmithing</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div></div>
   <div class="row" style="margin-bottom:16px"><button class="pri" data-q="jewel">Add jewellery</button><button data-q="metal">Add metal or findings</button><button data-q="silverjob">New commission or repair</button><button data-q="jdes">New design</button></div>
+  <div class="card attn"><h3>Needs attention</h3><div class="alerts" id="silAlerts"></div></div>
   <div class="tiles" id="silTiles"></div>
   <div class="grid2">
     <div class="card"><h3>Your stones ready to set</h3><p class="note" style="margin:-4px 0 10px">Finished stones in your stock, with jewellery designs that fit them.</p><div class="list" id="silReady"></div></div>
-    <div class="card"><h3>Needs attention</h3><div class="alerts" id="silAlerts"></div></div>
+    <div class="card"><h3>Recently made</h3><div class="list" id="silRecent"></div></div>
   </div>
-  <div class="card"><h3>Recently made</h3><div class="list" id="silRecent"></div></div>
 </section>
 
 <section id="v-stock">
@@ -902,11 +931,15 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
 </section>
 
 <section id="v-market">
-  <div class="head"><div class="ht"><h2>Market mode</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button id="mkEdit">Edit market day</button><button id="mkDone">Done</button></div></div>
+  <div class="head"><div class="ht"><h2>Market mode</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button id="mkEdit">Edit day</button><button id="mkDone">Done</button></div></div>
   <div id="mkStart"></div>
   <div id="mkMain" class="mk">
-    <div><div class="row" style="margin-bottom:10px"><input class="search" id="mkQ" type="search" placeholder="Search stock or SKU"><button id="mkScan">Scan</button><button id="mkCustom">Custom item</button></div><div class="mkgrid" id="mkGrid"></div></div>
-    <div class="card mkcart"><h3 id="mkDay"></h3><div id="mkCart"></div><input id="mkCust" list="custDL" autocomplete="off" placeholder="Customer name (optional)" style="margin:10px 0" aria-label="Customer"><div class="row" style="flex-wrap:nowrap"><button class="pri big" id="mkCash">Cash</button><button class="pri big" id="mkCard">Card</button><button class="pri big" id="mkXfer">Transfer</button></div><div class="row" style="margin-top:8px"><button type="button" class="sm" id="mkDisc">Discount…</button><button type="button" class="sm ghost" id="mkClear">Clear sale</button></div><div id="mkSum" style="margin-top:16px"></div></div>
+    <div><div class="mkfind"><input class="search" id="mkQ" type="search" placeholder="Search pieces"><button id="mkScan">Scan</button><button id="mkCustom">Custom item</button></div><div class="mkgrid" id="mkGrid"></div></div>
+    <div class="mkshade" id="mkShade"></div>
+    <div class="card mkcart" id="mkSale"><button type="button" class="mktog" id="mkTog" aria-expanded="false" aria-controls="mkMore"><span><b id="mkN"></b><small id="mkHint"></small></span><b id="mkTotB"></b></button><div id="mkLast"></div>
+     <div class="mkmore" id="mkMore"><h3 id="mkDay"></h3><div id="mkCart"></div><input id="mkCust" list="custDL" autocomplete="off" placeholder="Customer name (optional)" style="margin:10px 0" aria-label="Customer"></div>
+     <div class="mkpay"><button class="pri big" id="mkCash">Cash</button><button class="pri big" id="mkCard">Card</button><button class="pri big" id="mkXfer">Transfer</button></div>
+     <div class="mkmore"><div class="row" style="margin-top:8px"><button type="button" class="sm" id="mkDisc">Discount…</button><button type="button" class="sm ghost" id="mkClear">Clear sale</button></div><div id="mkSum" style="margin-top:16px"></div></div></div>
   </div>
 </section>
 
@@ -1071,7 +1104,7 @@ let DV=0;const _ix={};
 const byId=(c,id)=>{const a=S[c];if(!a)return undefined;let e=_ix[c];if(!e||e.a!==a||e.v!==DV||e.n!==a.length)e=_ix[c]={a,v:DV,n:a.length,m:new Map(a.map(x=>[x.id,x]))};return e.m.get(id)};
 const memo=(key,deps,fn)=>{const e=memo[key];if(e&&e.v===DV&&e.d.length===deps.length&&e.d.every((x,i)=>x===deps[i]&&(!Array.isArray(x)||e.l[i]===x.length)))return e.r;const r=fn();memo[key]={v:DV,d:deps,l:deps.map(x=>Array.isArray(x)?x.length:0),r};return r};
 let tt;
-function toast(m,act){const t=$('#toast'),dg=document.getElementById('dlg'),host=dg&&dg.open?dg:document.body;if(t.parentNode!==host)host.append(t);t.classList.toggle('indlg',host!==document.body);if(host!==document.body){const f=document.getElementById('dFoot'),fr=f?.getBoundingClientRect(),dr=host.getBoundingClientRect();t.style.bottom=fr&&fr.height?Math.max(12,Math.round(dr.bottom-fr.top)+10)+'px':''}else{const sb=document.getElementById('selBar');t.style.bottom=sb&&!sb.hidden&&sb.offsetHeight?Math.round(innerHeight-sb.getBoundingClientRect().top+10)+'px':''}$('#toastMsg').textContent=m;t.querySelector('button')?.remove();
+function toast(m,act){const t=$('#toast'),dg=document.getElementById('dlg'),host=dg&&dg.open?dg:document.body;if(t.parentNode!==host)host.append(t);t.classList.toggle('indlg',host!==document.body);if(host!==document.body){const f=document.getElementById('dFoot'),fr=f?.getBoundingClientRect(),dr=host.getBoundingClientRect();t.style.bottom=fr&&fr.height?Math.max(12,Math.round(dr.bottom-fr.top)+10)+'px':''}else{let sb=document.getElementById('selBar');if((!sb||sb.hidden)&&tab==='market'&&document.documentElement.classList.contains('phn'))sb=document.getElementById('mkSale');t.style.bottom=sb&&!sb.hidden&&sb.offsetHeight?Math.round(innerHeight-sb.getBoundingClientRect().top+10)+'px':''}$('#toastMsg').textContent=m;t.querySelector('button')?.remove();
   if(act){const b=document.createElement('button');b.type='button';b.textContent=act.label;b.onclick=()=>{t.classList.remove('on');act.fn()};t.append(b)}
   t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),act?6000:2400)}
 function banner(m,keep){const b=$('#banner');if(b.dataset.other&&!keep)return;b.innerHTML=m||'';b.classList.toggle('on',!!m)}
@@ -1201,6 +1234,7 @@ async function put(c,obj){
   const undoPrev=obj.id?byId(c,obj.id):null;
   /* each new stock movement gets its own stamp, so movements made on two devices can be put together */
   if(c==='stock'&&Array.isArray(obj.log)&&obj.log.length){const pk=new Set((undoPrev?.log||[]).map(e=>e.t||JSON.stringify(e)));if(obj.log.some(e=>!e.t&&!pk.has(JSON.stringify(e))))obj={...obj,log:obj.log.map(e=>e.t||pk.has(JSON.stringify(e))?e:{...e,t:logT()})}}
+  if(c==='stock'){const dh=undoPrev?.dh||[];if(undoPrev&&recDiff(c,undoPrev,obj).length)obj={...obj,dh:[...dh,Date.now()].slice(-8)};else if(dh.length)obj={...obj,dh}}
   if(!lockBypass&&LOCKC.includes(c)&&(S.settings.locked||[]).length){const old=obj.id&&byId(c,obj.id);if(isLockedDate(obj.date)||isLockedDate(old?.date)){toast('That financial year is locked. Unlock it in Tax time to make changes.');throw new Error('That financial year is locked')}}
   const id=obj.id||uid();const body=clean(obj);body.updated=Date.now();
   if(db){try{await db.collection(c).doc(id).set(body)}catch(e){toast(e.code==='quota_exceeded'?'Storage is full':'Could not save, please try again');throw e}}
@@ -1318,6 +1352,18 @@ async function syncPushAll(list,force,outL){const sent={},back=[];let batch=[],s
 async function syncPullAll(since){let after=null,seq=null;const recs=[];
   for(let n=0;n<2000;n++){const j=await syncCall({op:'pull',token:syncCfg.token,since,after});if(seq==null)seq=j.seq;recs.push(...j.recs);if(!j.more)break;after=j.next}
   return{recs,seq:seq??since}}
+/* ---- the same record changed on two devices ----
+   The later change wins. Before sending, look at what the other devices changed: if a record was also changed here, keep a copy
+   of the version that's about to be replaced, so it can be put back from Recently deleted or changed. */
+const CLASH_SKIP=['photos','_settings','prices','bank'];
+const recDiff=(c,a,b)=>{const skip=['id','updated','thumb','_new',...(c==='stock'?['qty','log','dh']:[])];return[...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>!skip.includes(k)&&JSON.stringify(a[k]??'')!==JSON.stringify(b[k]??''))};
+async function syncClash(){const ks=Object.keys(syncDirty).filter(k=>!CLASH_SKIP.includes(k.slice(0,k.indexOf('|'))));if(!ks.length||!num(syncCfg.since))return;
+  const p=await syncPullAll(num(syncCfg.since)),pend=syncCfg.pend||{};let n=0,nm='';
+  for(const r of p.recs){const e=syncDirty[r.k];if(!e||!ks.includes(r.k)||r.u===e.u||(pend[r.k]||[]).includes(r.u))continue;
+    try{const i=r.k.indexOf('|'),c=r.k.slice(0,i),id=r.k.slice(i+1),loc=e.d?null:byId(c,id),oth=r.d?null:await sOpen(r.x),mineWins=e.u>r.u,lost=mineWins?oth:loc,kept=mineWins?loc:oth;
+      if(!lost||(c==='stock'&&kept&&(!lost.dh||(kept.dh||[]).includes(lost.dh[lost.dh.length-1]))))continue;const d=kept?recDiff(c,lost,kept):[];if(kept&&!d.length)continue;
+      undoClash(c,id,lost,kept?d:null,mineWins);n++;nm=undoRecName(c,lost)}catch(err){}}
+  if(n){DV++;renderSoon();toast(n===1?`${nm||'A record'} was changed on two devices. The older version is kept`:`${n} records were changed on two devices. The older versions are kept`,{label:'See',fn:undoList})}}
 /* ---- one round: send what changed here, take what changed elsewhere ---- */
 async function syncNow(manual){if(!syncOn()||syncBusy||!recsReady)return;if(navigator.onLine===false){syncSet('offline');return}
   syncBusy=true;clearTimeout(syncT);syncSet('busy');
@@ -1326,12 +1372,13 @@ async function syncNow(manual){if(!syncOn()||syncBusy||!recsReady)return;if(navi
     const outL=[];syncInL=[];let sent={},back=[];
     if(syncCfg.replace){const all=syncLocalKeys();await syncCall({op:'replace',token:syncCfg.token,keep:all.map(x=>x[0])});
       ({sent}=await syncPushAll(all.map(([k,u])=>[k,{u:Math.max(u,1),d:0}]),true,null));syncCfg.replace=false;syncDirty={};syncW(SYNCD,syncDirty);syncW(SYNCK,syncCfg)}
-    else{({sent,back}=await syncPushAll(Object.entries(syncDirty),false,outL));
+    else{await syncClash();{const D=Object.entries(syncDirty),P=syncCfg.pend||{};if(D.length<=300){D.forEach(([k,e])=>P[k]=[...(P[k]||[]),e.u].slice(-5));syncCfg.pend=P;syncW(SYNCK,syncCfg)}}
+      ({sent,back}=await syncPushAll(Object.entries(syncDirty),false,outL));
       Object.entries(sent).forEach(([k,u])=>{if(syncDirty[k]&&syncDirty[k].u===u)delete syncDirty[k]});syncW(SYNCD,syncDirty)}
     const p=await syncPullAll(num(syncCfg.since));
     await syncApply([...back,...p.recs.filter(r=>sent[r.k]!==r.u)]);syncCfg.since=p.seq;
     if(outL.length||syncInL.length){syncLog.unshift({t:Date.now(),o:outL.length,i:syncInL.length,ol:outL.slice(0,5),il:syncInL.slice(0,5)});syncLog=syncLog.slice(0,40);syncW(SYNCL,syncLog)}
-    syncCfg.last=Date.now();syncCfg.err='';syncNetFails=0;if(!syncCfg.checked)syncCfg.checked=Date.now();syncW(SYNCK,syncCfg);syncSet('ok');
+    syncCfg.pend={};devCheck();syncCfg.last=Date.now();syncCfg.err='';syncNetFails=0;if(!syncCfg.checked)syncCfg.checked=Date.now();syncW(SYNCK,syncCfg);syncSet('ok');
     if(Date.now()-num(syncCfg.checked)>30*864e5)setTimeout(()=>syncCheck(),3000);
     if(syncGet.length)syncPhotos();
     if(Object.keys(syncDirty).length)syncSoon(4000);if(manual)toast('Synced')}
@@ -1358,13 +1405,15 @@ async function syncCheck(manual){if(!syncOn()||syncBusy)return;syncBusy=true;if(
   finally{syncBusy=false}if(Object.keys(syncDirty).length)syncSoon(1000)}
 function syncDetails(){const L=syncLog;
   openDlg('Sync',`<p id="syncState" style="margin-top:0">${syncLine()}</p>
-   <p class="note">Last check that both sides match: ${syncCfg.checked?undoAgo(syncCfg.checked):'not yet'}. It runs by itself once a month.</p>
+   <p class="note">Last check that both sides match: ${syncCfg.checked?undoAgo(syncCfg.checked):'not yet'}. It runs by itself once a month.</p>${devL()?`
+   <p class="note">New invoices, stock codes and jobs made here end in <b>${esc(devL())}</b> (like ${esc(nextInv())}), so your devices never use the same number twice. <button type="button" class="linkbtn" id="sdPlain">Use plain numbers on this device</button></p>`:Object.keys(S.settings.devs||{}).length>1?`
+   <p class="note">This device uses plain numbers. Your other devices add a letter to the end of theirs, so the same number is never used twice.</p>`:''}
    <div class="row"><button type="button" class="pri" id="sdNow">Sync now</button><button type="button" id="sdChk">Check everything matches</button></div>
    <h3 style="margin:16px 0 6px">Recent activity</h3>
    <div class="list">${L.length?L.slice(0,25).map(g=>g.chk&&g.fixed!=null?`<div class="item" style="pointer-events:none"><div class="grow"><b>Checked ${fmtN(g.n)} records</b><br><small>${g.fixed?`Fixed ${g.fixed} difference${g.fixed===1?'':'s'}`:'Everything matched'} · ${undoAgo(g.t)}</small></div></div>`:
      `<div class="item" style="pointer-events:none"><div class="grow"><b>${[g.i?`${g.i} received`:'',g.o?`${g.o} sent`:''].filter(Boolean).join(' · ')}</b><br><small>${esc([...(g.il||[]),...(g.ol||[])].slice(0,4).join(' · '))}${(g.i+g.o)>4?' …':''} · ${undoAgo(g.t)}</small></div></div>`).join(''):'<div class="empty">Nothing yet.</div>'}</div>
    <div class="row" style="margin-top:14px">${syncCfg.code?'<button type="button" id="sdCode">Add another device</button>':''}<button type="button" id="sdOff">Turn off on this device</button></div>`,'');
-  $('#sdNow').onclick=async()=>{await syncNow(true);syncDetails()};$('#sdChk').onclick=async()=>{await syncCheck(true);syncDetails()};
+  $('#sdNow').onclick=async()=>{await syncNow(true);syncDetails()};$('#sdChk').onclick=async()=>{await syncCheck(true);syncDetails()};if($('#sdPlain'))$('#sdPlain').onclick=async()=>{await devPlain();toast('This device now uses plain numbers. Your other device takes the letter');syncDetails()};
   if($('#sdCode'))$('#sdCode').onclick=()=>syncShowCode();$('#sdOff').onclick=()=>{syncOff();dlg.close()}}
 function syncSet(s){syncStatus=s;const el=$('#syncState');if(el)el.innerHTML=syncLine();syncChipShow()}
 /* a small sync light in the header, so it's always clear whether the devices are in step */
@@ -1440,7 +1489,7 @@ async function syncJoinGo(code,hint){const msg=t=>{const m=$('#syMsg');if(m)m.in
     try{j=await syncPullAll(0)}catch(e){syncCfg=prev;syncKeyP=null;throw new Error(/wrong passphrase/.test(e.message)?'That code doesn’t match. Check it and try again.':e.message)}
     const mineN=syncLocalKeys().length-1;
     const finish=async combine=>{syncDirty={};syncPh={};if(combine)syncLocalKeys().forEach(([k,u])=>syncDirty[k]={u,d:0});else{COLS.forEach(c=>S[c]=(S[c]||[]).filter(x=>syncIsDemo(c,x)));dirtyAll=true}
-      syncW(SYNCD,syncDirty);syncHello=true;await syncApply(j.recs,{keepNewer:combine});syncCfg.since=j.seq;syncCfg.last=Date.now();syncW(SYNCK,syncCfg);syncW(SYNCP,syncPh);dlg.close();
+      syncW(SYNCD,syncDirty);syncHello=true;await syncApply(j.recs,{keepNewer:combine});syncCfg.since=j.seq;syncCfg.last=Date.now();syncW(SYNCK,syncCfg);syncW(SYNCP,syncPh);dlg.close();devCheck();
       if(combine)await syncNow();if(syncGet.length)syncPhotos();toast(`Sync is on. ${j.recs.filter(r=>!r.d).length} records came from your other device`)};
     if(mineN<=0)return finish(false);
     openDlg('This device already has records',`<p>Your other device has <b>${j.recs.filter(r=>!r.d).length}</b> records in sync, and this one has <b>${mineN}</b> of its own.</p><p class="note">Combine them, or replace what’s on this device with the synced records.</p>`,
@@ -1472,7 +1521,14 @@ function undoClose(){const g=undoG;undoG=null;if(!g)return;g.items=g.items.filte
 function undoSave(){const cut=Date.now()-UNDO_DAYS*864e5;undoJ=undoJ.filter(g=>g.t>cut);
   let s=JSON.stringify(undoJ);while(s.length>UNDO_MAX&&undoJ.length>1){undoJ.pop();s=JSON.stringify(undoJ)}
   if(s.length>UNDO_MAX){undoJ=[];s='[]'}try{localStorage.setItem(UNDOK,s)}catch(e){}}
-async function undoDo(i){const g=undoJ[i];if(!g)return;
+/* the version of a record that another device's change replaced */
+const CLASH_L={dims:'size',material:'material',addr:'address',bday:'birthday',due:'due date',who:'customer',supplier:'supplier',no:'number',lines:'items',comps:'materials',loc:'location',desc:'description',cat:'category',amount:'amount',engr:'engraving',cond:'condition',time:'time log',svcLast:'last service'};
+function undoClash(c,id,lost,diff,mineWon){const f=(diff||[]).filter(k=>!k.startsWith('_')).map(k=>{const v=lost[k],l=CLASH_L[k]||k.replace(/([A-Z])/g,' $1').toLowerCase();return k==='customer'?`customer: ${custName(v)||'none'}`:typeof v==='object'&&v?l:v===true?l+': yes':v===false?l+': no':`${l}: ${v===''||v==null?'blank':String(v).slice(0,40)}`});
+  undoJ.unshift({t:Date.now(),items:[{c,id,b:JSON.parse(JSON.stringify({...lost,id})),a:1}],label:`Changed on two devices: ${undoName(c,1)}`,sub:[undoRecName(c,lost),`${mineWon?'the other device’s':'this device’s'} version${f.length?' had '+f.slice(0,3).join(', '):''}${f.length>3?` and ${f.length-3} more`:''}`].filter(Boolean).join(' · '),kind:'clash'});undoSave()}
+async function undoSwap(i){const g=undoJ[i],x=g?.items[0];if(!x)return;const cur=byId(x.c,x.id),b=x.c==='stock'&&cur?{...x.b,qty:cur.qty,log:cur.log,thumb:cur.thumb}:x.b;undoBusy=true;
+  try{await put(x.c,b)}catch(e){return}finally{undoBusy=false}
+  if(cur){x.b=JSON.parse(JSON.stringify(cur));g.t=Date.now();g.label=`Changed on two devices: ${undoName(x.c,1)}`;g.sub=[undoRecName(x.c,cur),'the version you just replaced'].filter(Boolean).join(' · ')}else undoJ.splice(i,1);undoSave();toast('Put back')}
+async function undoDo(i){const g=undoJ[i];if(!g)return;if(g.kind==='clash')return undoSwap(i);
   const later=g.items.filter(x=>{const cur=byId(x.c,x.id);return cur&&num(cur.updated)>g.t+5000});
   if(later.length&&!confirm(`${later.length} of these ${later.length===1?'has':'have'} been changed since. Putting this back will undo those later changes too. Go ahead?`))return;
   undoBusy=true;let n=0;
@@ -1480,8 +1536,8 @@ async function undoDo(i){const g=undoJ[i];if(!g)return;
   finally{undoBusy=false}
   undoJ.splice(i,1);undoSave();toast(n?(g.kind==='add'?'Removed again':'Put back'):'Nothing to put back');return n}
 const undoAgo=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':fmtD(iso(new Date(t)))};
-function undoList(){undoSave();const L=undoJ;
-  openDlg('Recently deleted or changed',`<p class="note" style="margin-top:0">Anything deleted, and bigger changes made in one go, from the last ${UNDO_DAYS} days. Tap <b>Put back</b> to undo one.</p>
+function undoList(){undoJ.forEach(g=>{if(g.kind==='clash'&&!g.seen){g.seen=1;DV++;renderSoon()}});undoSave();const L=undoJ;
+  openDlg('Recently deleted or changed',`<p class="note" style="margin-top:0">Anything deleted, bigger changes made in one go, and edits replaced by another device, from the last ${UNDO_DAYS} days. Tap <b>Put back</b> to undo one.</p>
   <div class="list" id="undoL">${L.length?L.map((g,i)=>`<div class="item"><div class="grow"><b>${esc(g.label)}</b><br><small>${g.sub?esc(g.sub)+' · ':''}${undoAgo(g.t)}</small></div><button type="button" class="sm" data-undo="${i}">${g.kind==='add'?'Remove':'Put back'}</button></div>`).join(''):'<div class="empty">Nothing yet. Deleted things and big changes show here for a week.</div>'}</div>`,'');
   $('#undoL').onclick=async e=>{const b=e.target.closest('[data-undo]');if(!b)return;b.disabled=true;await undoDo(+b.dataset.undo);undoList()}}
 /* Android: send big files (backups with photos) in pieces, so they can't run the phone out of memory */
@@ -1587,8 +1643,33 @@ function channels(){return(S.settings.channels||'').split('\n').map(l=>l.split('
 function saleCalc(s){const sub=(s.lines||[]).reduce((a,l)=>a+num(l.qty)*num(l.price),0),ship=num(s.ship),total=sub+ship,cogs=(s.lines||[]).reduce((a,l)=>a+num(l.cost),0),
   gst=(S.settings.gstReg&&s.gst)?total*gstR()/(100+gstR()):0,net=total-gst,fees=num(s.fees),shipCost=num(s.shipCost),profit=net-cogs-fees-shipCost,dep=num(s.deposit);
   return{sub,ship,total,cogs,gst,net,fees,shipCost,profit,dep,due:total-dep}}
-function nextInv(){const m=Math.max(0,...S.sales.map(s=>num(s.no)));return m?m+1:num(S.settings.invStart)||1001}
-function nextSku(){const p=S.settings.sku||'LW';const m=Math.max(0,...S.stock.map(s=>num(String(s.sku||'').replace(/\D/g,''))));return p+'-'+String(m+1).padStart(4,'0')}
+/* Each synced device numbers in its own way, so two devices can't give out the same invoice number, stock code or job number
+   before they've synced. The first device has no letter; the others add theirs to the end (1047B, LW-0008B). The list of
+   letters travels with the shared settings. If two devices claim one at once, the one that loses out takes the next free letter. */
+const DEVABC='BCDFGHJKLMNPQRSTUVWXYZ',lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let devId=lsGet('wsDev')||'';if(!devId){devId=uid();lsSet('wsDev',devId);if(lsGet('wsDev')!==devId)devId=''}
+const devL=()=>{if(!syncOn())return'';const d=S.settings.devs||{};return devId in d?String(d[devId]||''):lsGet('wsDevL')||''};
+function devCheck(){if(!syncOn()||!devId)return;const d=S.settings.devs||{};if(devId in d){lsSet('wsDevL',d[devId]||'');return}
+  const used=new Set(Object.values(d)),was=lsGet('wsDevL');let l=was!=null&&!used.has(was)?was:!used.has('')?'':[...DEVABC].find(x=>!used.has(x))||'Z'+used.size;
+  lsSet('wsDevL',l);return putSettings({devs:{...d,[devId]:l}})}
+/* this device takes the plain numbers, and the one that had them takes this one's letter */
+function devPlain(){const d={...(S.settings.devs||{})},l=devL();if(!l)return;const o=Object.keys(d).find(k=>!d[k]);if(o)d[o]=l;d[devId]='';lsSet('wsDevL','');return putSettings({devs:d})}
+function nextInv(){const m=Math.max(0,...S.sales.map(s=>num(s.no))),n=m?m+1:num(S.settings.invStart)||1001,l=devL();return l?n+l:n}
+const nextRef=()=>{const n=Math.max(0,...S.jobs.map(j=>num(j.ref)))+1,l=devL();return l?n+l:n};
+const jobNo=j=>String(num(j.ref)||1).padStart(3,'0')+String(j.ref||'').replace(/^[\d.]+/,'');
+function nextSku(){const p=S.settings.sku||'LW';const m=Math.max(0,...S.stock.map(s=>num(String(s.sku||'').replace(/\D/g,''))));return p+'-'+String(m+1).padStart(4,'0')+devL()}
+/* records that already share a number, from before devices had their own letters */
+let dupC=null;function dupNums(){if(dupC&&dupC.v===DV)return dupC;const ok=S.settings.dupOk||[],g=(kind,xs,k)=>{const m=new Map();xs.forEach(x=>{const v=String(x[k]??'').trim().toLowerCase();if(!v)return;m.has(v)?m.get(v).push(x):m.set(v,[x])});return[...m].filter(([v,a])=>a.length>1&&!ok.includes(kind+'|'+v+'|'+a.length)).map(x=>x[1])};
+  return dupC={v:DV,inv:g('inv',S.sales,'no').filter(a=>a.some(s=>!isLockedDate(s.date))),sku:g('sku',S.stock.filter(x=>!x.disp),'sku').filter(a=>a.some(x=>num(x.qty)>0))}}
+function dupView(kind,xs){const inv=kind==='inv',code=inv?xs[0].no:xs[0].sku,n=xs.length;xs=[...xs].sort((a,b)=>(a.date||'').localeCompare(b.date||'')||num(a.updated)-num(b.updated));
+  openDlg(inv?`${n} sales are invoice ${code}`:`${n} pieces have code ${code}`,`<p style="margin-top:0">Two devices can use the same ${inv?'number':'code'} if both add something before they’ve synced. ${inv?'Give one of them a new number. If you’ve already sent one to a customer, keep that one as it is.':'Give one of them a new code, then print it a new label. Until then, scanning the label can bring up the wrong piece.'}</p>
+   <div class="list">${xs.map(x=>`<div class="item" data-id="${x.id}"><div><div class="t">${esc(inv?custName(x.customer)||'Walk-in customer':x.name)}</div><div class="s">${esc(inv?[fmtD(x.date),money(saleCalc(x).total),(x.lines||[]).map(l=>l.desc).filter(Boolean).join(', ')].join(' · '):[x.kind,x.material,`${fmtN(x.qty)} ${x.unit||''} in stock`,x.loc].filter(Boolean).join(' · '))}</div></div><div class="r">${inv&&isLockedDate(x.date)?'<span class="note">Year locked</span>':`<button type="button" class="sm" data-renum="${x.id}">New ${inv?'number':'code'}</button>`}</div></div>`).join('')}</div>`,
+   `<button type="button" id="dupKeep">Leave them the same</button><span class="sp"></span><button type="button" class="pri" onclick="dlg.close()">Close</button>`);
+  $('#dupKeep').onclick=async()=>{dlg.close();await putSettings({dupOk:[...(S.settings.dupOk||[]),kind+'|'+String(code).trim().toLowerCase()+'|'+n].slice(-60)});toast('Left as they are')};
+  $('#dBody').onclick=async e=>{const b=e.target.closest('[data-renum]'),c=inv?'sales':'stock';if(!b){const it=e.target.closest('.item'),x=it&&byId(c,it.dataset.id);if(x)(inv?saleView:stockView)(x);return}
+    b.disabled=true;const x=byId(c,b.dataset.renum);if(!x)return;const v=inv?nextInv():nextSku();try{await put(c,{...x,[inv?'no':'sku']:v})}catch(err){return}
+    const left=dupNums()[kind].find(a=>a.some(y=>xs.some(z=>z.id===y.id)));if(left)dupView(kind,left);else dlg.close();
+    toast(inv?`Now invoice ${v}`:`New code: ${v}`,inv?undefined:{label:'Print label',fn:()=>labels([byId('stock',x.id)])})}}
 const onAppr=()=>{const s=new Set();S.jobs.filter(j=>j.kind==='appr'&&j.status==='Out').forEach(j=>(j.items||[]).forEach(i=>s.add(i)));return s};
 
 /* ================= nav ================= */
@@ -1612,7 +1693,7 @@ function drawNav(h){{const it=navItems().find(i=>i[0]===h);const cr=$('#crumb');
   $('#tabs').innerHTML=navItems().map(([k,l,ic])=>`<a href="#${k}" class="${k===h?'on':''}"><svg class="i" viewBox="0 0 24 24"><path d="${ICON[ic]}"/></svg>${esc(l)}</a>`).join('')}
 function route(){if(dlg.open&&!route.keep)dlg.close();route.keep=false;if(typeof selMode!=='undefined'&&selMode)setSel(false);LIM={};let h=(location.hash||'#home').slice(1);h={stock:'lap-stock',designs:'lap-designs'}[h]||h;if(!RT[h])h='home';
   if(noLap()&&RT[h][0]==='lap'){h=LAP2SIL[h]||'silver';history.replaceState(null,'','#'+h)}const r=RT[h];ws=r[0];tab=r[1];if(r[2])stockCat=r[2];
-  $$('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+tab));drawNav(h);
+  $$('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+tab));$('.topbar').classList.toggle('mkoff',tab==='market');mkOpen(false);alMore={};drawNav(h);
   document.title=(navItems().find(i=>i[0]===h)||['','Overview'])[1]+' · '+appName();render();if(tab==='tools'){toolScope();calc()}window.scrollTo(0,0);
   if(innerWidth<900)$('#tabs a.on')?.scrollIntoView({block:'nearest',inline:'nearest'})}
 addEventListener('hashchange',route);
@@ -1621,9 +1702,20 @@ addEventListener('hashchange',route);
 function spendOf(rows){return rows.filter(x=>x.type==='out').reduce((a,x)=>a+num(x.amount)-(S.settings.gstReg?num(x.gstAmt):0),0)}
 function monthSeries(withExp){const n=new Date(),out=[];const all=withExp?ledgerRows([new Date(n.getFullYear(),n.getMonth()-11,1),new Date(n.getFullYear(),n.getMonth()+1,1)]):[];for(let i=11;i>=0;i--){const a=new Date(n.getFullYear(),n.getMonth()-i,1),b=new Date(n.getFullYear(),n.getMonth()-i+1,1);
   const mk=iso(a).slice(0,7),bm=memo('salesByMonth',[S.sales],()=>{const m=new Map();S.sales.forEach(s=>{const k=String(s.date||'').slice(0,7),c=saleCalc(s),o=m.get(k)||{rev:0,pr:0};o.rev+=c.net;o.pr+=c.profit;m.set(k,o)});return m}).get(mk)||{rev:0,pr:0},rev=bm.rev,pr=bm.pr;const ex=withExp?spendOf(all.filter(x=>String(x.date||'').slice(0,7)===mk)):0;out.push({l:a.toLocaleDateString('en-AU',{month:'short'}),rev,pr,ex})}return out}
+/* finished jobs aren't late, they're waiting for the customer */
+function readyAlerts(js){const t=today();return js.filter(j=>j.kind!=='appr'&&j.status==='Ready').map(j=>{const c=byId('customers',j.customer),who=c?.name||j.who||'',since=j.readyOn||'',old=since?since<=addDays(t,-7):!!j.due&&j.due<t;
+  return[old?'warn':'ok',`<b>${esc(j.title)}</b> is ready${who?` for ${esc(who)}`:''} to collect${since&&since<t?`, since ${fmtD(since)}`:''}`,who?'Message':'Open',()=>who?jobMsg(j):jobView(j)]})}
+const readyMark=(n,was)=>{if(n.status==='Ready'){if(was!=='Ready')n.readyOn=today()}else delete n.readyOn;return n};
+/* from the middle of June until the count is saved (or July ends): count your stock for tax time */
+function countAlert(){const t=today(),md=t.slice(5);if(md<'06-15'||md>'07-31'||!S.stock.some(x=>x.cat!=='equip'&&num(x.qty)>0))return null;const after=md>'06-30',k=after?fyPrev(fyNow()):fyNow();if(countOf(k))return null;
+  const n=Math.round((new Date(fyEndIso(k))-new Date(t))/864e5);
+  return[after?'warn':'ok',after?`Save your <b>stock count for 30 June</b>, for tax time`:`<b>Count your stock on 30 June</b>${n?`, in ${n} day${n===1?'':'s'}`:' (today)'}`,'Stock count',()=>{txTab='stock';txFY=k;location.hash='taxtime';if(tab==='taxtime')renderTaxTime()}]}
 function alerts(){const A=[],t=today(),soon=addDays(t,7);
   const low=S.stock.filter(x=>x.min!==''&&x.min!=null&&num(x.qty)<num(x.min));if(low.length)A.push(['warn',`<b>${low.length}</b> item${low.length>1?'s':''} running low`,'Reorder list',()=>reorder()]);
-  S.jobs.filter(j=>j.kind!=='appr'&&!['Collected','Cancelled'].includes(j.status)&&j.due).forEach(j=>{if(j.due<t)A.push(['bad',`Job <b>${esc(j.title)}</b> was due ${fmtD(j.due)}`,'Open',()=>jobView(j)]);else if(j.due<=soon)A.push(['warn',`Job <b>${esc(j.title)}</b> due ${fmtD(j.due)}`,'Open',()=>jobView(j)])});
+  A.push(...readyAlerts(S.jobs));{const c=countAlert();if(c)A.push(c)}
+  {const d=dupNums();d.inv.forEach(a=>A.push(['warn',`<b>${a.length}</b> sales share invoice number <b>${esc(a[0].no)}</b>`,'Sort out',()=>dupView('inv',a)]));d.sku.forEach(a=>A.push(['warn',`<b>${a.length}</b> pieces share the code <b>${esc(a[0].sku)}</b>`,'Sort out',()=>dupView('sku',a)]))}
+  {const cl=undoJ.filter(g=>g.kind==='clash'&&!g.seen&&Date.now()-g.t<UNDO_DAYS*864e5);if(cl.length)A.push(['warn',cl.length===1?`<b>${esc(undoRecName(cl[0].items[0].c,cl[0].items[0].b)||'A record')}</b> was changed on two devices. The older version is kept`:`<b>${cl.length}</b> records were changed on two devices. The older versions are kept`,'See',()=>undoList()])}
+  S.jobs.filter(j=>j.kind!=='appr'&&!['Ready','Collected','Cancelled'].includes(j.status)&&j.due).forEach(j=>{if(j.due<t)A.push(['bad',`Job <b>${esc(j.title)}</b> was due ${fmtD(j.due)}`,'Open',()=>jobView(j)]);else if(j.due<=soon)A.push(['warn',`Job <b>${esc(j.title)}</b> due ${fmtD(j.due)}`,'Open',()=>jobView(j)])});
   S.jobs.filter(j=>j.kind==='appr'&&j.status==='Out'&&j.due&&j.due<=t).forEach(j=>A.push(['bad',`Approval with <b>${esc(custName(j.customer)||j.who||'customer')}</b> due back ${fmtD(j.due)}`,'Open',()=>apprView(j)]));
   {const m=new Map();conOut().filter(k=>daysOut(k)>90).forEach(k=>m.set(k.shop,(m.get(k.shop)||0)+1));m.forEach((n,id)=>{const c=byId('customers',id);if(c)A.push(['warn',`<b>${n}</b> piece${n>1?'s have':' has'} been at <b>${esc(c.name)}</b> over 90 days`,'Check',()=>conShop(c)])})}
   if(!db&&!idbMode&&savedLen*2>7e6)A.push(['warn',`Your records are using <b>${(savedLen*2/1048576).toFixed(1)} MB</b> of about 10 MB this app can store. Make a backup, then clear old bank statement lines in Tax time.`,'Settings',()=>openSettings()]);
@@ -1638,7 +1730,6 @@ function alerts(){const A=[],t=today(),soon=addDays(t,7);
   S.events.filter(e=>e.date>t&&e.date<=soon).forEach(e=>A.push(['ok',`Market <b>${esc(e.name)}</b> on ${new Date(e.date+'T00:00').toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'short'})}. Check your stock and float.`,'Calendar',()=>{calDay=e.date;calMonth=e.date.slice(0,7);location.hash='calendar'}]));
   const lb=S.settings.lastBackup,bd=S.settings.backupDays??30;if(bd&&(!lb||Date.now()-lb>bd*864e5))A.push(['mut',lb?`Last backup ${fmtD(iso(new Date(lb)))}`:'No backup saved yet','Back up',()=>backupToDrive()]);
   return A}
-let alertFns=[];
 function renderHome(){
   {const st=S.settings,steps=[['Add your business details','for invoices and labels',!!st.name,()=>openSettings()],['Add your first stock','a stone, a piece of jewellery or some metal',S.stock.length>0,()=>stockEdit(null,noLap()?'jewel':'stone')],['Save a design','a cab, faceting or jewellery design',S.designs.length>0,()=>desEdit(null,noLap()?{type:'jewel'}:undefined)],['Record a sale','or ring one up in Market mode',S.sales.length>0,()=>saleEdit()],['Make a backup','keeps your records safe',!!st.lastBackup,()=>openSettings()]],done=steps.filter(x=>x[2]).length;
    gsFns=steps.map(x=>x[3]);const demo=COLS.some(c=>S[c].some(x=>x.demo)),empty=!S.stock.length&&!S.sales.length;$('#hSetup').innerHTML=(demo?`<div class="card demo"><button type="button" class="cardx" id="demoX" aria-label="Remove sample data" title="Remove sample data">×</button><span><b>You’re exploring sample data.</b> Try anything: sell, edit, refund. Remove it when you’re ready to start for real.</span><button type="button" class="pri" id="demoOff">Remove sample data</button></div>`:'')+(empty&&!demo&&st.demoOffer!==false?`<div class="card demo"><button type="button" class="cardx" id="demoOfferX" aria-label="Hide this" title="Hide this">×</button><span><b>New here?</b> Fill the app with a small pretend business so you can see how everything works. You can remove it with one tap.</span><button type="button" class="pri" id="demoOn">Explore with sample data</button></div>`:'')+(st.gsHide||done===steps.length?'':`<div class="card gs"><div class="head" style="margin:0 0 8px"><h3 style="margin:0">Getting started <span class="note">${done} of ${steps.length} done</span></h3><button type="button" class="sm ghost" id="gsHide">Hide</button></div><div class="gsbar"><i style="width:${done/steps.length*100}%"></i></div><div class="gslist">${steps.map((x,i)=>`<button type="button" class="gsi ${x[2]?'done':''}" data-gs="${i}"><span class="gsck">${x[2]?'✓':i+1}</span><span><b>${x[0]}</b><small>${x[1]}</small></span></button>`).join('')}</div></div>`);
@@ -1651,13 +1742,11 @@ function renderHome(){
   $('#hChart').innerHTML=ser.some(s=>s.rev||s.ex)?`<div class="cols">${ser.map(s=>`<div class="col" title="${s.l}: ${money(s.rev)} sales, ${money(s.ex)} expenses"><div class="pair"><i style="height:${s.rev/mx*100}%"></i><i class="e" style="height:${s.ex/mx*100}%"></i></div><span>${s.l}</span></div>`).join('')}</div><div class="legend"><span><i></i>Sales</span><span><i class="e"></i>Expenses</span></div>${(()=>{const tot=ser.reduce((a,x)=>a+x.rev,0),et=ser.reduce((a,x)=>a+x.ex,0),best=ser.reduce((a,x)=>x.rev>a.rev?x:a,ser[0]),net=tot-et;return `<div class="hsum"><div><span>12-month sales</span><b>${money(tot)}</b></div><div><span>12-month expenses</span><b>${money(et)}</b></div><div><span>Sales less expenses</span><b class="${net<0?'neg':''}">${money(net)}</b></div><div><span>Best month</span><b>${best.rev?best.l:'–'}</b></div></div>`})()}`:'<div class="empty">Your sales and expenses will chart here once you record some.</div>';
   {const sd={Lapidary:{r:0,p:0},Silversmithing:{r:0,p:0},'Services & jobs':{r:0,p:0}};S.sales.filter(s=>inP(s.date,r)).forEach(s=>(s.lines||[]).forEach(l=>{const x=byId('stock',l.item),k=!l.item?'Services & jobs':(x?.cat==='jewel'||KINDS.jewel.includes(l.kind))?'Silversmithing':'Lapidary',v=num(l.qty)*num(l.price);sd[k].r+=v;sd[k].p+=v-num(l.cost)}));
    const mx=Math.max(1,...Object.values(sd).map(v=>v.r));$('#hSides').innerHTML=Object.entries(sd).filter(([k,v])=>v.r||Object.values(sd).every(o=>!o.r)).filter(([k,v])=>!(k==='Lapidary'&&noLap()&&!v.r)).map(([k,v])=>`<div class="bar"><span>${k}</span><i style="width:${v.r/mx*100}%"></i><b>${money(v.r)} <span class="note">· ${money(v.p)} profit</span></b></div>`).join('')}
-  const A=alerts();alertFns=A.map(a=>a[3]);
-  $('#hAlerts').innerHTML=A.length?A.map((a,i)=>`<button type="button" data-al="${i}"><span class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><span class="dot ${a[0]}"></span><span>${a[1]}</span></span><span class="note">${a[2]} ›</span></button>`).join(''):'<div class="empty">All clear.</div>';
+  renderAlerts($('#hAlerts'),alerts());
   const rec=[...S.sales].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,5);
   $('#hRecent').innerHTML=rec.length?rec.map(saleRow).join(''):'<div class="empty">No sales yet.</div>';
 }
 let gsFns=[];$('#hSetup').onclick=e=>{const b=e.target.closest('[data-gs]');if(b)gsFns[+b.dataset.gs]()};
-$('#hAlerts').onclick=e=>{const b=e.target.closest('[data-al]');if(b)alertFns[+b.dataset.al]()};
 $('#hRecent').onclick=e=>{const it=e.target.closest('.item');if(it)saleView(byId('sales',it.dataset.id))};
 $$('[data-q]').forEach(b=>b.onclick=()=>({sale:()=>saleEdit(),stone:()=>stockEdit(null,'stone'),jewel:()=>stockEdit(null,'jewel'),rough:()=>stockEdit(null,'stone',{kind:'Rough',unit:'g'}),cutstone:()=>stockEdit(null,'stone',{kind:'Finished cabochon',unit:'pcs',qty:1,autoCost:true}),metal:()=>stockEdit(null,'metal'),cutjob:()=>jobEdit(null,{type:'Stone cutting'}),silverjob:()=>jobEdit(null,{type:'Commission'}),lapdes:()=>desEdit(null,{type:'facet'}),jdes:()=>desEdit(null,{type:'jewel'}),job:()=>jobEdit(),expense:()=>ledEdit(null,'out'),market:()=>{location.hash='market'}})[b.dataset.q]());
 
@@ -1826,7 +1915,11 @@ $('#stockF').addEventListener('change',e=>{const k=e.target.dataset.f;if(!k)retu
 $('#stockF').addEventListener('click',e=>{if(e.target.id==='stockFclr'){stockFilt[stockCat]={};renderStock()}});
 $('#stockList').onclick=e=>{if(e.target.id==='showGone'){showGone=!showGone;renderStock();return}const it=e.target.closest('.item');if(!it)return;const rec=byId('stock',it.dataset.id);if(!rec)return;
   if(selMode){sel.has(rec.id)?sel.delete(rec.id):sel.add(rec.id);it.classList.toggle('picked');drawSelBar();return}
-  const b=e.target.closest('button[data-d]');if(b){adjustStock({[rec.id]:num(b.dataset.d)},num(b.dataset.d)>0?'Added one':'Removed one');return}stockView(rec)};
+  const b=e.target.closest('button[data-d]');if(b){qtyTap(rec,num(b.dataset.d));return}stockView(rec)};
+/* + and − on the list: say what changed, with Undo. Several taps in a row on one item count together */
+let qtyRun=null;async function qtyTap(rec,d){if(d<0&&num(rec.qty)<=0)return;d=d<0?-Math.min(1,num(rec.qty)):d;const now=Date.now();if(!qtyRun||qtyRun.id!==rec.id||now-qtyRun.t>6000)qtyRun={id:rec.id,n:0};const q=qtyRun;q.t=now;q.n=+(q.n+d).toFixed(4);
+  await adjustStock({[rec.id]:d},d>0?'Added one':'Removed one');if(!q.n){$('#toast').classList.remove('on');return}
+  const a=Math.abs(q.n);toast(`${q.n>0?'Added':'Removed'} ${a===1?'one':fmtN(a)}: ${rec.name.length>34?rec.name.slice(0,33)+'…':rec.name}`,{label:'Undo',fn:async()=>{const n=q.n;qtyRun=null;await adjustStock({[rec.id]:-n},'Undone');toast('Put back')}})}
 
 
 /* deleting equipment: offer to keep it on the register instead */
@@ -1900,11 +1993,13 @@ const readyStones=()=>S.stock.filter(x=>x.cat==='stone'&&FIN.includes(x.kind)&&n
 const fitDesigns=st=>S.designs.filter(d=>d.type==='jewel'&&((st.design&&d.stoneDesign===st.design)||dimFit(stoneDims(st),needDims(d))));
 const fitStones=jd=>readyStones().filter(x=>(jd.stoneDesign&&x.design===jd.stoneDesign)||dimFit(stoneDims(x),needDims(jd)));
 function makeWith(st,jd){stockEdit(null,'jewel',{...(jd?{name:jd.name,kind:jd.piece,material:jd.metal,design:jd.id,stamp:/925/.test(jd.metal||'')?'925':''}:{}),comps:st?[{item:st.id,qty:1,cost:num(st.cost),name:st.name,unit:st.unit,cat:'stone'}]:[]})}
-function renderAlerts(el,A){el.innerHTML=A.length?A.map((a,i)=>`<button type="button" data-al="${i}"><span class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><span class="dot ${a[0]}"></span><span>${a[1]}</span></span><span class="note">${a[2]} ›</span></button>`).join(''):'<div class="empty">All clear.</div>';
-  el.onclick=e=>{const b=e.target.closest('[data-al]');if(b)A[+b.dataset.al][3]()}}
+/* most urgent first; the first four show, the rest are one tap away */
+let alMore={};const AL_ORD={bad:0,warn:1,ok:2,mut:3};
+function renderAlerts(el,A){A=A.map((a,i)=>[a,i]).sort((x,y)=>AL_ORD[x[0][0]]-AL_ORD[y[0][0]]||x[1]-y[1]).map(x=>x[0]);const all=alMore[el.id]||A.length<=5,rest=A.length-4;el.innerHTML=A.length?(all?A:A.slice(0,4)).map((a,i)=>`<button type="button" data-al="${i}"><span class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><span class="dot ${a[0]}"></span><span>${a[1]}</span></span><span class="note">${a[2]} ›</span></button>`).join('')+(all?'':`<button type="button" class="almore" data-almore="1">Show ${rest} more</button>`):'<div class="empty">All clear.</div>';
+  el.onclick=e=>{if(e.target.closest('[data-almore]')){alMore[el.id]=1;renderAlerts(el,A);return}const b=e.target.closest('[data-al]');if(b)A[+b.dataset.al][3]()}}
 function wsAlerts(w){const A=[],t=today(),soon=addDays(t,7),inW=w==='lap'?lapScope:silverScope;
   const low=S.stock.filter(x=>isLow(x)&&inW(x));if(low.length)A.push(['warn',`<b>${low.length}</b> item${low.length>1?'s':''} running low`,'Reorder list',()=>reorder(inW)]);
-  S.jobs.filter(j=>j.kind!=='appr'&&jobIn(j,w)&&!['Collected','Cancelled'].includes(j.status)&&j.due).forEach(j=>{if(j.due<t)A.push(['bad',`<b>${esc(j.title)}</b> was due ${fmtD(j.due)}`,'Open',()=>jobView(j)]);else if(j.due<=soon)A.push(['warn',`<b>${esc(j.title)}</b> due ${fmtD(j.due)}`,'Open',()=>jobView(j)])});
+  A.push(...readyAlerts(S.jobs.filter(j=>jobIn(j,w))));S.jobs.filter(j=>j.kind!=='appr'&&jobIn(j,w)&&!['Ready','Collected','Cancelled'].includes(j.status)&&j.due).forEach(j=>{if(j.due<t)A.push(['bad',`<b>${esc(j.title)}</b> was due ${fmtD(j.due)}`,'Open',()=>jobView(j)]);else if(j.due<=soon)A.push(['warn',`<b>${esc(j.title)}</b> due ${fmtD(j.due)}`,'Open',()=>jobView(j)])});
   S.stock.filter(x=>x.cat==='equip'&&inW(x)&&num(x.svcDays)>0).forEach(x=>{const nx=addDays(x.svcLast||x.date||t,num(x.svcDays));if(nx<=soon)A.push([nx<t?'bad':'warn',`Service <b>${esc(x.name)}</b> ${nx<t?'overdue':'due'} ${fmtD(nx)}`,'Open',()=>stockView(x)])});
   [...S.stock.filter(inW).map(x=>['s',x]),...S.jobs.filter(j=>j.kind!=='appr'&&jobIn(j,w)).map(j=>['j',j])].forEach(([c,x])=>{const o=(x.time||[]).find(z=>!z.e);if(o)A.push(['ok',`Started <b>${esc(x.name||x.title)}</b> ${fmtDT(o.s)}`,'Finish',()=>(c==='s'?stockView:jobView)(x)])});
   if(w==='lap'){const nt=readyStones().filter(x=>!x.treat);if(nt.length)A.push(['warn',`<b>${nt.length}</b> finished stone${nt.length>1?'s have':' has'} no treatment recorded`,'Review',()=>pickList('Treatment not recorded',nt,x=>stockEdit(x))])}
@@ -2173,13 +2268,15 @@ const inCart=id=>cart.filter(l=>l.item===id).reduce((a,l)=>a+num(l.qty),0);
 function renderMarket(){const ev=curEvent();$('#mkMain').style.display=ev?'':'none';$('#mkEdit').style.display=ev?'':'none';$('#mkDone').style.display=ev?'':'none';
   const past=[...S.events].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,3);
   $('#mkStart').innerHTML=ev?'':`<div class="card"><h3>Start today’s market</h3><p class="note" style="margin:4px 0 12px">Record the stall fee once. Every sale you ring up is linked to this market, so you can see which markets are worth it.</p><button class="pri" type="button" id="mkNew">Start market day</button>${past.length?`<p class="note" style="margin-top:12px">Or carry on with: ${past.map(e=>`<a href="#" data-ev="${e.id}">${esc(e.name)} (${fmtD(e.date)})</a>`).join(', ')}</p>`:''}</div>`;
-  if(!ev)return;$('#mkDay').textContent=`${ev.name} · ${fmtD(ev.date)}`;drawGrid();drawCart();drawSum(ev)}
+  document.documentElement.classList.toggle('mkbar',!!ev);if(!ev)return;$('#mkDay').textContent=`${ev.name} · ${fmtD(ev.date)}`;drawGrid();drawCart();drawSum(ev)}
 function drawGrid(){const q=$('#mkQ').value.toLowerCase(),ap=onAppr();const xs=S.stock.filter(x=>sellable(x)&&availQ(x,ap)>0&&(!q||[x.name,x.sku,x.material].join(' ').toLowerCase().includes(q))).sort((a,b)=>(!!b.fav-!!a.fav)||(isFin(b)-isFin(a))||a.name.localeCompare(b.name));
   const MAXT=150,more=xs.length-MAXT;
-  $('#mkGrid').innerHTML=xs.length?xs.slice(0,MAXT).map(x=>{const left=availQ(x,ap)-inCart(x.id);return `<button type="button" class="tilebtn" data-add="${x.id}" ${left<=0?'disabled':''}>${x.thumb?`<img class="mthumb" src="${x.thumb}" alt="">`:''}<span class="t">${x.fav?'<span class="fav">★</span>':''}${esc(x.name)}</span><span class="s">${esc([x.sku,num(x.qty)>1||!isFin(x)?fmtN(left)+' '+(x.unit||'')+' left':''].filter(Boolean).join(' · '))}</span><b>${x.price?money(x.price):'No price set'}</b></button>`}).join('')+(more>0?`<div class="empty" style="grid-column:1/-1">${fmtN(more)} more. Search by name or SKU to find them.</div>`:''):'<div class="empty">Nothing in stock matches.</div>'}
+  $('#mkGrid').innerHTML=xs.length?xs.slice(0,MAXT).map(x=>{const left=availQ(x,ap)-inCart(x.id);return `<button type="button" class="tilebtn${inCart(x.id)?' in':''}" data-add="${x.id}" ${left<=0?'disabled':''}>${inCart(x.id)?`<span class="mkq" aria-label="${fmtN(inCart(x.id))} in this sale">${fmtN(inCart(x.id))}</span>`:''}${x.thumb?`<img class="mthumb" src="${x.thumb}" alt="">`:''}<span class="t">${x.fav?'<span class="fav">★</span>':''}${esc(x.name)}</span><span class="s">${esc([x.sku,num(x.qty)>1||!isFin(x)?fmtN(left)+' '+(x.unit||'')+' left':''].filter(Boolean).join(' · '))}</span><b>${x.price?money(x.price):'No price set'}</b></button>`}).join('')+(more>0?`<div class="empty" style="grid-column:1/-1">${fmtN(more)} more. Search by name or SKU to find them.</div>`:''):'<div class="empty">Nothing in stock matches.</div>'}
 function drawCart(){const tot=cart.reduce((a,l)=>a+num(l.qty)*num(l.price),0);
   const ls=!cart.length&&mkLast&&byId('sales',mkLast);
-  $('#mkCart').innerHTML=(ls?`<div class="row" style="align-items:center;gap:8px;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--soft)"><span><b>Sale ${ls.no} recorded</b> · ${money(saleCalc(ls).total)}${byId('customers',ls.customer)?' · '+esc(byId('customers',ls.customer).name):''}</span><span class="sp"></span><button type="button" class="sm" id="mkRc">Send receipt</button></div>`:'')+(cart.length?`<div class="hist">${cart.map((l,i)=>`<div><span>${esc(l.desc)}${num(l.qty)>1?' × '+fmtN(l.qty):''}</span><span class="row" style="flex-wrap:nowrap;gap:4px"><input type="number" step="any" inputmode="decimal" data-cp="${i}" value="${esc(l.price)}" style="width:96px;min-height:38px" aria-label="Price"><button type="button" class="sm ghost" data-cr="${i}" aria-label="Remove">×</button></span></div>`).join('')}</div>`:'<p class="note">Tap items to add them to this sale. You can change a price for a discount.</p>')+`<div class="out"><span class="note">Total</span><div class="big" id="mkTot">${money(tot)}</div></div>`;
+  $('#mkLast').innerHTML=ls?`<div class="mklast"><span><b>Sale ${esc(ls.no)} recorded</b> · ${money(saleCalc(ls).total)}${byId('customers',ls.customer)?' · '+esc(byId('customers',ls.customer).name):''}</span><button type="button" class="sm" id="mkRc">Send receipt</button></div>`:'';
+  const nq=cart.reduce((a,l)=>a+(num(l.qty)||1),0);$('#mkN').textContent=nq?`${fmtN(nq)} piece${nq===1?'':'s'}`:'New sale';$('#mkHint').textContent=nq?'Tap to see or change':'Tap a piece to add it';$('#mkTotB').textContent=money(tot);
+  $('#mkCart').innerHTML=(cart.length?`<div class="hist">${cart.map((l,i)=>`<div><span>${esc(l.desc)}${num(l.qty)>1?' × '+fmtN(l.qty):''}</span><span class="row" style="flex-wrap:nowrap;gap:4px"><input type="number" step="any" inputmode="decimal" data-cp="${i}" value="${esc(l.price)}" style="width:96px;min-height:38px" aria-label="Price"><button type="button" class="sm ghost" data-cr="${i}" aria-label="Remove">×</button></span></div>`).join('')}</div>`:'<p class="note">Tap items to add them to this sale. You can change a price for a discount.</p>')+`<div class="out"><span class="note">Total</span><div class="big" id="mkTot">${money(tot)}</div></div>`;
   if($('#mkRc'))$('#mkRc').onclick=()=>{const x=byId('sales',mkLast);if(x)receiptMsg(x)};
   $('#mkCard').textContent=sqReady()?'Card · Square':'Card';$('#mkCash').disabled=$('#mkCard').disabled=$('#mkXfer').disabled=!cart.length;$('#mkDisc').disabled=$('#mkClear').disabled=!cart.length}
 function drawSum(ev){const s=evStats(ev);$('#mkSum').innerHTML=`<h3>${ev.date===today()?'Today so far':'This market'}</h3>${kv([['Sales',s.n],['Takings','<b>'+money(s.take)+'</b>'],['Cash',money(s.cash)],['Card',money(s.card)],...(s.xfer?[['Transfer',money(s.xfer)]]:[]),...(num(ev.float)?[['Cash in tin (with float)',money(num(ev.float)+s.cash)]]:[]),['Stall fee',money(s.fee)],['Profit after stall fee',`<b class="${s.net<0?'neg':'pos'}">${money(s.net)}</b>`]])}${s.n?'<button type="button" class="sm" id="mkShare" style="margin-top:10px">Share results</button>':''}`;if($('#mkShare'))$('#mkShare').onclick=()=>mkResults(ev)}
@@ -2244,7 +2341,10 @@ $('#mkStart').onclick=e=>{if(e.target.id==='mkNew'){eventEdit(null,renderMarket)
 $('#mkEdit').onclick=()=>eventEdit(curEvent(),renderMarket);$('#mkDone').onclick=()=>{const ev=curEvent();if(ev&&evStats(ev).n)mkResults(ev,()=>{location.hash='sales'});else location.hash='sales'};$('#mkBtn').onclick=()=>{location.hash='market'};
 $('#mkQ').oninput=drawGrid;$('#sqFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)sqImport(f)};
 $('#mkGrid').onclick=e=>{const b=e.target.closest('[data-add]');if(!b)return;const x=byId('stock',b.dataset.add);if(!x)return;const ex=cart.find(l=>l.item===x.id);if(ex)ex.qty=num(ex.qty)+1;else cart.push(lineFor(x,1));drawGrid();drawCart()};
-$('#mkCart').oninput=e=>{const i=e.target.dataset.cp;if(i!=null){cart[+i].price=num(e.target.value);$('#mkTot').textContent=money(cart.reduce((a,l)=>a+num(l.qty)*num(l.price),0))}};
+$('#mkCart').oninput=e=>{const i=e.target.dataset.cp;if(i!=null){cart[+i].price=num(e.target.value);$('#mkTot').textContent=$('#mkTotB').textContent=money(cart.reduce((a,l)=>a+num(l.qty)*num(l.price),0))}};
+/* phone: the sale opens from the bar at the bottom */
+function mkOpen(on){const c=$('#mkSale');c.classList.toggle('open',on);$('#mkShade').classList.toggle('open',on);$('#mkTog').setAttribute('aria-expanded',on);if(cart.length)$('#mkHint').textContent=on?'Tap to close':'Tap to see or change';if(on)c.scrollTop=0}
+$('#mkTog').onclick=()=>mkOpen(!$('#mkSale').classList.contains('open'));$('#mkShade').onclick=()=>mkOpen(false);
 $('#mkCart').onclick=e=>{const i=e.target.dataset.cr;if(i!=null){cart.splice(+i,1);drawCart();drawGrid()}};
 $('#mkScan').onclick=()=>scanCode(x=>{if(!sellable(x)||availQ(x)-inCart(x.id)<=0){toast(x.name+(outQ(x.id)?' is at a shop on consignment':' is not available to sell'));return false}const ex=cart.find(l=>l.item===x.id);if(ex)ex.qty=num(ex.qty)+1;else cart.push(lineFor(x,1));drawGrid();drawCart();toast('Added '+x.name)},true);
 $('#mkCustom').onclick=()=>{openDlg('Custom item','<div class="form"><label class="full">Description<input id="cuD" placeholder="e.g. Tumbled stones"></label><label>Price each<input id="cuP" type="number" step="any" inputmode="decimal"></label><label>Qty<input id="cuQ" type="number" value="1"></label></div>','<span class="sp"></span><button type="submit" class="pri">Add to sale</button>');
@@ -2255,7 +2355,7 @@ async function mkPay(pay,extra){const ev=curEvent();if(!ev||!cart.length)return;
   const customer=await resolveCust($('#mkCust').value);const ch=channels().find(c=>/market/i.test(c.name))?.name||'Markets';
   const s={id:uid(),date:ev.date,no:nextInv(),customer,channel:ch,event:ev.id,pay,lines:L,fees:pay==='Card'&&num(S.settings.cardFee)?+(tot*num(S.settings.cardFee)/100).toFixed(2):'',gst:!!S.settings.gstReg,paid:true,...(extra||{})};
   const m={};L.forEach(l=>{if(l.item)m[l.item]=(m[l.item]||0)-l.qty});
-  try{await put('sales',s);await adjustStock(m,'Sale '+s.no);cart=[];mkLast=s.id;$('#mkCust').value='';renderMarket();
+  try{await put('sales',s);await adjustStock(m,'Sale '+s.no);cart=[];mkLast=s.id;$('#mkCust').value='';mkOpen(false);renderMarket();
     toast(`${extra?.sqTx?'Square card':pay} sale of ${money(tot)} recorded`,{label:'Undo',fn:async()=>{await remove('sales',s.id);const r={};L.forEach(l=>{if(l.item)r[l.item]=(r[l.item]||0)+l.qty});await adjustStock(r,'Sale '+s.no+' undone');toast('Sale undone')}})}catch(e){drawCart()}}
 $('#mkCash').onclick=()=>{if(!cart.length)return;cashTender(cart.reduce((a,l)=>a+num(l.qty)*num(l.price),0),()=>mkPay('Cash'))};$('#mkCard').onclick=()=>{if(sqReady())sqCharge();else mkPay('Card')};$('#mkXfer').onclick=()=>mkPay('Transfer');
 /* ================= SQUARE ================= */
@@ -2349,7 +2449,7 @@ function renderJobs(){if(ws!=='biz')jobMode='job';$('#jobSeg').style.display=$('
   const t=today();let rows=S.jobs.filter(j=>(j.kind==='appr')===ap&&(ap||jobIn(j,ws)));
   rows=rows.filter(j=>jobFilter==='all'||(jobFilter==='open'?(ap?j.status==='Out':!['Collected','Cancelled'].includes(j.status)):j.status===jobFilter));
   rows.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
-  $('#jobList').innerHTML=rows.length?capRows('jobList',rows).map(j=>{const late=j.due&&j.due<t&&(ap?j.status==='Out':!['Collected','Cancelled'].includes(j.status));
+  $('#jobList').innerHTML=rows.length?capRows('jobList',rows).map(j=>{const late=j.due&&j.due<t&&(ap?j.status==='Out':!['Ready','Collected','Cancelled'].includes(j.status));
     return `<div class="item" data-id="${j.id}"><div><div class="t">${esc(ap?(custName(j.customer)||j.who||'Approval'):j.title)}${stPill(j.status)}${late?'<span class="pill bad">Overdue</span>':''}</div><div class="s">${esc(ap?(j.items||[]).map(i=>byId('stock',i)?.name||'').filter(Boolean).join(', '):[j.type,custName(j.customer),j.piece?[j.piece,j.metal?.replace(/ \d+$/,'')].filter(Boolean).join(', ').toLowerCase():'',j.enamel?'enamel':'',j.stone].filter(Boolean).join(' · '))}</div></div>
     <div class="r"><div class="t">${ap?money((j.items||[]).reduce((a,i)=>a+num(byId('stock',i)?.price),0)):j.price?money(j.price):''}</div><div class="s">${j.due?(ap?'back by ':'due ')+fmtD(j.due):''}</div></div></div>`}).join('')+moreBtn('jobList',rows)
     :`<div class="empty">${ap?'No stones out on approval.':({lap:'No cutting jobs here. Book in a customer’s stone with “New job”.',silver:'No commissions or repairs here. Book one in with “New job”.',biz:noLap()?'No jobs here. Book in commissions, enamelling and repairs with “New job”.':'No jobs here. Book in cutting, commissions and repairs with “New job”.'})[ws]}</div>`}
@@ -2402,7 +2502,7 @@ function jobSpec(j){const metal=[j.metal,j.metal2].filter(Boolean).map(lcm).join
 function jobEdit(rec,preset){const isNew=!rec;rec=rec||{type:ws==='silver'||noLap()?'Commission':'Stone cutting',...(preset||{}),id:uid(),_new:1,kind:'job'};const r2={...rec,cust:custName(rec.customer)||rec.who||''};
   editor({title:isNew?'New job':'Edit job',fields:jobFields(rec),rec:r2,extra:`<h3 style="margin:18px 0 4px">Photos and sketches</h3><p class="note" style="margin:0 0 6px">Photograph customers’ items when they come in, and add sketches or reference pictures.</p>${photoBlock(rec.id,'Photo,Sketch')}`,
     onDel:isNew?null:()=>del('jobs',rec.id,'Job'),
-    save:async o=>{const customer=await resolveCust(o.cust);delete o.cust;const n={...rec,...o,customer,kind:'job'};if(isNew)n.ref=Math.max(0,...S.jobs.map(j=>num(j.ref)))+1;await put('jobs',n)}});
+    save:async o=>{const customer=await resolveCust(o.cust);delete o.cust;const n={...rec,...o,customer,kind:'job'};if(isNew)n.ref=nextRef();readyMark(n,rec.status);await put('jobs',n)}});
   $('#ringDL')||document.body.insertAdjacentHTML('beforeend','<datalist id="ringDL">'+RING_SIZES.map(v=>`<option value="${v}">`).join('')+'</datalist>');
   jobSync();['type','piece','enamel','stone','setting'].forEach(k=>$('#dform [name='+k+']')?.addEventListener('change',jobSync));$('#dform [name=stone]')?.addEventListener('input',jobSync);
   $('#jobSug')?.addEventListener('click',e=>{e.preventDefault();const o=readForm(jobFields(rec));const t=o.type,sp=jobSpec(o),it=o.item;
@@ -2419,8 +2519,8 @@ function jobView(j){j=byId('jobs',j.id)||j;const c=byId('customers',j.customer),
   openDlg(j.title,`${photoBlock(j.id,'Photo')}<div class="meta">${meta.map(m=>`<div><span>${m[0]}</span>${esc(m[1])}</div>`).join('')}</div>${j.cond?`<h3>Condition on arrival</h3><p style="white-space:pre-wrap">${esc(j.cond)}</p>`:''}${j.desc?`<h3>Work to do</h3><p style="white-space:pre-wrap">${esc(j.desc)}</p>`:''}${j.notes?`<h3>Notes</h3><p style="white-space:pre-wrap">${esc(j.notes)}</p>`:''}${timeHTML(j)}${num(j.price)&&totH(j)?`<p class="note">Works out at ${money(num(j.price)/totH(j))} per hour</p>`:''}${(()=>{const lk=j.linked&&byId('jobs',j.linked),back=S.jobs.filter(o=>o.linked===j.id),all=[lk,...back].filter(Boolean);return all.length?`<h3 style="margin-top:14px">Linked jobs</h3><div class="hist">${all.map(o=>`<div><a href="#" data-job="${o.id}">${esc(o.title)}</a><span>${esc(o.type||'')} ${stPill(o.status)}</span></div>`).join('')}</div>`:''})()}${j.saleId?`<p>Invoiced as <a href="#" id="jSale">invoice ${esc(byId('sales',j.saleId)?.no||'')}</a>.</p>`:''}`,
    `<button type="button" id="jQuote">Quote PDF</button>${!noLap()&&['Commission','Stone setting','Remodel','Other'].includes(j.type)&&!j.stone&&!S.jobs.some(o=>o.linked===j.id&&o.type==='Stone cutting')?'<button type="button" id="jCut">Cut a stone for this</button>':''}${des?'<button type="button" id="jDes">Design</button>':''}<button type="button" id="jMsg">Message customer</button><span class="sp"></span><button type="button" id="jEdit">Edit</button>${j.saleId?'':`<button type="button" id="jInv">Invoice &amp; record sale</button>`}${nxt&&nxt!=='Cancelled'?`<button type="button" class="pri" id="jNext">${nxt==='Cutting'?'Start work':'Mark '+esc(nxt.toLowerCase())}</button>`:''}`);
   $('#jEdit').onclick=()=>jobEdit(j);$('#jMsg').onclick=()=>jobMsg(j);bindTime('jobs',j,jobView);if($('#jCut'))$('#jCut').onclick=()=>jobEdit(null,{type:'Stone cutting',customer:j.customer,linked:j.id,title:'Cut stone for: '+j.title,due:j.due});$('#dBody').onclick=e=>{const a=e.target.closest('[data-job]');if(a){e.preventDefault();jobView(byId('jobs',a.dataset.job))}};if($('#jDes'))$('#jDes').onclick=()=>desView(des);if($('#jSale'))$('#jSale').onclick=e=>{e.preventDefault();saleView(byId('sales',j.saleId))};
-  if($('#jNext'))$('#jNext').onclick=async()=>{await put('jobs',{...j,status:nxt});toast('Marked '+nxt.toLowerCase());jobView({...j,status:nxt})};
-  $('#jQuote').onclick=()=>{const d=docData('quote',{no:'Q'+String(j.ref||1).padStart(3,'0'),date:today(),valid:addDays(today(),30),to:c||{name:j.who},lines:[{desc:j.title+(j.engr?` – engraving: “${j.engr}”`:''),qty:num(j.qtyJ)>1?num(j.qtyJ):1,price:num(j.qtyJ)>1?num(j.price)/num(j.qtyJ):num(j.price)}],gst:!!S.settings.gstReg,deposit:j.deposit,notes:[jobSpec(j)?'Details: '+jobSpec(j)+(j.stone?', stone: '+j.stone:'')+'.':j.stone?'Stone: '+j.stone+'.':'',j.desc,j.cond?'Condition on arrival: '+j.cond:''].filter(Boolean).join('\n\n')});
+  if($('#jNext'))$('#jNext').onclick=async()=>{await put('jobs',readyMark({...j,status:nxt},j.status));toast('Marked '+nxt.toLowerCase(),nxt==='Ready'&&(c||j.who)?{label:'Tell customer',fn:()=>jobMsg(byId('jobs',j.id)||j)}:undefined);jobView({...j,status:nxt})};
+  $('#jQuote').onclick=()=>{const d=docData('quote',{no:'Q'+jobNo(j),date:today(),valid:addDays(today(),30),to:c||{name:j.who},lines:[{desc:j.title+(j.engr?` – engraving: “${j.engr}”`:''),qty:num(j.qtyJ)>1?num(j.qtyJ):1,price:num(j.qtyJ)>1?num(j.price)/num(j.qtyJ):num(j.price)}],gst:!!S.settings.gstReg,deposit:j.deposit,notes:[jobSpec(j)?'Details: '+jobSpec(j)+(j.stone?', stone: '+j.stone:'')+'.':j.stone?'Stone: '+j.stone+'.':'',j.desc,j.cond?'Condition on arrival: '+j.cond:''].filter(Boolean).join('\n\n')});
     openDlg('Quote '+d.no,docHTML(d),'<button type="button" id="qCopy">Copy as text</button><span class="sp"></span><button type="button" class="pri" id="qPdf">Download PDF</button>');$('#qCopy').onclick=()=>copyText(docText(d));$('#qPdf').onclick=()=>offerPDF(d,`Quote ${d.no}.pdf`)};
   if($('#jInv'))$('#jInv').onclick=()=>saleEdit(null,{customer:j.customer,channel:channels().find(x=>/custom/i.test(x.name))?.name||channels()[0]?.name,lines:[{item:'',desc:j.title+(j.stone?' – '+j.stone:''),qty:1,price:num(j.price)}],deposit:num(j.deposit)||'',paid:false},async s=>{await put('jobs',{...j,saleId:s.id,status:'Collected'})});
 }
@@ -2786,7 +2886,7 @@ function ledgerRows(r){const out=S.ledger.filter(x=>inP(x.date,r)).map(x=>({...x
   S.sales.filter(s=>inP(s.date,r)).forEach(s=>{const c=saleCalc(s);out.push({id:s.id,src:'sale',type:'in',date:s.date,desc:`Sale ${s.no} – ${custName(s.customer)||'walk-in'}`,cat:'Sales',amount:c.total,gstAmt:c.gst,no:num(s.no)});
     if(c.fees)out.push({id:s.id,src:'sale',type:'out',date:s.date,desc:`Fees on sale ${s.no}`,cat:'Selling fees',amount:c.fees,gstAmt:reg&&(s.feeGst??S.settings.feeGst)?c.fees*gstR()/(100+gstR()):0});if(c.shipCost)out.push({id:s.id,src:'sale',type:'out',date:s.date,desc:`Postage on sale ${s.no}`,cat:'Postage',amount:c.shipCost,gstAmt:reg&&S.settings.shipGst?c.shipCost*gstR()/(100+gstR()):0})});
   S.events.filter(e=>num(e.fee)&&inP(e.date,r)).forEach(e=>out.push({id:e.id,src:'event',type:'out',date:e.date,desc:'Stall fee – '+e.name,cat:'Market & stall fees',amount:num(e.fee),gstAmt:reg&&e.gst?num(e.fee)*gstR()/(100+gstR()):0}));
-  out.forEach(x=>{if(x.src==='led'){const bz=x.type==='out'&&x.biz!==''&&x.biz!=null?Math.max(0,Math.min(100,num(x.biz)))/100:1;x.gstAmt=reg&&x.gst?num(x.amount)*gstR()/(100+gstR())*bz:0}});return out.sort((a,b)=>(b.date||'').localeCompare(a.date||'')||((a.no&&b.no)?b.no-a.no:(b.updated||0)-(a.updated||0)))}
+  out.forEach(x=>{if(x.src==='led'){const bz=x.type==='out'&&x.biz!==''&&x.biz!=null?Math.max(0,Math.min(100,num(x.biz)))/100:1;x.gstAmt=reg&&x.gst?num(x.amount)*gstR()/(100+gstR())*bz:0}});return out.sort((a,b)=>(b.date||'').localeCompare(a.date||'')||((a.no&&b.no)?num(b.no)-num(a.no):(b.updated||0)-(a.updated||0)))}
 function renderMoney(){$('#m-ledger').style.display=monMode==='ledger'?'':'none';$('#m-reports').style.display=monMode==='reports'?'':'none';const r=periodRange($('#monPeriod').value);
   if(monMode==='ledger'){const rows=ledgerRows(r);const og=new Map();const view=[];rows.forEach(x=>{if(x.src==='led'&&x.grp){let o=og.get(x.grp);if(!o){o={id:x.grp,src:'ord',type:'out',date:x.date,supplier:x.supplier,n:0,ret:0,amount:0,gstAmt:0,gaps:[],ship:0};og.set(x.grp,o);view.push(o)}if(x.oRet)o.ret++;else o.n++;o.amount+=num(x.amount);o.gstAmt+=x.gstAmt||0;o.ship+=num(x.ship);o.gaps.push(...taxGaps(x))}else view.push(x)});og.forEach(o=>{o.desc=`Order${o.supplier?' from '+o.supplier:''} · ${o.n} item${o.n===1?'':'s'}`;o.cat='Order'});let inc=0,exp=0,gIn=0,gOut=0;const cats={};rows.forEach(x=>{const v=num(x.amount);if(x.type==='in'){inc+=v;gIn+=x.gstAmt}else{exp+=v;gOut+=x.gstAmt;cats[x.cat||'Other']=(cats[x.cat||'Other']||0)+v}});
     $('#ledTiles').innerHTML=`<div class="tile"><span>Money in</span><b>${money(inc)}</b></div><div class="tile"><span>Money out</span><b>${money(exp)}</b></div><div class="tile"><span>Net cash ${inc-exp<0?'loss':'profit'}</span><b class="${inc-exp<0?'neg':'pos'}">${money(inc-exp)}</b></div>`+
@@ -4114,7 +4214,7 @@ const SKINS=[['amethyst','Amethyst','#2a1442','#6a2fb3','#c27c00'],['obsidian','
 const START=[['home','Business overview'],['silver','Silversmithing overview'],['lap','Lapidary overview'],['sales','Sales'],['market','Market mode'],['jobs','Jobs & approvals']];
 const noLap=()=>S.settings.lapOff===true;
 const HAD_HASH=!!location.hash&&location.hash!=='#';let startDone=false,lastLap=null;
-let zqKey='';function zqApply(){const R=document.documentElement,zs=R.style.getPropertyValue('--z'),key=zs+'|'+innerWidth;if(key===zqKey)return;zqKey=key;const z=parseFloat(zs||getComputedStyle(R).getPropertyValue('--z'))||1,W=innerWidth,E=W/z;for(const N of[420,600,700,900])R.classList.toggle('zq'+N,z>1&&W>N&&E<=N)}addEventListener('resize',()=>zqApply());function applyPrefs(){const st=S.settings,R=document.documentElement;
+let zqKey='';function zqApply(){const R=document.documentElement,zs=R.style.getPropertyValue('--z'),key=zs+'|'+innerWidth;if(key===zqKey)return;zqKey=key;const z=parseFloat(zs||getComputedStyle(R).getPropertyValue('--z'))||1,W=innerWidth,E=W/z;for(const N of[420,600,700,900])R.classList.toggle('zq'+N,z>1&&W>N&&E<=N);R.classList.toggle('phn',W<=900||R.classList.contains('zq900'));R.classList.toggle('phn6',W<=600||R.classList.contains('zq600'))}addEventListener('resize',()=>zqApply());function applyPrefs(){const st=S.settings,R=document.documentElement;
   R.dataset.skin=st.skin||'amethyst';
   if(st.mode==='light'||st.mode==='dark')R.dataset.theme=st.mode;else delete R.dataset.theme;
   R.style.setProperty('--z',{s:.9,m:1,l:1.1,xl:1.22}[st.textSize||phoneTextSize()]);zqApply();
@@ -4220,6 +4320,7 @@ function palMessages(){const out=[],t=today(),net=s=>saleCalc(s).net,sum=a=>a.re
   {const ser=monthSeries();const cur=ser[ser.length-1].rev,prevBest=Math.max(0,...ser.slice(0,-1).map(x=>x.rev));if(cur>0&&prevBest>0&&cur>prevBest)out.push(['greedy',`This is your <b>best month</b> of the last year so far!`])}
   {const c={};ms.forEach(s=>(s.lines||[]).forEach(l=>{const x=byId('stock',l.item);const k=(x&&(x.material||x.kind))||l.kind||'';if(k)c[k]=(c[k]||0)+num(l.qty)}));const top=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];if(top&&top[1]>1)out.push(['happy',`Your top seller this month is <b>${esc(top[0])}</b> (${top[1]} sold).`])}
   if(S.sales.length){const last=S.sales.map(s=>s.date||'').sort().pop(),d=Math.round((new Date(t)-new Date(last))/864e5);if(d>=7)out.push(['sleepy',`It’s been <b>${d} days</b> since your last sale. Maybe time to book a market or post some new pieces?`])}
+  if(tab==='home'){palWarnAll=0;if(!out.length)out.push(S.sales.length||S.stock.length?['happy',`${hi}! No sales news just now.`]:['excited',`Hi, I’m ${esc(palName())}! Add some stock and record a sale, and I’ll keep you posted on how things are going.`]);else if(!tod.length)out[0][1]=`${hi}! `+out[0][1];return out}
   const low=S.stock.filter(isLow);if(low.length)out.push(['worried',`<b>${low.length}</b> item${low.length>1?'s are':' is'} running low: ${esc(low.slice(0,3).map(x=>x.name).join(', '))}${low.length>3?'…':''}`,'Reorder list',()=>reorder()]);
   alerts().filter(a=>!/running low/.test(a[1])).forEach(a=>out.push([a[0]==='bad'||a[0]==='warn'?'worried':a[0]==='mut'?'sleepy':'happy',a[1],a[2],a[3]]));
   {const fy=periodRange('fy0'),miss=S.ledger.filter(x=>x.type==='out'&&inP(x.date,fy)&&!hasRcpt(x)).length;if(miss)out.push(['worried',`<b>${miss}</b> expense${miss===1?' is':'s are'} missing a receipt this financial year. A quick photo now saves a headache at tax time.`,'Fix the first',()=>{curGapRange=fy;fixGap(firstGap(fy,'rcpt'),'rcpt')}])}
@@ -4715,7 +4816,7 @@ async function shareIn(){let info='';try{info=window.AndroidBridge&&AndroidBridg
 window.onShared=()=>shareIn();
 
 /* the phone's Back button: 2 = locked (leave the app), 1 = handled here, 0 = go back a screen */
-window.appBack=()=>{if($('#lockDlg')?.open)return 2;if(dlg.open){if(dlgMayClose())dlg.close();return 1}
+window.appBack=()=>{if($('#lockDlg')?.open)return 2;if(dlg.open){if(dlgMayClose())dlg.close();return 1}if(tab==='market'&&document.documentElement.classList.contains('phn')&&$('#mkSale').classList.contains('open')){mkOpen(false);return 1}
   const od=[...document.querySelectorAll('dialog[open]')].find(d=>d.id!=='lockDlg');if(od){od.close();return 1}
   if(typeof palShown!=='undefined'&&palShown){palHide();return 1}const gr=$('#gres');if(gr&&!gr.hidden){gr.hidden=true;return 1}return 0};
 
