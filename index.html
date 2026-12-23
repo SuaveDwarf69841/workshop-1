@@ -1388,12 +1388,39 @@ async function syncPhotos(){while(syncGet.length&&syncOn()){const m=syncGet[0];
       if(PDB.ok)await PDB.put(p);else{const k=S.photos.findIndex(x=>x.id===m.id);if(k>=0)S.photos[k]=p;saveLocal()}}
     catch(e){if(!/missing/.test(e.message))break}syncGet.shift()}}
 /* ---- sending and fetching in manageable pieces ---- */
-async function syncPushAll(list,force,outL){const sent={},back=[];let batch=[],size=0;
+/* Records go first, so a sale reaches the other devices even if a photo can't (a weak signal, or no room left online).
+   A photo the server turns down stays on this device and is tried again an hour later, or when someone taps Sync now. */
+const SYNCH='wsSyncHeld';let syncHeld=syncJ(SYNCH,null);
+const phRefused=e=>!/^net:|abort|fetch|network|load failed|wrong passphrase|no database|closed/i.test(String(e&&e.message||e));
+async function syncPushAll(list,force,outL,now){const sent={},back=[],skip=new Set(),held=[],isPh=k=>k.startsWith('photos|');let batch=[],size=0,no=0,why='',phs=false;
+  const wait=!force&&!now&&syncHeld&&Date.now()-syncHeld.t<36e5;list=[...list.filter(x=>!isPh(x[0])),...list.filter(x=>isPh(x[0]))];
   const flush=async()=>{if(!batch.length)return;const j=await syncCall({op:'push',token:syncCfg.token,force:force?1:0,changes:batch});(j.back||[]).forEach(r=>back.push(r));batch=[];size=0};
-  for(const[k,e]of list){const p=await syncPayload(k,e);if(!p)continue;batch.push(p);size+=(p.x||'').length+k.length+40;sent[k]=e.u;
+  for(const[k,e]of list){let p=null;if(isPh(k)){if(!phs){phs=true;await flush()}
+      if(!e.d&&!syncPh[k.slice(7)]&&(wait||no>1)){held.push(k);skip.add(k);continue}}
+    try{p=await syncPayload(k,e)}catch(err){if(!isPh(k)||!phRefused(err))throw err;no++;why=String(err.message||err);held.push(k);skip.add(k);continue}
+    if(!p){skip.add(k);continue}batch.push(p);size+=(p.x||'').length+k.length+40;sent[k]=e.u;
     if(outL){const i=k.indexOf('|'),c=k.slice(0,i);outL.push(syncLbl(c,e.d?null:byId(c,k.slice(i+1)),e.d))}
     if(size>600000||batch.length>=300)await flush()}
-  await flush();return{sent,back}}
+  await flush();if(held.length||syncHeld){syncHeld=held.length?{t:no?Date.now():syncHeld?.t||0,n:held.length,m:why||syncHeld?.m||''}:null;syncW(SYNCH,syncHeld);if(no)noteErr('Sync: photo not taken: '+why,'sync',1)}
+  return{sent,back,skip,held}}
+/* ---- room online ----
+   Photos take nearly all of it. The free Cloudflare plan stops at 500 MB (the paid one at 10 GB) and every business on the
+   sync server shares it, so the reminder starts at 40% of the space. Scrambling makes a photo about a third bigger. */
+const syncRoom=()=>num(S.settings.syncMB)||500,roomTxt=mb=>mb>=1000?fmtN(mb/1000)+' GB':Math.round(mb)+' MB',SPACEK='wsSpaceOk';
+const syncPhMB=()=>memo('syncPhMB',[S.photos],()=>S.photos.reduce((a,p)=>String(p.id).startsWith('demo-')?a:a+num(p.size)*4/3+400,0)/1e6);
+const roomStep=()=>Math.floor(syncPhMB()/syncRoom()*10);
+function syncRoomAlert(){if(!syncOn())return null;const n=syncHeld?.n||0;
+  if(n)return['warn',`<b>${n}</b> photo${n===1?' is':'s are'} waiting: the sync server didn’t take ${n===1?'it':'them'}`,'Details',()=>syncRoomInfo()];
+  const s=roomStep();return s>=4&&s>num(localStorage.getItem(SPACEK))?['warn',`Your photos use about <b>${roomTxt(syncPhMB())}</b> of the ${roomTxt(syncRoom())} online space for sync`,'Details',()=>syncRoomInfo()]:null}
+function syncRoomInfo(){const n=syncHeld?.n||0,ph=S.photos.length,paid=syncRoom()>500;
+  openDlg('Online space for sync',`${n?`<p style="margin-top:0"><b>${n} photo${n===1?' is':'s are'} waiting to be sent.</b> The sync server didn’t take ${n===1?'it':'them'}, most likely because its space is full. ${n===1?'It’s':'They’re'} safe on this device, and the app keeps trying.</p>`:''}
+   <p ${n?'':'style="margin-top:0"'}>Your ${fmtN(ph)} photo${ph===1?'':'s'} use about <b>${roomTxt(syncPhMB())}</b> of ${roomTxt(syncRoom())}. Any other business on the same sync server shares that space, and the app can’t see how much they use.</p>
+   ${paid?'':'<p>If it fills up, new photos stop reaching your other devices, and in the end new records do too. The fix is to move the Cloudflare account that runs the sync server to its paid plan, which holds 10 GB.</p>'}
+   <label class="check"><input type="checkbox" id="srPaid" ${paid?'checked':''}> The account is on the paid plan</label>`,
+   `${n?'<button type="button" id="srTry">Try again</button>':''}<span class="sp"></span><button type="button" class="pri" id="srOk">OK</button>`);
+  $('#srPaid').onchange=async e=>{try{localStorage.removeItem(SPACEK)}catch(x){}await putSettings({syncMB:e.target.checked?10000:500});syncRoomInfo()};
+  if($('#srTry'))$('#srTry').onclick=async()=>{dlg.close();await syncNow(true);render()};
+  $('#srOk').onclick=()=>{try{localStorage.setItem(SPACEK,String(roomStep()))}catch(x){}dlg.close();render()}}
 async function syncPullAll(since){let after=null,seq=null;const recs=[];
   for(let n=0;n<2000;n++){const j=await syncCall({op:'pull',token:syncCfg.token,since,after});if(seq==null)seq=j.seq;recs.push(...j.recs);if(!j.more)break;after=j.next}
   return{recs,seq:seq??since}}
@@ -1414,11 +1441,11 @@ async function syncNow(manual){if(!syncOn()||syncBusy||!recsReady)return;if(navi
   syncBusy=true;clearTimeout(syncT);syncSet('busy');
   try{if(!syncHello){const h=await syncCall({op:'hello'});syncHello=true;
       if(!h.started&&num(syncCfg.since)>0){/* the online copy was removed: send everything again */syncCfg.since=0;syncPh={};syncW(SYNCP,syncPh);syncLocalKeys().forEach(([k,u])=>{if(!syncDirty[k])syncDirty[k]={u,d:0}});syncW(SYNCD,syncDirty)}}
-    const outL=[];syncInL=[];let sent={},back=[];
+    const outL=[];syncInL=[];let sent={},back=[],skip=new Set(),held=[];
     if(syncCfg.replace){const all=syncLocalKeys();await syncCall({op:'replace',token:syncCfg.token,keep:all.map(x=>x[0])});
-      ({sent}=await syncPushAll(all.map(([k,u])=>[k,{u:Math.max(u,1),d:0}]),true,null));syncCfg.replace=false;syncDirty={};syncW(SYNCD,syncDirty);syncW(SYNCK,syncCfg)}
+      ({sent,skip,held}=await syncPushAll(all.map(([k,u])=>[k,{u:Math.max(u,1),d:0}]),true,null));syncCfg.replace=false;syncDirty=Object.fromEntries(held.map(k=>[k,{u:Date.now(),d:0}]));syncW(SYNCD,syncDirty);syncW(SYNCK,syncCfg)}
     else{await syncClash();{const D=Object.entries(syncDirty),P=syncCfg.pend||{};if(D.length<=300){D.forEach(([k,e])=>P[k]=[...(P[k]||[]),e.u].slice(-5));syncCfg.pend=P;syncW(SYNCK,syncCfg)}}
-      ({sent,back}=await syncPushAll(Object.entries(syncDirty),false,outL));
+      ({sent,back,skip}=await syncPushAll(Object.entries(syncDirty),false,outL,manual));
       Object.entries(sent).forEach(([k,u])=>{if(syncDirty[k]&&syncDirty[k].u===u)delete syncDirty[k]});syncW(SYNCD,syncDirty)}
     const p=await syncPullAll(num(syncCfg.since));
     await syncApply([...back,...p.recs.filter(r=>sent[r.k]!==r.u)]);syncCfg.since=p.seq;
@@ -1426,10 +1453,10 @@ async function syncNow(manual){if(!syncOn()||syncBusy||!recsReady)return;if(navi
     syncCfg.pend={};devCheck();syncCfg.last=Date.now();syncCfg.err='';syncNetFails=0;if(!syncCfg.checked)syncCfg.checked=Date.now();syncW(SYNCK,syncCfg);syncSet('ok');
     if(Date.now()-num(syncCfg.checked)>30*864e5)setTimeout(()=>syncCheck(),3000);
     if(syncGet.length)syncPhotos();
-    if(Object.keys(syncDirty).length)syncSoon(4000);if(manual)toast('Synced')}
+    if(Object.keys(syncDirty).some(k=>!skip.has(k)))syncSoon(4000);if(manual)toast(syncHeld?`Synced, but ${syncHeld.n} photo${syncHeld.n===1?' is':'s are'} still waiting`:'Synced')}
   catch(e){const m=String(e&&e.message||e),isNet=/^net:|abort|fetch|network|load failed/i.test(m);
       /* a dropped connection (the app sent to the back mid-send, a weak signal, wi-fi to mobile) is tried again shortly and only noted if it keeps happening */
-      if(isNet){syncNetFails++;if(syncNetFails>=3)noteErr('Sync: '+m+' ('+syncNetFails+' times in a row)','sync',1);if(syncNetFails<=5)setTimeout(()=>{if(document.visibilityState==='visible')syncSoon(0)},15000*syncNetFails)}else noteErr('Sync: '+m,'sync',1);syncCfg.err=/wrong passphrase/.test(m)?'pass':/^net:|abort|fetch|network|load failed/i.test(m)?'net':m==='no database'?'Cloudflare: the worker isn’t linked to its database (Settings → Bindings, name DB)':m;syncW(SYNCK,syncCfg);syncSet(syncCfg.err==='net'?'offline':'error');
+      if(isNet){syncNetFails++;if(syncNetFails>=3)noteErr('Sync: '+m+' ('+syncNetFails+' times in a row)','sync',1);if(syncNetFails<=5)setTimeout(()=>{if(document.visibilityState==='visible')syncSoon(0)},15000*syncNetFails)}else noteErr('Sync: '+m,'sync',1);syncCfg.err=/wrong passphrase/.test(m)?'pass':/^net:|abort|fetch|network|load failed/i.test(m)?'net':m==='no database'?'Cloudflare: the worker isn’t linked to its database (Settings → Bindings, name DB)':/maximum db size|disk is full|sqlite_full/i.test(m)?'the online space for sync is full':m;syncW(SYNCK,syncCfg);syncSet(syncCfg.err==='net'?'offline':'error');
     if(manual||syncCfg.err==='pass')toast(syncCfg.err==='pass'?(syncCfg.code?'Sync stopped: this device’s sync code doesn’t match your other devices. Join again with the code from Settings → Sync with your other devices':'Sync stopped: the passphrase doesn’t match your other devices. Check it in Settings → Sync with your other devices'):syncCfg.err==='net'?'Couldn’t reach the sync service. It will try again when you’re online':'Sync didn’t work: '+syncCfg.err);
     if(syncCfg.err!=='pass')syncSoon(90000)}
   finally{syncBusy=false}}
@@ -1453,12 +1480,13 @@ function syncDetails(){const L=syncLog;
    <p class="note">Last check that both sides match: ${syncCfg.checked?undoAgo(syncCfg.checked):'not yet'}. It runs by itself once a month.</p>${devL()?`
    <p class="note">New invoices, stock codes and jobs made here end in <b>${esc(devL())}</b> (like ${esc(nextInv())}), so your devices never use the same number twice. <button type="button" class="linkbtn" id="sdPlain">Use plain numbers on this device</button></p>`:Object.keys(S.settings.devs||{}).length>1?`
    <p class="note">This device uses plain numbers. Your other devices add a letter to the end of theirs, so the same number is never used twice.</p>`:''}
+   <p class="note">Your photos use about ${roomTxt(syncPhMB())} of ${roomTxt(syncRoom())} online. <button type="button" class="linkbtn" id="sdRoom">About this space</button></p>
    <div class="row"><button type="button" class="pri" id="sdNow">Sync now</button><button type="button" id="sdChk">Check everything matches</button></div>
    <h3 style="margin:16px 0 6px">Recent activity</h3>
    <div class="list">${L.length?L.slice(0,25).map(g=>g.chk&&g.fixed!=null?`<div class="item" style="pointer-events:none"><div class="grow"><b>Checked ${fmtN(g.n)} records</b><br><small>${g.fixed?`Fixed ${g.fixed} difference${g.fixed===1?'':'s'}`:'Everything matched'} · ${undoAgo(g.t)}</small></div></div>`:
      `<div class="item" style="pointer-events:none"><div class="grow"><b>${[g.i?`${g.i} received`:'',g.o?`${g.o} sent`:''].filter(Boolean).join(' · ')}</b><br><small>${esc([...(g.il||[]),...(g.ol||[])].slice(0,4).join(' · '))}${(g.i+g.o)>4?' …':''} · ${undoAgo(g.t)}</small></div></div>`).join(''):'<div class="empty">Nothing yet.</div>'}</div>
    <div class="row" style="margin-top:14px">${syncCfg.code?'<button type="button" id="sdCode">Add another device</button>':''}<button type="button" id="sdOff">Turn off on this device</button></div>`,'');
-  $('#sdNow').onclick=async()=>{await syncNow(true);syncDetails()};$('#sdChk').onclick=async()=>{await syncCheck(true);syncDetails()};if($('#sdPlain'))$('#sdPlain').onclick=async()=>{await devPlain();toast('This device now uses plain numbers. Your other device takes the letter');syncDetails()};
+  $('#sdRoom').onclick=()=>syncRoomInfo();$('#sdNow').onclick=async()=>{await syncNow(true);syncDetails()};$('#sdChk').onclick=async()=>{await syncCheck(true);syncDetails()};if($('#sdPlain'))$('#sdPlain').onclick=async()=>{await devPlain();toast('This device now uses plain numbers. Your other device takes the letter');syncDetails()};
   if($('#sdCode'))$('#sdCode').onclick=()=>syncShowCode();$('#sdOff').onclick=()=>{syncOff();dlg.close()}}
 function syncSet(s){syncStatus=s;const el=$('#syncState');if(el)el.innerHTML=syncLine();syncChipShow()}
 /* a small sync light in the header, so it's always clear whether the devices are in step */
@@ -1469,7 +1497,7 @@ function syncChipShow(){const c=$('#syncChip');if(!c)return;if(!syncOn()){c.hidd
   c.title=t+(syncCfg.last?' · last synced '+undoAgo(syncCfg.last):'');c.setAttribute('aria-label',c.title)}
 function syncLine(){if(syncOld())return'<b>Sync works differently now</b>, with nothing to set up. Tap <b>Turn on sync</b> to switch over. Your records stay on this device meanwhile.';if(!syncOn())return'Off. Your records are only on this device.';
   const ago=syncCfg.last?(()=>{const m=Math.round((Date.now()-syncCfg.last)/60000);return m<1?'just now':m<60?m+' min ago':fmtD(iso(new Date(syncCfg.last)))})():'not yet';
-  return syncStatus==='busy'?'Syncing…':syncCfg.err==='pass'?(syncCfg.code?'<b>Stopped:</b> sync was restarted with a new code on another device. Tap Turn on sync, then Join with a code.':'<b>Stopped:</b> the passphrase doesn’t match your other devices.'):syncCfg.err==='closed'?'<b>Stopped:</b> the sync server isn’t accepting new businesses right now.':syncCfg.err==='net'||syncStatus==='offline'?`Waiting for the internet. Last synced ${ago}.`:syncCfg.err?`<b>Problem:</b> ${esc(syncCfg.err)}. Last synced ${ago}.`:`On. Last synced ${ago}.`+(Object.keys(syncDirty).length?` ${Object.keys(syncDirty).length} change${Object.keys(syncDirty).length===1?'':'s'} to send.`:'')}
+  return syncStatus==='busy'?'Syncing…':syncCfg.err==='pass'?(syncCfg.code?'<b>Stopped:</b> sync was restarted with a new code on another device. Tap Turn on sync, then Join with a code.':'<b>Stopped:</b> the passphrase doesn’t match your other devices.'):syncCfg.err==='closed'?'<b>Stopped:</b> the sync server isn’t accepting new businesses right now.':syncCfg.err==='net'||syncStatus==='offline'?`Waiting for the internet. Last synced ${ago}.`:syncCfg.err?`<b>Problem:</b> ${esc(syncCfg.err)}. Last synced ${ago}.`:`On. Last synced ${ago}.`+((n,h)=>(n>0?` ${n} change${n===1?'':'s'} to send.`:'')+(h?` ${h} photo${h===1?'':'s'} waiting.`:''))(Object.keys(syncDirty).length-(syncHeld?.n||0),syncHeld?.n||0)}
 /* keep in step: when the app opens, when it comes back to the front, and every couple of minutes while it's open */
 addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncSoon(800);else if(Object.keys(syncDirty).length)syncNow()});
 addEventListener('online',()=>syncSoon(1500));
@@ -1784,7 +1812,7 @@ const readyMark=(n,was)=>{if(n.status==='Ready'){if(was!=='Ready')n.readyOn=toda
 function countAlert(){const t=today(),md=t.slice(5);if(md<'06-15'||md>'07-31'||!S.stock.some(x=>x.cat!=='equip'&&num(x.qty)>0))return null;const after=md>'06-30',k=after?fyPrev(fyNow()):fyNow();if(countOf(k))return null;
   const n=Math.round((new Date(fyEndIso(k))-new Date(t))/864e5);
   return[after?'warn':'ok',after?`Save your <b>stock count for 30 June</b>, for tax time`:`<b>Count your stock on 30 June</b>${n?`, in ${n} day${n===1?'':'s'}`:' (today)'}`,'Stock count',()=>{txTab='stock';txFY=k;location.hash='taxtime';if(tab==='taxtime')renderTaxTime()}]}
-function alerts(){const A=[],t=today(),soon=addDays(t,7);
+function alerts(){const A=[],t=today(),soon=addDays(t,7);{const a=syncRoomAlert();if(a)A.push(a)}
   const low=S.stock.filter(x=>x.min!==''&&x.min!=null&&num(x.qty)<num(x.min));if(low.length)A.push(['warn',`<b>${low.length}</b> item${low.length>1?'s':''} running low`,'Reorder list',()=>reorder()]);
   A.push(...readyAlerts(S.jobs));{const c=countAlert();if(c)A.push(c)}
   {const d=dupNums();d.inv.forEach(a=>A.push(['warn',`<b>${a.length}</b> sales share invoice number <b>${esc(a[0].no)}</b>`,'Sort out',()=>dupView('inv',a)]));d.sku.forEach(a=>A.push(['warn',`<b>${a.length}</b> pieces share the code <b>${esc(a[0].sku)}</b>`,'Sort out',()=>dupView('sku',a)]))}
@@ -2805,7 +2833,10 @@ async function conReport(c,file,pasted){c=byId('customers',c.id)||c;let text=pas
 $('#conBtn').onclick=conAll;
 /* ================= CUSTOMERS ================= */
 const words=s=>(s||'').toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>3);
-function wishMatches(c){const w=words(c.wish);if(!w.length)return[];return S.stock.filter(x=>isFin(x)&&num(x.qty)>0&&w.some(k=>[x.name,x.material,x.kind,x.notes].join(' ').toLowerCase().includes(k)))}
+/* the reminders ask for this after every save, for every customer: each answer is kept until a record changes */
+function wishMatches(c){const w=words(c.wish);if(!w.length)return[];
+  const T=memo('wishMatches',[S.stock],()=>({got:new Map(),txt:S.stock.filter(x=>isFin(x)&&num(x.qty)>0).map(x=>[x,[x.name,x.material,x.kind,x.notes].join(' ').toLowerCase()])})),k=w.join(' ');
+  if(!T.got.has(k))T.got.set(k,T.txt.filter(([,t])=>w.some(q=>t.includes(q))).map(([x])=>x));return T.got.get(k)}
 function custStats(c){const ss=memo('salesByCust',[S.sales],()=>{const m=new Map();S.sales.forEach(s=>{if(s.customer){const a=m.get(s.customer);a?a.push(s):m.set(s.customer,[s])}});return m}).get(c.id)||[];return{ss,spent:ss.reduce((a,s)=>a+saleCalc(s).total,0),last:ss.map(s=>s.date).sort().pop()}}
 function renderCustomers(){$('#addCust').textContent=conMode==='sup'?'Add supplier':'Add customer';if(conMode==='sup'){renderSuppliers();return}const q=$('#custQ').value.toLowerCase();const rows=S.customers.filter(c=>!q||[c.name,c.email,c.phone,c.wish,c.notes].join(' ').toLowerCase().includes(q)).map(c=>({c,...custStats(c)})).sort((a,b)=>b.spent-a.spent||a.c.name.localeCompare(b.c.name));
   $('#custList').innerHTML=rows.length?capRows('custList',rows).map(({c,ss,spent,last})=>{const m=wishMatches(c).length;return `<div class="item" data-id="${c.id}"><div><div class="t">${esc(c.name)}${m?`<span class="pill ok">${m} wish match${m>1?'es':''}</span>`:''}${(()=>{const q=conOut().filter(k=>k.shop===c.id).reduce((a,k)=>a+num(k.qty),0);return q?`<span class="pill pri">${fmtN(q)} on consignment</span>`:''})()}</div><div class="s">${esc([c.email,c.phone,c.wish?'Wants: '+c.wish:''].filter(Boolean).join(' · '))}</div></div><div class="r"><div class="t">${money(spent)}</div><div class="s">${ss.length} purchase${ss.length===1?'':'s'}${last?' · last '+fmtD(last):''}</div></div></div>`}).join('')+moreBtn('custList',rows)
@@ -3762,7 +3793,7 @@ const GB=(()=>{const ol=a=>`<ol>${a.map(x=>`<li>${x}</li>`).join('')}</ol>`,ul=a
 
   {id:'records',t:'Your records: safe, synced and private',d:'Backups, undo, sync between devices, the app lock and Pip.',s:[
     S_('where','Where your records are kept',()=>ul(['Everything is kept in the app’s own database on each device, one entry per record, with room for many years. Photos are kept the same way.','Nothing leaves the device unless you back up, share a file, or turn on sync.','No accounts, ads or tracking.'])),
-    S_('backup','Backups',()=>ul(['<b>Settings → Backup → Back up to Google Drive</b> saves a full backup (records and photos) to Drive, or anywhere you choose.','<b>Download backup</b> saves the file to the device. <b>Copy records only</b> copies them without photos.','<b>Android app</b>: tick <b>Save a backup on this phone every week</b>. Backups go to <b>Downloads → Workshop → Automatic backups</b>, and the newest 4 are kept.','A reminder shows when there’s been no backup for a while. Choose how often in <b>Settings → Features → Backup reminder</b>.','<b>Restore from file</b> loads a backup. Records with the same ID are updated; nothing else is removed.'])+p('Back up before changing phones, and keep a copy somewhere other than the phone.')),
+    S_('backup','Backups',()=>ul(['<b>Settings → Backup → Back up to Google Drive</b> saves a full backup (records and photos) to Drive, or anywhere you choose.','<b>Download backup</b> saves the file to the device. <b>Copy records only</b> copies them without photos.','<b>Android app</b>: tick <b>Save a backup on this phone every week</b>. Backups go to <b>Downloads → Workshop → Automatic backups</b>. The newest 2 full ones are kept, and 8 weeks of small ones without photos.','A reminder shows when there’s been no backup for a while. Choose how often in <b>Settings → Features → Backup reminder</b>.','<b>Restore from file</b> loads a backup. Records with the same ID are updated; nothing else is removed.'])+p('Back up before changing phones, and keep a copy somewhere other than the phone.')),
     S_('undo','Undo',()=>p('<b>Settings → Undo → Recently deleted or changed</b> lists anything deleted, and bigger changes made in one go, for 7 days. Tap one to put it back.')),
     S_('sync','Sync between your devices',()=>p('Keep your phone and computer (and any other devices) in step. Each device keeps its own full copy and works offline.')+
       h4('Turning it on')+ol(['On the device with your records: <b>Settings → Sync with your other devices → Turn on sync → Start sync on this device</b>.','Your records are sent, then a <b>QR code</b> and a <b>sync code</b> show. Write the code down somewhere safe.','On each other device: <b>Turn on sync → Join with a code</b>, then <b>Scan the code</b> (or type it). On a new device, choose <b>Use the synced records</b>.'])+
@@ -3781,7 +3812,7 @@ const GB=(()=>{const ol=a=>`<ol>${a.map(x=>`<li>${x}</li>`).join('')}</ol>`,ul=a
 
   {id:'android',t:'The Android app',d:'Extras only the Android app has.',s:[
     S_('share','Share → Workshop',()=>p('From your email, Files, the Shop app or a photo, tap <b>Share</b> and choose <b>Workshop</b>. The receipt opens straight in a new order, ready to read.'),'money'),
-    S_('autobk','Automatic weekly backups',()=>p('Tick <b>Settings → Backup → Save a backup on this phone every week</b>. Backups go to <b>Downloads → Workshop → Automatic backups</b> and the newest 4 are kept. Copy one to your computer or Drive now and then, in case the phone is lost.')),
+    S_('autobk','Automatic weekly backups',()=>p('Tick <b>Settings → Backup → Save a backup on this phone every week</b>. Backups go to <b>Downloads → Workshop → Automatic backups</b>. The newest 2 full ones are kept, and 8 weeks of small ones without photos. To restore, pick one with “backup” in its name to get your photos too. Copy one to your computer or Drive now and then, in case the phone is lost.')),
     S_('notif','Notifications',()=>p('Reminders from the Calendar arrive as phone notifications. See <a href="#" data-gb="people/reminders">Phone reminders</a>.')),
     S_('back','The Back button and text size',()=>ul(['<b>Back</b> closes the open window first (asking if you’ve typed something), then goes back a screen. When the app is locked, Back leaves the app.','Text size follows your phone’s setting until you choose your own in Settings.']))]},
 
@@ -4871,7 +4902,7 @@ async function readBackup(f,onPhotos){
 async function backupToDrive(){toast('Preparing backup…');const name=`${appName()} backup ${today()}.json`;
   const done=()=>putSettings({lastBackup:Date.now()});
   if(window.AndroidBridge&&AndroidBridge.fileStart){const r=await bridgeWrite(name,'application/json','drive',w=>backupWrite(true,w));if(r==='error'){toast('Couldn’t save the backup. Use Download backup instead');return}
-    await done();setTimeout(()=>toast(r==='drive'?'In Google Drive, check the folder and tap Save. A copy is also in Downloads/Workshop':'Choose Google Drive, then tap Save. A copy is also in Downloads/Workshop'),300);return}
+    await done();setTimeout(()=>toast(r==='drive'?'In Google Drive, check the folder and tap Save. A copy is also on this phone, with your automatic backups':'Choose Google Drive, then tap Save. A copy is also on this phone, with your automatic backups'),300);return}
   let json;try{json=await backupJSON()}catch(e){toast('Couldn’t prepare the backup');return}
   if(window.AndroidBridge&&AndroidBridge.shareFile){let b64;try{b64=btoa(unescape(encodeURIComponent(json)))}catch(e){toast('Couldn’t prepare the backup');return}
     const r=AndroidBridge.shareFile(name,b64,'application/json','drive');if(r==='error'){toast('Couldn’t open Google Drive. Use Download backup instead');return}
@@ -4883,13 +4914,15 @@ async function backupToDrive(){toast('Preparing backup…');const name=`${appNam
    Once a week, if anything has changed, a full backup is saved to Downloads/Workshop/Automatic backups.
    Those files stay on the phone even if the app is removed, so the records can always be restored. */
 const autoBkOK=()=>{try{return ONDEV&&!!(window.AndroidBridge&&AndroidBridge.fileStart)}catch(e){return false}};
-const autoBkNote=()=>(S.settings.autoBk===false?'Off. Turn it on so your records survive if the app is removed.':`${S.settings.lastAuto?`Last saved ${fmtD(iso(new Date(S.settings.lastAuto)))}.`:'The first one is saved shortly after you open the app.'} Saved in Downloads/Workshop/Automatic backups, keeping the newest four. They stay on your phone even if the app is removed: tap Restore from file and pick the newest. A copy in Google Drive also covers losing the phone.`);
+const autoBkNote=()=>(S.settings.autoBk===false?'Off. Turn it on so your records survive if the app is removed.':`${S.settings.lastAuto?`Last saved ${fmtD(iso(new Date(S.settings.lastAuto)))}.`:'The first one is saved shortly after you open the app.'} Saved in Downloads/Workshop/Automatic backups, keeping the newest two full ones, and eight weeks of small ones without photos. They stay on your phone even if the app is removed: tap Restore from file and pick the newest one with “backup” in its name. A copy in Google Drive also covers losing the phone.`);
 const autoBkSig=()=>COLS.map(c=>(S[c]||[]).length).join('.')+'|'+COLS.reduce((a,c)=>Math.max(a,...(S[c]||[]).map(x=>num(x.updated))),0)+'|'+S.photos.length;
 let autoBkBusy=false;
 async function autoBackup(force){if(!autoBkOK()||autoBkBusy||S.settings.autoBk===false)return;const st=S.settings,sig=autoBkSig();
   if(!force&&((st.lastAuto&&Date.now()-st.lastAuto<7*864e5)||sig===st.lastAutoSig))return;
   if(!COLS.some(c=>(S[c]||[]).some(x=>!x.demo&&!String(x.id).startsWith('demo-'))))return;
   autoBkBusy=true;try{const r=await bridgeWrite(`${appName()} auto-backup ${today()}.json`,'application/json','auto',w=>backupWrite(true,w));
+    /* a small copy without photos as well: it reaches further back than the two full ones, and takes hardly any room */
+    if(r&&r!=='error'&&S.photos.length&&await bridgeWrite(`${appName()} auto-records ${today()}.json`,'application/json','auto',w=>backupWrite(false,w))==='error')noteErr('Automatic backup: small copy not saved','backup',1);
     if(r&&r!=='error'){await putSettings({lastAuto:Date.now(),lastAutoSig:sig});if(force)toast('Backup saved on this phone in '+r)}
     else{noteErr('Automatic backup: '+r,'backup',1);if(force)toast('Couldn’t save the backup. Try Download backup instead')}}
   catch(e){noteErr('Automatic backup: '+(e&&e.message||e),'backup',1)}finally{autoBkBusy=false}}
