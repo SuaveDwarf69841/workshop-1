@@ -124,6 +124,34 @@ module.exports = {
     t.same('after paying: sales, rings', await d.app(() => [S.sales.map(s => [s.pay, s.sqTx, +saleCalc(s).total.toFixed(2)]), byId('stock', 'ring').qty]), [[['Card', 'made-up-payment', 100.05]], 2]);
   },
 
+  'A Square payment with no answer is never recorded without asking, and its items stay in the sale': async t => {
+    const d = await t.phone({ settings: { sqOn: true, sqApp: 'sq0idp-made-up' } });
+    await add(d, 'stock', ring);
+    await market(d);
+    await d.app(() => new Promise(done => setTimeout(done, 1300))); // as in the Square check above
+    const asked = () => d.until('the app asks if the payment went through', () => dlg.open && !!$('#sqYes'));
+    const now = () => d.app(() => [S.sales.length, byId('stock', 'ring').qty, cart.map(l => [l.item, l.qty])]);
+    await d.tap('#mkGrid [data-add=ring]');
+    await d.tap('#mkTog');
+    await d.tap('#mkCard');
+    // Android closed Square's screen before it answered
+    await d.page.evaluate(() => { phone.square = JSON.stringify({ ok: false, code: 'NO_RESULT' }); window.squareResult(); });
+    await asked();
+    await d.app(() => dlg.close());
+    t.same('no answer, question closed: sales, rings, items in the sale', await now(), [0, 5, [['ring', 1]]]);
+    await d.app(() => { sqBusy = 0; sqCharge(); });
+    await d.reopen(); // the app was closed before Square answered
+    await asked();
+    await d.app(() => dlg.close());
+    t.same('app reopened, question closed: sales, rings, items in the sale', await now(), [0, 5, [['ring', 1]]]);
+    await d.app(() => { sqBusy = 0; sqCharge(); });
+    await d.reopen();
+    await asked();
+    await d.tap('#sqYes');
+    await d.until('the sale is recorded', () => S.sales.length === 1 && !cart.length);
+    t.same('after saying it went through: sales, rings, items in the sale', await now(), [1, 4, []]);
+  },
+
   'New sale on a market day stays out of the market’s takings, and each keeps its own unfinished sale': async t => {
     const d = await t.phone({ settings: { sqOn: true, sqApp: 'sq0idp-made-up' } });
     await add(d, 'stock', ring);
