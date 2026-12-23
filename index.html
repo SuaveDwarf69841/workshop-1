@@ -4318,8 +4318,13 @@ window.addEventListener('unhandledrejection',e=>noteErr(e.reason?.message||e.rea
 const errLog=()=>{try{return JSON.parse(localStorage.getItem(ERRK)||'[]')}catch(e){return[]}};
 /* ================= ABOUT, PRIVACY & ERASE ================= */
 /* ---- what's new: add an entry at the top for each update ---- */
-const BUILD='23 Dec 15:50';
+const BUILD='23 Dec 15:53';
 const CHANGES=[
+ {v:'3.4',d:'2026-12-23',new:['<b>Drop-off receipts.</b> When someone leaves a piece with you, text or email them what they left, its condition, your photos, the price, what they’ve paid and when it’s due. Tap it when you save the job, or later under <b>More</b>.',
+  '<b>Take an enquiry at a market.</b> Tap <b>Enquiry</b> in Market mode for a name, mobile, what they’d like and a photo. It’s saved as a quote in Jobs, and doesn’t touch the sale you’re ringing up.',
+  '<b>Reminders to follow up quotes</b>, on the day you choose, or a week after the quote came in if it has no due date. Messaging the customer moves the reminder on a week.',
+  '<b>Story cards</b> to go with a piece: what it’s made of, where the stone is from, whether you cut it, and how to look after it. Open a piece, tap <b>Label</b>, then <b>Story cards</b>.',
+  '<b>Firing notes</b> for enamel. In <b>Silver → Designs</b>, keep a photo of each test with its colour, metal, temperature, time and coats, and how it came out.']},
  {v:'3.3',d:'2026-12-23',new:['<b>Market mode is quicker on a phone.</b> Your pieces are at the top, and the total with Cash, Card and Transfer stays at the bottom. Percentage discounts keep up as you add or remove pieces, and a market you’ve been to before fills in its stall fee and float.',
   '<b>Every theme has its own style</b>, not just its own colours: shapes, borders, heading letters and artwork. Opal is ancient Greece, Sterling is Viking silver, Gold is 1920s Art Deco, and there are more in <b>Settings → Appearance</b>. High contrast stays plain.',
   '<b>Needs attention comes first</b> on the Overview, most urgent at the top. Finished jobs show as waiting to be collected, with a Message button, and there’s a reminder in June to record your stock for tax.',
