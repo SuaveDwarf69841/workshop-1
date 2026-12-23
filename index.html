@@ -4240,7 +4240,8 @@ function rcFix(p){if(!p||!p.sub||!p.items.length||rcSumOK(p))return p;
   return p}
 function rcScale(c,k){const o=document.createElement('canvas');o.width=Math.round(c.width*k);o.height=Math.round(c.height*k);const g=o.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(c,0,0,o.width,o.height);return o}
 /* read invoice text into items; works on text from a PDF or pasted from an email */
-const MONEY_RX=/-?\(?\$\s?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?\)?|-?\b\d{1,3}(?:,\d{3})*\.\d{2}\b/g;
+/* the comma in thousands is optional ($1,520.00 or $1520.00). Without a $ it needs cents, and dates like 23.12.2026 aren't amounts */
+const MONEY_RX=/-?\(?\$\s?\d+(?:,\d{3})*(?:\.\d{1,2})?\)?|-?\b(?<!\d\.)\d+(?:,\d{3})*\.\d{2}\b(?!\.\d)/g;
 const mval=t=>{const n=parseFloat(String(t).replace(/[^0-9.]/g,''))||0;return /^-|\(/.test(String(t).trim())?-n:n};
 const NOT_ITEM=/total|\bgst\b|\btax\b|\babn\b|thank|page \d|\bbsb\b|account|payment|\bterms\b|\bdue\b|invoice|\bdate\b|shipping|postage|deliver|address|phone|email|www\.|@|ship to|bill to|sold to|customer|order (no|number|#)/i;
 /* Koodak-style (WooCommerce) invoices. Each item has a name, maybe "Location: …", maybe "Refunded × n", "× qty", the price
@@ -4554,8 +4555,9 @@ window.addEventListener('unhandledrejection',e=>noteErr(e.reason?.message||e.rea
 const errLog=()=>{try{return JSON.parse(localStorage.getItem(ERRK)||'[]')}catch(e){return[]}};
 /* ================= ABOUT, PRIVACY & ERASE ================= */
 /* ---- what's new: add an entry at the top for each update ---- */
-const BUILD='23 Dec 21:05';
+const BUILD='24 Dec 07:50';
 const CHANGES=[
+ {v:'3.8.3',d:'2026-12-24',fixed:['Receipts and invoices with prices of $1,000 or more and no comma, such as $1520.00, were read as $152. The same prices with no $ sign, such as 1520.00, were left out. Both now read properly from pictures, PDFs and pasted text. Orders you’ve already saved aren’t changed.','A date written with dots, such as 23.12.2026, could be added to an order as an item.']},
  {v:'3.8.2',d:'2026-12-23',new:['<b>You can see when Square isn’t set up.</b> If it’s switched on but the Application ID is missing or wrong, New sale and Market mode say so, with a link to finish setting it up. Tapping <b>Card</b> tells you too, and nothing is recorded unless you took the payment another way.']},
  {v:'3.8.1',d:'2026-12-23',new:['<b>Left Square before it finished?</b> Opening the app again now takes you back to Square’s screen. Finish there and the sale is recorded, without the app having to ask if the payment went through.'],
   fixed:['If Square didn’t say whether a payment went through, the question about it could close by itself, and the sale wasn’t recorded.']},
