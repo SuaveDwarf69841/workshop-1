@@ -5,11 +5,11 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',maxBuffer:5e7}).trim();
 const sh=c=>{try{return adb('shell',c)}catch(e){return String(e.stdout||'')}};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(f,ms=20000,what='')=>{const t=Date.now();let e;while(Date.now()-t<ms){try{const v=await f();if(v)return v}catch(x){e=x}await wait(400)}throw new Error('timed out: '+what+(e?' '+e.message:''))};
-async function js(expr){const pid=sh('pidof '+PKG);if(!pid)throw new Error('not running');
+async function js(expr,raw){const pid=sh('pidof '+PKG);if(!pid)throw new Error('not running');
   adb('forward','tcp:9333','localabstract:webview_devtools_remote_'+pid);
   const list=await(await fetch('http://127.0.0.1:9333/json')).json();const pg=list.find(p=>p.type==='page');if(!pg)throw new Error('no page');
   return await new Promise((ok,no)=>{const w=new WebSocket(pg.webSocketDebuggerUrl);const t=setTimeout(()=>{w.close();no(new Error('no reply from page'))},15000);
-    w.onopen=()=>w.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:expr,awaitPromise:true,returnByValue:true}}));
+    w.onopen=()=>w.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:raw?expr:`window.__t(${JSON.stringify(expr)})`,awaitPromise:true,returnByValue:true}}));
     w.onerror=()=>{clearTimeout(t);no(new Error('socket'))};
     w.onmessage=m=>{const d=JSON.parse(m.data);if(d.id!==1)return;clearTimeout(t);w.close();const r=d.result;if(r.exceptionDetails)no(new Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text));else ok(r.result.value)}})}
 const top=()=>{const m=sh('dumpsys activity activities').match(/topResumedActivity=.*? u0 (\S+)/);return m?m[1]:''};
@@ -19,7 +19,7 @@ async function tap(text){const p=await until(()=>{sh('uiautomator dump /sdcard/u
   sh(`input tap ${(p[0]+p[2])>>1} ${(p[1]+p[3])>>1}`)}
 const icon=()=>sh(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n ${PKG}/.MainActivity`);
 const home=async()=>{sh('input keyevent KEYCODE_HOME');await wait(1500)};
-const ready=()=>until(()=>js(`typeof S!=='undefined'&&typeof recsReady!=='undefined'&&recsReady&&!!window.squareResult`),60000,'page ready');
+const ready=()=>until(()=>js(`!!window.__t&&window.__t('recsReady')&&!!window.squareResult`,1),60000,'page ready');
 const shot=n=>{try{fs.writeFileSync(`${OUT}/${n}.png`,execFileSync('adb',['exec-out','screencap','-p'],{maxBuffer:5e7}))}catch(e){}};
 async function fresh(apk){sh('am force-stop com.squareup');try{adb('uninstall',PKG)}catch(e){}adb('install','-r',apk);sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
   icon();await ready();await wait(3500);
