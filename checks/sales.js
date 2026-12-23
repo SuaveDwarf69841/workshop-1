@@ -124,6 +124,44 @@ module.exports = {
     t.same('after paying: sales, rings', await d.app(() => [S.sales.map(s => [s.pay, s.sqTx, +saleCalc(s).total.toFixed(2)]), byId('stock', 'ring').qty]), [[['Card', 'made-up-payment', 100.05]], 2]);
   },
 
+  'New sale on a market day stays out of the market’s takings, and each keeps its own unfinished sale': async t => {
+    const d = await t.phone({ settings: { sqOn: true, sqApp: 'sq0idp-made-up' } });
+    await add(d, 'stock', ring);
+    await market(d);
+    await d.app(() => new Promise(done => setTimeout(done, 1300))); // as in the Square check above
+    const inSale = () => d.app(() => cart.map(l => [l.item, l.qty]));
+    const takings = () => d.app(() => { const e = evStats(byId('events', 'mk')); return [e.n, e.take]; });
+    // one ring is rung up at the stall and left there
+    await d.tap('#mkGrid [data-add=ring]');
+    await d.go('sales');
+    await d.tap('#addSale');
+    await d.until('New sale opens', () => location.hash === '#sell' && $('#mkTitle').textContent === 'New sale');
+    t.same('what New sale starts with', await inSale(), []);
+    await d.tap('#mkGrid [data-add=ring]');
+    await d.tap('#mkGrid [data-add=ring]');
+    await d.tap('#mkTog');
+    await d.tap('#mkCash');
+    await d.tap('#ctQ button');
+    await d.tap('#dlg button[type=submit]');
+    await d.until('the cash sale is recorded', () => S.sales.length === 1 && !cart.length);
+    await d.tap('#mkGrid [data-add=ring]');
+    await d.tap('#mkTog');
+    await d.tap('#mkCard');
+    await d.page.evaluate(() => { phone.square = JSON.stringify({ ok: true, server: 'made-up-payment', meta: phone.charges.at(-1).meta }); window.squareResult(); });
+    await d.until('the Square sale is recorded', () => S.sales.length === 2 && !cart.length);
+    t.same('the market after two New sales: sales, takings', await takings(), [0, 0]);
+    await d.go('market');
+    t.same('what was left at the stall', await inSale(), [['ring', 1]]);
+    await d.tap('#mkTog');
+    await d.tap('#mkXfer');
+    await d.until('the stall sale is recorded', () => S.sales.length === 3 && !cart.length);
+    await d.reopen();
+    t.same('the sales', await d.app(() => S.sales.sort((a, b) => a.no - b.no).map(s => [s.pay, s.channel, 'event' in s ? s.event : 'no market', saleCalc(s).total])),
+      [['Cash', 'Individual sale', 'no market', 220], ['Card', 'Individual sale', 'no market', 110], ['Transfer', 'Markets', 'mk', 110]]);
+    t.same('the market after its own sale: sales, takings', await takings(), [1, 110]);
+    t.same('rings left', await d.qty('ring'), 1);
+  },
+
   'Reports and BAS figures match sales, other income and bills': async t => {
     const d = await t.phone();
     await add(d, 'sales', { id: 's1', no: 1, date: '2026-11-11', gst: true, paid: true, lines: [{ item: '', desc: 'Ring', qty: 1, price: 220, cost: 0 }] });
