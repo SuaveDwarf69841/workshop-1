@@ -18,6 +18,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # if a check fails, the build stops here and nothing is published (see checks/README.md)
+      - name: Check sales, stock, sync and backups
+        working-directory: checks
+        timeout-minutes: 5
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node run.js
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

@@ -1,0 +1,7 @@
+{
+  "name": "workshop-checks",
+  "private": true,
+  "description": "Tests the Workshop app before each new version is built",
+  "scripts": { "test": "node run.js" },
+  "dependencies": { "playwright-core": "1.63.0" }
+}
