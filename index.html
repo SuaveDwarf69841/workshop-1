@@ -3550,7 +3550,7 @@ async function cardsPDF(cards){await loadAny(JSPDF);const{jsPDF}=window.jspdf,p=
   if(st.logo){const[w,h]=await imgSize(st.logo);if(w){const k=Math.min(30/w,13/h);lw=w*k;lhh=h*k}}
   const foot=[st.name,st.phone,st.email].filter(Boolean).join('  ·  ');
   const lay=(c,f)=>{const L=[];let y=0;const tw=TW-(lw?lw+4:0),put=(s,x,fs,b,col)=>L.push({s,x,y:y+fs*.3528*.8,fs,b,col});
-    p.setFont('helvetica','bold');p.setFontSize(f+3);for(const s of p.splitTextToSize(c.t,tw).slice(0,2)){put(s,0,f+3,1);y+=lh(f+3)}
+    p.setFont('helvetica','bold');p.setFontSize(f+3);for(const s of p.splitTextToSize(c.t,tw).slice(0,4)){put(s,0,f+3,1);y+=lh(f+3)}
     if(c.by){p.setFont('helvetica','normal');p.setFontSize(f-.5);for(const s of p.splitTextToSize(c.by,tw).slice(0,2)){put(s,0,f-.5,0,1);y+=lh(f-.5)}}
     y=Math.max(y,lhh)+f*.25;
     for(const[k,v]of c.facts){p.setFont('helvetica','normal');p.setFontSize(f);const w=p.splitTextToSize(v,TW-16);put(k,0,f,1);w.forEach(s=>{put(s,16,f);y+=lh(f)});y+=.5}
