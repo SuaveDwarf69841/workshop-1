@@ -1971,7 +1971,6 @@ function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;
       recost(n);
       if(isNew)n.log=[logE(num(n.qty),'Added',n.date<today()?n.date:'')];
       else if(num(rec.qty)!==num(n.qty))n.log=[{d:today(),q:+(num(n.qty)-num(rec.qty)).toFixed(4),w:'Edited'},...(rec.log||[])].slice(0,80);
-      if(!isNew&&n.date&&n.date!==rec.date)n.log=(n.log||[]).map(h=>/^(Added|Imported)$/.test(h.w)?(({on,...z})=>n.date<z.d?{...z,on:n.date}:z)(h):h);
       if(n.supplier){if(isNew&&buy&&abn)await rememberSup(n.supplier,fmtABN(abn));else await resolveSup(n.supplier)}await put('stock',n);
       const m={};if(rec.from&&!isNew)m[rec.from]=(m[rec.from]||0)+num(rec.used);if(n.from)m[n.from]=(m[n.from]||0)-num(n.used);
       if(jw){(isNew?[]:rec.comps||[]).forEach(c=>m[c.item]=(m[c.item]||0)+num(c.qty));n.comps.forEach(c=>m[c.item]=(m[c.item]||0)-num(c.qty))}
@@ -3078,7 +3077,7 @@ function renderReports(r){{const lab=$('#monPeriod').selectedOptions[0]?.textCon
    $('#taxXl').onclick=async()=>{try{if(await saveFile(fn('Accounts')+'.xlsx',accountantBook(r,lab)))setTimeout(()=>toast('Workbook saved. Open it in Excel, Google Sheets or Numbers'),2600)}catch(e){console.error(e);toast('Couldn’t make the workbook')}};
    $('#taxPack').onclick=async()=>{const b=$('#taxPack');b.disabled=true;toast('Preparing your tax records…');try{const{buf,nR}=await taxPackPDF(r,lab);if(await saveFile(fn('Tax records')+'.pdf',buf))toast(`Saved, with ${nR} receipt${nR===1?'':'s'}`)}catch(e){toast('The PDF tool could not load. Check your connection and try again.')}b.disabled=false}}}const ss=S.sales.filter(s=>inP(s.date,r)),cs=ss.map(saleCalc),sum=k=>cs.reduce((a,c)=>a+c[k],0),lines=ss.flatMap(s=>saleLines(s).map(l=>({...l,rev:num(l.qty)*num(l.price)*exGst(s),cx:lineCost(l)})));
   const n=lines.filter(l=>l.item).length;
-  $('#repTiles').innerHTML=`<div class="tile"><span>Sales${S.settings.gstReg?' (ex GST)':''}</span><b>${money(sum('net'))}</b></div><div class="tile"><span>Profit on items sold</span><b class="${sum('profit')<0?'neg':'pos'}">${money(sum('profit'))}</b></div><div class="tile"><span>Average sale</span><b>${money(ss.length?sum('total')/ss.length:0)}</b>${S.settings.gstReg?'<small>what customers pay, incl. GST</small>':''}</div><div class="tile"><span>Pieces sold</span><b>${fmtN(lines.filter(l=>l.item).reduce((a,l)=>a+num(l.qty),0))}</b></div>`;
+  $('#repTiles').innerHTML=`<div class="tile"><span>Sales${S.settings.gstReg?' (ex GST)':''}</span><b>${money(sum('net'))}</b>${(o=>o>0.004?`<small>${money(o)} of this isn’t paid yet</small>`:'')(ss.reduce((a,s)=>a+owing(s)*exGst(s),0))}</div><div class="tile"><span>Profit on items sold</span><b class="${sum('profit')<0?'neg':'pos'}">${money(sum('profit'))}</b></div><div class="tile"><span>Average sale</span><b>${money(ss.length?sum('total')/ss.length:0)}</b>${S.settings.gstReg?'<small>what customers pay, incl. GST</small>':''}</div><div class="tile"><span>Pieces sold</span><b>${fmtN(lines.filter(l=>l.item).reduce((a,l)=>a+num(l.qty),0))}</b></div>`;
   const g={};lines.forEach(l=>{const k=l.mat||(l.item?'Other stones':'Services & other');g[k]=g[k]||{q:0,rev:0,cost:0};g[k].q+=num(l.qty);g[k].rev+=l.rev;g[k].cost+=l.cx});
   $('#repMat').innerHTML=tbl(['Material','Qty','Sales','Margin'],Object.entries(g).sort((a,b)=>b[1].rev-a[1].rev).map(([k,v])=>[esc(k),fmtN(v.q),money(v.rev),v.rev?Math.round((v.rev-v.cost)/v.rev*100)+'%':'–']),'No sales in this period.');
   const ch={};ss.forEach((s,i)=>{ch[s.channel||'Other']=(ch[s.channel||'Other']||0)+cs[i].net});const ce=Object.entries(ch).sort((a,b)=>b[1]-a[1]),mx=ce[0]?.[1]||1;
@@ -5470,8 +5469,9 @@ const TRADING=x=>x.cat!=='equip';
 function moveDate(x,h){let m;
   if(m=/^Sale (.+?)(?: deleted| undone)?$|^Returned \(invoice (.+)\)$/.exec(h.w)){const by=memo('salesByNo',[S.sales],()=>{const k=new Map(),add=(n,s)=>{n=String(n);k.has(n)?k.get(n).push(s):k.set(n,[s])};S.sales.forEach(s=>{if(s.refundOf){const o=byId('sales',s.refundOf);if(o)add('r'+o.no,s)}add(s.no,s)});return k});
     const L=(by.get(m[2]?'r'+m[2]:m[1])||[]).filter(s=>(s.lines||[]).some(l=>l.item===x.id)&&s.date);const s=L.find(s=>s.date===h.on)||L[0];if(s)return s.date}
+  /* read from the item, so correcting its date is enough and the history entry never changes (a restock also changes the item's date, so that one doesn't count) */
+  if(/^(Added|Imported)$/.test(h.w)&&x.date&&x.date<=h.d&&!(x.log||[]).some(b=>/^Bought/.test(b.w)&&(b.on||b.d)===x.date))return x.date;
   if(h.on)return h.on;
-  if(/^(Added|Imported)$/.test(h.w)&&x.date&&x.date<h.d)return x.date;
   if(m=/^(?:Used in|Cut into) (.+)$/.exec(h.w)){const p=(memo('stockByName',[S.stock],()=>{const k=new Map();S.stock.forEach(y=>{const n=String(y.name||'');k.has(n)?k.get(n).push(y):k.set(n,[y])});return k}).get(m[1])||[]).find(y=>y.from===x.id||(y.comps||[]).some(c=>c.item===x.id));if(p?.date&&p.date<h.d)return p.date}
   if(m=/^Bought \(order (.+)\)$/.exec(h.w)){const l=S.ledger.find(l=>l.stock===x.id&&String(l.ref)===m[1]);if(l?.date)return l.date}
   if(OUT_R.includes(h.w)){const o=(S.stockout||[]).find(o=>o.item===x.id&&o.reason===h.w&&num(o.qty)===-num(h.q));if(o?.date)return o.date}
