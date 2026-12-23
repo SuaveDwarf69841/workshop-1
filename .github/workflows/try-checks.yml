@@ -1,0 +1,22 @@
+name: Try the checks
+on:
+  push:
+    branches: [claude/project-thread-p5nenw]
+permissions:
+  contents: read
+jobs:
+  steady:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cpus: ['0-3', '0,1']
+        go: [1, 2]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check sales, stock, sync and backups, four times
+        working-directory: checks
+        timeout-minutes: 9
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          set +e; bad=0; for i in 1 2 3 4; do taskset -c ${{ matrix.cpus }} node run.js > out.txt || bad=1; grep -A1 "❌\|second try\|^All\|checks failed" out.txt; done; exit $bad
