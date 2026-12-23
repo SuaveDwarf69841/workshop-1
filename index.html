@@ -1017,7 +1017,7 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
         <label>Unit<select data-k="u"><option value="g">grams</option><option value="ct">carats</option></select></label>
         <label>Parcel cost<input type="number" step="any" data-k="cost" value="120"></label>
         <label>Expected yield %<input type="number" step="any" data-k="y" value="25"></label>
-        <label class="full">Target price per finished ct<input type="number" step="any" data-k="sell" value="30"></label>
+        <label class="full">Target price per finished ct <small data-gsthint="(before GST)"></small><input type="number" step="any" data-k="sell" value="30"></label>
       </div>
       <div class="out" data-o="yield"></div>
     </div>
@@ -1042,7 +1042,7 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
       <h3>Break-even<button type="button" class="info" data-help="c-be" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></h3><p>How many pieces a month cover your fixed costs.</p>
       <div class="form">
         <label class="full">Monthly fixed costs<input type="number" step="any" data-k="fix" value="600"></label>
-        <label>Average sale price<input type="number" step="any" data-k="p" value="85"></label>
+        <label>Average sale price <small data-gsthint="(incl. GST)"></small><input type="number" step="any" data-k="p" value="85"></label>
         <label>Average cost per piece<input type="number" step="any" data-k="vc" value="25"></label>
       </div>
       <div class="out" data-o="be"></div>
@@ -1300,8 +1300,10 @@ async function del(c,id,label,after){const rec=byId(c,id);if(await remove(c,id)=
   toast((label||'Item')+' deleted',{label:'Undo',fn:async()=>{await put(c,rec);if(after&&after.undo)await after.undo(rec);toast('Restored')}})}
 async function putSettings(o){S.settings={...S.settings,...o};DV++;if(!db&&Object.keys(o).some(k=>!SYNC_LOCAL.includes(k))){S.settings._u=Date.now();syncMark('_settings','main',S.settings._u)}
   if(db){try{await db.doc('settings/main').set(S.settings)}catch(e){toast('Could not save settings')}}else{dirtyC.add('settings');saveLocal(true)}render();calc()}
-async function adjustStock(map,why){for(const[id,d]of Object.entries(map)){if(!d)continue;const r=byId('stock',id);if(!r)continue;
-  const q=Math.max(0,+(num(r.qty)+d).toFixed(4));const log=[{d:today(),q:+d.toFixed(4),w:why},...(r.log||[])].slice(0,80);await put('stock',{...r,qty:q,log})}}
+/* on: the day the stock really moved (the sale or purchase date), kept when it isn't today. The log holds what really came off, so it always adds up to the quantity */
+const logE=(q,w,on)=>({d:today(),q,w,...(on&&on!==today()?{on}:{})});
+async function adjustStock(map,why,on){for(const[id,d]of Object.entries(map)){if(!d)continue;const r=byId('stock',id);if(!r)continue;
+  const q=Math.max(0,+(num(r.qty)+d).toFixed(4));const log=[logE(+(q-num(r.qty)).toFixed(4),why,on),...(r.log||[])].slice(0,80);await put('stock',{...r,qty:q,log})}}
 /* ================= SYNC (phone ⇄ computer through the owner's own Cloudflare worker) =================
    Each device keeps its own full copy and works offline. Changes are swapped through a small worker
    running in the owner's free Cloudflare account, with a D1 database. Records are encrypted here with
@@ -1732,7 +1734,7 @@ const inP=(s,r)=>{const k=r._k||(r._k=[dKey(r[0]),dKey(r[1])]);s=s||'1970-01-01'
 
 /* ================= sales maths ================= */
 function channels(){return(S.settings.channels||'').split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(r=>r[0]).map(r=>({name:r[0],pct:num(r[1]),fixed:num(r[2])}))}
-function saleCalc(s){const sub=(s.lines||[]).reduce((a,l)=>a+num(l.qty)*num(l.price),0),ship=num(s.ship),total=sub+ship,cogs=(s.lines||[]).reduce((a,l)=>a+num(l.cost),0),
+function saleCalc(s){const sub=(s.lines||[]).reduce((a,l)=>a+num(l.qty)*num(l.price),0),ship=num(s.ship),total=sub+ship,cogs=(s.lines||[]).reduce((a,l)=>a+lineCost(l),0),
   gst=(S.settings.gstReg&&s.gst)?total*gstR()/(100+gstR()):0,net=total-gst,fees=num(s.fees),shipCost=num(s.shipCost),profit=net-cogs-fees-shipCost,dep=num(s.deposit);
   return{sub,ship,total,cogs,gst,net,fees,shipCost,profit,dep,due:total-dep}}
 /* Each synced device numbers in its own way, so two devices can't give out the same invoice number, stock code or job number
@@ -1842,10 +1844,10 @@ function renderHome(){
   const r=periodRange('m0'),ms=S.sales.filter(s=>inP(s.date,r)).map(saleCalc);const rev=ms.reduce((a,c)=>a+c.net,0),pr=ms.reduce((a,c)=>a+c.profit,0);
   const sv=S.stock.filter(x=>x.cat!=='equip').reduce((a,x)=>a+num(x.qty)*num(x.cost),0);const open=S.jobs.filter(j=>j.kind!=='appr'&&!['Collected','Cancelled'].includes(j.status)).length;
   const exp=spendOf(ledgerRows(r));
-  $('#hTiles').innerHTML=`<div class="tile"><span>Sales this month</span><b>${money(rev)}</b><small>${ms.length} sale${ms.length===1?'':'s'}${S.settings.gstReg?' · ex GST':''}</small></div><div class="tile"><span>Profit on items sold</span><b class="${pr<0?'neg':''}">${money(pr)}</b><small>after item cost and fees</small></div><div class="tile"><span>Expenses this month</span><b>${money(exp)}</b><small>everything paid out${S.settings.gstReg?' · ex GST':''}</small></div><div class="tile"><span>Stock at cost</span><b>${money(sv)}</b><small>excl. equipment · ${open} open job${open===1?'':'s'}</small></div>${(sa=>`<a class="tile" href="#taxtime" style="text-decoration:none;color:inherit"><span>Put aside for tax</span><b>${money(sa.total)}</b><small>${sa.rate}% of profit this financial year${S.settings.gstReg?' + GST owing':''} · guide</small></a>`)(setAside())}`;
+  $('#hTiles').innerHTML=`<div class="tile"><span>Sales this month</span><b>${money(rev)}</b><small>${ms.length} sale${ms.length===1?'':'s'}${S.settings.gstReg?' · ex GST':''}</small></div><div class="tile"><span>Profit on items sold</span><b class="${pr<0?'neg':''}">${money(pr)}</b><small>after item cost and fees</small></div><div class="tile"><span>Expenses this month</span><b>${money(exp)}</b><small>everything paid out${S.settings.gstReg?' · ex GST':''}</small></div><div class="tile"><span>Stock at cost</span><b>${money(sv)}</b><small>excl. equipment · ${open} open job${open===1?'':'s'}</small></div>${(sa=>`<a class="tile" href="#taxtime" style="text-decoration:none;color:inherit"><span>Put aside for tax</span><b>${money(sa.total)}</b><small>${sa.rate}% of profit this financial year${S.settings.gstReg?' + GST owing':''} · guide${sa.parts.length?'<br>Includes '+sa.parts.join(' and '):''}</small></a>`)(setAside())}`;
   const ser=monthSeries(true),mx=Math.max(1,...ser.map(s=>Math.max(s.rev,s.ex)));
   $('#hChart').innerHTML=ser.some(s=>s.rev||s.ex)?`<div class="cols">${ser.map(s=>`<div class="col" title="${s.l}: ${money(s.rev)} sales, ${money(s.ex)} expenses"><div class="pair"><i style="height:${s.rev/mx*100}%"></i><i class="e" style="height:${s.ex/mx*100}%"></i></div><span>${s.l}</span></div>`).join('')}</div><div class="legend"><span><i></i>Sales</span><span><i class="e"></i>Expenses</span></div>${(()=>{const tot=ser.reduce((a,x)=>a+x.rev,0),et=ser.reduce((a,x)=>a+x.ex,0),best=ser.reduce((a,x)=>x.rev>a.rev?x:a,ser[0]),net=tot-et;return `<div class="hsum"><div><span>12-month sales</span><b>${money(tot)}</b></div><div><span>12-month expenses</span><b>${money(et)}</b></div><div><span>Sales less expenses</span><b class="${net<0?'neg':''}">${money(net)}</b></div><div><span>Best month</span><b>${best.rev?best.l:'–'}</b></div></div>`})()}`:'<div class="empty">Your sales and expenses will chart here once you record some.</div>';
-  {const sd={Lapidary:{r:0,p:0},Silversmithing:{r:0,p:0},'Services & jobs':{r:0,p:0}};S.sales.filter(s=>inP(s.date,r)).forEach(s=>(s.lines||[]).forEach(l=>{const x=byId('stock',l.item),k=!l.item?'Services & jobs':(x?.cat==='jewel'||KINDS.jewel.includes(l.kind))?'Silversmithing':'Lapidary',v=num(l.qty)*num(l.price);sd[k].r+=v;sd[k].p+=v-num(l.cost)}));
+  {const sd={Lapidary:{r:0,p:0},Silversmithing:{r:0,p:0},'Services & jobs':{r:0,p:0}};S.sales.filter(s=>inP(s.date,r)).forEach(s=>saleLines(s).forEach(l=>{const x=byId('stock',l.item),k=!l.item?'Services & jobs':(x?.cat==='jewel'||KINDS.jewel.includes(l.kind))?'Silversmithing':'Lapidary',v=num(l.qty)*num(l.price)*exGst(s);sd[k].r+=v;sd[k].p+=v-lineCost(l)}));
    const mx=Math.max(1,...Object.values(sd).map(v=>v.r));$('#hSides').innerHTML=Object.entries(sd).filter(([k,v])=>v.r||Object.values(sd).every(o=>!o.r)).filter(([k,v])=>!(k==='Lapidary'&&noLap()&&!v.r)).map(([k,v])=>`<div class="bar"><span>${k}</span><i style="width:${v.r/mx*100}%"></i><b>${money(v.r)} <span class="note">· ${money(v.p)} profit</span></b></div>`).join('')}
   renderAlerts($('#hAlerts'),alerts());
   const rec=[...S.sales].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,5);
@@ -1877,11 +1879,25 @@ const JENAMEL=[['','No enamel'],['Vitreous (kiln-fired)','Vitreous (kiln-fired)'
 KINDS.metal=['Sheet','Wire','Bezel wire','Tube','Casting grain','Chain','Findings','Solder','Other'];
 const CATS=[['stone','Rough & stones'],['jewel','Jewellery'],['metal','Metals & findings'],['equip','Equipment & supplies']];
 const catLabel=c=>(CATS.find(x=>x[0]===c)||CATS[0])[1];
+/* ---- cost without the GST you can claim back. An item's cost is what you paid; this is the part of it that's GST claimed in Money ---- */
+const gstPart=()=>gstR()/(100+gstR());
+function gstShare(id,seen){if(!S.settings.gstReg||!id)return 0;
+  const M=memo('gstShare',[S.ledger,S.stock,gstR()],()=>{const buy=new Map();S.ledger.forEach(l=>{const k=l.type==='out'&&!l.oRet&&num(l.amount)>0&&(l.stock||l.stockId);if(!k)return;const o=buy.get(k)||[0,0];o[0]+=num(l.amount);if(l.gst)o[1]+=num(l.amount)*gstPart()*bizPart(l);buy.set(k,o)});return{buy,done:new Map()}});
+  if(M.done.has(id))return M.done.get(id);const b=M.buy.get(id),x=byId('stock',id);if(!b&&!x)return null;let f=0;
+  if(b)f=b[1]/b[0];else{seen=seen||new Set();if(seen.has(id))return 0;seen.add(id);let g=0;const c=num(x.cost)*madeQty(x),p=x.from&&num(x.used)>0&&byId('stock',x.from);
+    if(p)g+=num(p.cost)*num(x.used)*(gstShare(p.id,seen)||0);(x.comps||[]).forEach(k=>g+=num(k.qty)*num(k.cost)*(gstShare(k.item,seen)||0));if(c>0)f=Math.min(g/c,gstPart())}
+  M.done.set(id,f);return f}
+const bizPart=x=>x.type==='out'&&x.biz!==''&&x.biz!=null?Math.max(0,Math.min(100,num(x.biz)))/100:1;
+const exCost=x=>+(num(x.cost)*(1-(gstShare(x.id)||0))).toFixed(4);
+const lineCost=l=>num(l.cost)*(1-(gstShare(l.item)??num(l.gf)));
+/* how many the materials were shared over: what's left plus what has been sold, used or given away since */
+const goneQty=x=>-(x.log||[]).reduce((a,h)=>/^(Added|Imported|Edited)$/.test(h.w)?a:a+num(h.q),0);
+const madeQty=x=>{const n=+(num(x.qty)+Math.max(0,goneQty(x))).toFixed(4);return n>0?n:1};
 const sellable=x=>x.cat==='stone'||x.cat==='jewel';
 const isFin=x=>(x.cat==='stone'&&FIN.includes(x.kind))||x.cat==='jewel';
 function recost(n){if(!n.autoCost)return n;const rate=num(S.settings.rate);
-  if(n.cat==='stone'&&n.from&&num(n.used)>0){const p=byId('stock',n.from);if(p)n.cost=+((num(p.cost)*num(n.used)+num(n.labour)*rate)/Math.max(num(n.qty),1)).toFixed(2)}
-  if(n.cat==='jewel'){const mats=(n.comps||[]).reduce((a,c)=>a+num(c.qty)*num(c.cost),0);n.cost=+((mats+num(n.other)+num(n.labour)*rate)/Math.max(num(n.qty),1)).toFixed(2)}
+  if(n.cat==='stone'&&n.from&&num(n.used)>0){const p=byId('stock',n.from);if(p)n.cost=+((num(p.cost)*num(n.used)+num(n.labour)*rate)/madeQty(n)).toFixed(2)}
+  if(n.cat==='jewel'){const mats=(n.comps||[]).reduce((a,c)=>a+num(c.qty)*num(c.cost),0);n.cost=+((mats+num(n.other)+num(n.labour)*rate)/madeQty(n)).toFixed(2)}
   return n}
 const sugg=c=>({ws:c*(1+num(S.settings.wmarkup)/100),rt:c*(1+num(S.settings.markup)/100)*(S.settings.gstReg?1+gstR()/100:1)});
 function stockFields(cat,rec){
@@ -1948,12 +1964,13 @@ function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;
       if(cat==='stone'&&n.from&&num(n.used)>0){const p=byId('stock',n.from),had=num(p?.qty)+(rec.from===n.from?num(rec.used):0);if(p&&num(n.used)>had+1e-9&&!confirm(`You’ve only got ${fmtN(had)} ${p.unit||''} of ${p.name}. Use ${fmtN(num(n.used))} ${p.unit||''} anyway? The rough will go down to 0.`))return false}if(isNew)n.sku=nextSku();
       if(jw)n.comps=comps.filter(c=>c.item&&num(c.qty)>0).map(c=>{const x=byId('stock',c.item);return{item:c.item,qty:num(c.qty),cost:x?num(x.cost):num(c.cost),name:x?.name||c.name||'',unit:x?.unit||c.unit||'',cat:x?.cat||c.cat||''}});
       recost(n);
-      if(isNew)n.log=[{d:today(),q:num(n.qty),w:'Added'}];
+      if(isNew)n.log=[logE(num(n.qty),'Added',n.date<today()?n.date:'')];
       else if(num(rec.qty)!==num(n.qty))n.log=[{d:today(),q:+(num(n.qty)-num(rec.qty)).toFixed(4),w:'Edited'},...(rec.log||[])].slice(0,80);
+      if(!isNew&&n.date&&n.date!==rec.date)n.log=(n.log||[]).map(h=>/^(Added|Imported)$/.test(h.w)?(({on,...z})=>n.date<z.d?{...z,on:n.date}:z)(h):h);
       if(n.supplier){if(isNew&&buy&&abn)await rememberSup(n.supplier,fmtABN(abn));else await resolveSup(n.supplier)}await put('stock',n);
       const m={};if(rec.from&&!isNew)m[rec.from]=(m[rec.from]||0)+num(rec.used);if(n.from)m[n.from]=(m[n.from]||0)-num(n.used);
       if(jw){(isNew?[]:rec.comps||[]).forEach(c=>m[c.item]=(m[c.item]||0)+num(c.qty));n.comps.forEach(c=>m[c.item]=(m[c.item]||0)-num(c.qty))}
-      await adjustStock(m,(jw?'Used in ':'Cut into ')+n.name);
+      await adjustStock(m,(jw?'Used in ':'Cut into ')+n.name,n.date<today()?n.date:'');
       if(isNew&&buy&&!n.from&&isLockedDate(n.date))setTimeout(()=>toast('Saved. Not added to Money because that financial year is locked'),60);
       else if(isNew&&buy&&!n.from){const base=+(num(n.qty)*num(n.cost)).toFixed(2),tot=+(base+shp).toFixed(2);if(shp&&num(n.qty)>0){n.cost=+((base+shp)/num(n.qty)).toFixed(4);n.postIn=shp;await put('stock',n)}
         const dupO=(m=>m&&!(m.stock&&byId('stock',m.stock))?m:null)(ordMatch(n.name,n.date,n.supplier));
@@ -1987,8 +2004,8 @@ function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;
   const f=$('#dform [name=from]');if(f){const tog=()=>{const on=!!f.value;['used','labour','autoCost'].forEach(k=>{const el=$('#dform [name='+k+']')?.closest('label');if(el)el.style.display=on?'':'none'})};tog();f.onchange=tog}
   if(jw){const g=n=>$('#dform [name='+n+']');
     readComps=()=>{comps=$$('#comps .line').map(el=>({item:el.querySelector('[data-c=item]').value,qty:el.querySelector('[data-c=qty]').value}))};
-    const tot=()=>{readComps();const mats=comps.reduce((a,c)=>a+num(c.qty)*num(byId('stock',c.item)?.cost),0),oth=num(g('other').value),lab=num(g('labour').value)*num(S.settings.rate),cost=(mats+oth+lab)/Math.max(num(g('qty').value),1),sg=sugg(cost);
-      $('#compTot').innerHTML=`<dl class="kv"><dt>Materials</dt><dd>${money(mats)}</dd><dt>Other costs</dt><dd>${money(oth)}</dd><dt>Labour</dt><dd>${money(lab)}</dd><dt><b>Cost per piece</b></dt><dd><b>${money(cost)}</b></dd><dt>Suggested wholesale</dt><dd>${money(sg.ws)}</dd><dt>Suggested retail${S.settings.gstReg?' incl. GST':''}</dt><dd><b>${money(sg.rt)}</b></dd></dl>`;
+    const tot=()=>{readComps();const mats=comps.reduce((a,c)=>a+num(c.qty)*num(byId('stock',c.item)?.cost),0),oth=num(g('other').value),lab=num(g('labour').value)*num(S.settings.rate),gone=isNew?0:Math.max(0,goneQty(rec)),cost=(mats+oth+lab)/madeQty({...rec,qty:g('qty').value}),sg=sugg(cost);
+      $('#compTot').innerHTML=`<dl class="kv"><dt>Materials</dt><dd>${money(mats)}</dd><dt>Other costs</dt><dd>${money(oth)}</dd><dt>Labour</dt><dd>${money(lab)}</dd>${gone?`<dt>Pieces made</dt><dd>${fmtN(num(g('qty').value)+gone)}, ${fmtN(gone)} already gone</dd>`:''}<dt><b>Cost per piece</b></dt><dd><b>${money(cost)}</b></dd><dt>Suggested wholesale</dt><dd>${money(sg.ws)}</dd><dt>Suggested retail${S.settings.gstReg?' incl. GST':''}</dt><dd><b>${money(sg.rt)}</b></dd></dl>`;
       if(g('autoCost').checked)g('cost').value=cost.toFixed(2)};
     const draw=()=>{$('#comps').innerHTML=comps.length?comps.map((c,i)=>`<div class="line" data-i="${i}" style="grid-template-columns:minmax(0,2.4fr) minmax(0,1fr) auto"><label class="ld">Material<select data-c="item">${compOpts(c.item)}</select></label><label>Qty <small>${esc(byId('stock',c.item)?.unit||'')}</small><input data-c="qty" type="number" step="any" inputmode="decimal" value="${esc(c.qty)}"></label><button type="button" class="ghost sm" data-crm="${i}">Remove</button></div>`).join(''):'<p class="note">No materials added yet.</p>';tot()};
     draw();$('#addComp').onclick=()=>{readComps();comps.push({item:'',qty:1});draw()};
@@ -2050,8 +2067,8 @@ $('#selBtn').onclick=()=>setSel(!selMode);$('#selDone').onclick=()=>setSel(false
 $('#selAll').onclick=()=>{if(sel.size>=stockRowsNow.length)sel.clear();else stockRowsNow.forEach(x=>sel.add(x.id));renderStock();drawSelBar()};
 const picked=()=>[...sel].map(id=>byId('stock',id)).filter(Boolean);
 async function bulkPut(list,msg){for(const x of list)await put('stock',x);toast(msg);sel.clear();renderStock();drawSelBar()}
-$('#selPrice').onclick=()=>{const xs=picked();openDlg(`Change price of ${xs.length} item${xs.length>1?'s':''}`,`<div class="form"><label>How to change it<select id="bpMode"><option value="pct">Raise or lower by %</option><option value="mu">Set from cost + markup %</option><option value="set">Set to an exact price</option></select></label><label>Amount<input id="bpVal" type="number" step="any" inputmode="decimal" placeholder="e.g. 10 or -15"></label><label>Round to<select id="bpRound"><option value="0.01">the cent</option><option value="1">whole dollars</option><option value="5" selected>nearest $5</option><option value="10">nearest $10</option></select></label><label class="check full"><input type="checkbox" id="bp99"> End prices in .99 or 9 (e.g. $49)</label></div><p class="note" id="bpPrev"></p>`,'<span class="sp"></span><button type="submit" class="pri">Change prices</button>');
-  const calcP=x=>{const m=$('#bpMode').value,v=num($('#bpVal').value),r=num($('#bpRound').value)||0.01;if((m==='pct'&&!num(x.price))||(m==='mu'&&!num(x.cost)))return x.price;let p=m==='pct'?num(x.price)*(1+v/100):m==='mu'?num(x.cost)*(1+v/100):v;p=Math.max(0,Math.round(p/r)*r);if($('#bp99').checked&&p>=10)p=r>=1?p-1:Math.floor(p)-0.01;return +p.toFixed(2)};
+$('#selPrice').onclick=()=>{const xs=picked();openDlg(`Change price of ${xs.length} item${xs.length>1?'s':''}`,`<div class="form"><label>How to change it<select id="bpMode"><option value="pct">Raise or lower by %</option><option value="mu">Set from cost + markup %${S.settings.gstReg?' + GST':''}</option><option value="set">Set to an exact price</option></select></label><label>Amount<input id="bpVal" type="number" step="any" inputmode="decimal" placeholder="e.g. 10 or -15"></label><label>Round to<select id="bpRound"><option value="0.01">the cent</option><option value="1">whole dollars</option><option value="5" selected>nearest $5</option><option value="10">nearest $10</option></select></label><label class="check full"><input type="checkbox" id="bp99"> End prices in .99 or 9 (e.g. $49)</label></div><p class="note" id="bpPrev"></p>`,'<span class="sp"></span><button type="submit" class="pri">Change prices</button>');
+  const calcP=x=>{const m=$('#bpMode').value,v=num($('#bpVal').value),r=num($('#bpRound').value)||0.01;if((m==='pct'&&!num(x.price))||(m==='mu'&&!num(x.cost)))return x.price;let p=m==='pct'?num(x.price)*(1+v/100):m==='mu'?num(x.cost)*(1+v/100)*(S.settings.gstReg?1+gstR()/100:1):v;p=Math.max(0,Math.round(p/r)*r);if($('#bp99').checked&&p>=10)p=r>=1?p-1:Math.floor(p)-0.01;return +p.toFixed(2)};
   const prev=()=>{const m=$('#bpMode').value,skip=xs.filter(x=>(m==='pct'&&!num(x.price))||(m==='mu'&&!num(x.cost))).length,ex=xs.slice(0,3).map(x=>`${esc(x.name)}: ${money(num(x.price))} → <b>${money(num(calcP(x)))}</b>`).join('<br>');$('#bpPrev').innerHTML=$('#bpVal').value===''?'':ex+(xs.length>3?`<br>…and ${xs.length-3} more`:'')+(skip?`<br>${skip} item${skip>1?'s have':' has'} no ${m==='pct'?'price':'cost'} and won’t change.`:'')};
   $('#dBody').oninput=prev;$('#dBody').onchange=prev;
   $('#dform').onsubmit=async e=>{e.preventDefault();if($('#bpVal').value===''){toast('Enter an amount');return}const old=xs.map(x=>({...x}));dlg.close();await bulkPut(xs.map(x=>({...x,price:calcP(x)})),`Prices changed on ${xs.length} item${xs.length>1?'s':''}`);toast(`Prices changed on ${xs.length} item${xs.length>1?'s':''}`,{label:'Undo',fn:async()=>{for(const x of old)await put('stock',x);toast('Prices put back')}})}};
@@ -2082,7 +2099,7 @@ function stockView(x){x=byId('stock',x.id)||x;const st=x.cat==='stone',jw=x.cat=
    ${st&&FIN.includes(x.kind)&&fitDesigns(x).length?`<h3 style="margin-top:14px">Jewellery designs that fit</h3><div class="hist">${fitDesigns(x).map(d=>`<div><a href="#" data-des="${d.id}">${esc(d.name)}</a>${num(x.qty)>0?`<button type="button" class="sm" data-mkd="${d.id}">Make it</button>`:''}</div>`).join('')}</div>`:''}
    ${sold.length?`<h3 style="margin-top:14px">Sales</h3><div class="hist">${sold.map(({s,l})=>`<div><span>${fmtD(s.date)} · Invoice ${esc(s.no)} · ${esc(custName(s.customer)||'')}</span><b>${fmtN(l.qty)} × ${money(l.price)}</b></div>`).join('')}</div>`:''}
    ${x.notes?`<h3 style="margin-top:14px">Notes</h3><p style="white-space:pre-wrap">${esc(x.notes)}</p>`:''}
-   ${st||jw?timeHTML(x):''}<h3 style="margin-top:14px">History</h3><div class="hist">${(x.log||[]).length?(x.log||[]).slice(0,20).map(h=>`<div><span>${fmtD(h.d)} · ${esc(h.w)}</span><b class="${h.q<0?'neg':'pos'}">${h.q>0?'+':''}${fmtN(h.q)}</b></div>`).join(''):'<p class="note">No changes recorded yet.</p>'}</div>`,
+   ${st||jw?timeHTML(x):''}<h3 style="margin-top:14px">History</h3><div class="hist">${(x.log||[]).length?(x.log||[]).slice(0,20).map(h=>`<div><span>${fmtD(moveDate(x,h))} · ${esc(h.w)}</span><b class="${h.q<0?'neg':'pos'}">${h.q>0?'+':''}${fmtN(h.q)}</b></div>`).join(''):'<p class="note">No changes recorded yet.</p>'}</div>`,
    `<button type="button" id="vFav" aria-pressed="${!!x.fav}">${x.fav?'★ Favourite':'☆ Favourite'}</button><button type="button" id="vDup">${jw?'Make another':'Duplicate'}</button>${sellable(x)?'<button type="button" id="vLab">Label</button>':''}${eq&&num(x.svcDays)>0?'<button type="button" id="vSvc">Serviced today</button>':''}<span class="sp"></span>${st&&FIN.includes(x.kind)&&num(x.qty)>0?'<button type="button" id="vUse">Use in jewellery</button>':''}${st&&!FIN.includes(x.kind)&&num(x.qty)>0?'<button type="button" id="vCut">Cut a stone from this</button>':''}${!eq&&num(x.qty)>0?'<button type="button" id="vOut">Kept / gifted</button>':''}${sellable(x)&&availQ(x)>0?'<button type="button" id="vShop">To a shop</button>':''}${sellable(x)&&num(x.qty)>0?'<button type="button" id="vSell">Sell</button>':''}<button type="button" class="pri" id="vEdit">Edit</button>`);
   if($('#vOut'))$('#vOut').onclick=()=>stockOutEdit(x);
   $('#vEdit').onclick=()=>stockEdit(x);if(st||jw)bindTime('stock',x,stockView);
@@ -2148,7 +2165,7 @@ function stocktake(){const xs=S.stock.filter(x=>x.cat===stockCat&&areaOk(x)).sor
 $('#countBtn').onclick=stocktake;
 
 /* ================= SALES ================= */
-function lineFor(x,qty){return{item:x.id,desc:x.name+(x.material&&!x.name.toLowerCase().includes(x.material.toLowerCase())?' – '+x.material:''),qty,price:num(x.price)||+(num(x.cost)*(1+num(S.settings.markup)/100)).toFixed(2),disc:discl(x)}}
+function lineFor(x,qty){return{item:x.id,desc:x.name+(x.material&&!x.name.toLowerCase().includes(x.material.toLowerCase())?' – '+x.material:''),qty,price:num(x.price)||+sugg(num(x.cost)).rt.toFixed(2),disc:discl(x)}}
 function saleRow(s){const c=saleCalc(s),rf=!s.refundOf&&S.sales.some(r=>r.refundOf===s.id);return `<div class="item" data-id="${s.id}"><div><div class="t">${esc(custName(s.customer)||'Walk-in customer')}${s.paid?'':(s.due&&s.due<today()?'<span class="pill bad">Overdue</span>':'<span class="pill warn">Unpaid</span>')}${s.refundOf?'<span class="pill bad">Refund</span>':''}${rf?'<span class="pill">Part refunded</span>':''}</div><div class="s">${[fmtD(s.date),'Invoice '+esc(s.no),esc(s.channel||''),esc((s.lines||[]).map(l=>l.desc).filter(Boolean).join(', '))].filter(Boolean).join(' · ')}</div></div><div class="r"><div class="t">${money(c.total)}</div><div class="s ${c.profit<0?'neg':''}">profit ${money(c.profit)}</div></div></div>`}
 function renderSales(){const r=periodRange($('#salesPeriod').value),q=$('#salesQ').value.toLowerCase();
   const rows=S.sales.filter(s=>inP(s.date,r)&&(!q||(q==='unpaid'?!s.paid:[custName(s.customer),s.no,s.channel,s.sqTx,...(s.lines||[]).map(l=>l.desc)].join(' ').toLowerCase().includes(q)))).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||num(b.no)-num(a.no));
@@ -2158,9 +2175,13 @@ function renderSales(){const r=periodRange($('#salesPeriod').value),q=$('#salesQ
 {let qT;$('#salesQ').addEventListener('input',()=>{clearTimeout(qT);qT=setTimeout(renderSales,S.sales.length>1500?110:0)});$('#salesPeriod').addEventListener('input',renderSales)}
 $('#salesList').onclick=e=>{const it=e.target.closest('.item');if(it)saleView(byId('sales',it.dataset.id))};$('#addSale').onclick=()=>saleEdit();
 function saleEdit(rec,preset,onSaved){const isNew=!rec;rec=rec||{id:uid(),_new:1,date:today(),no:nextInv(),channel:channels()[0]?.name||'',gst:!!S.settings.gstReg,paid:true,feeAuto:true,...(preset||{})};
-  let lines=JSON.parse(JSON.stringify(rec.lines||[{item:'',desc:'',qty:1,price:''}]));
+  const lines0=isNew?[]:JSON.parse(JSON.stringify(rec.lines||[]));let lines=JSON.parse(JSON.stringify(rec.lines||[{item:'',desc:'',qty:1,price:''}])).map((l,i)=>isNew?l:{...l,_o:i});
+  /* a line already on the sale keeps what it cost at the time, and its link to the sale it refunds. Pick the item again to use today's cost */
+  const lineSave=l=>{const o=l._o===''||l._o==null?null:lines0[+l._o],q=num(l.qty)||1,same=o&&((o.item||'')===(l.item||'')||(!l.item&&o.item&&!byId('stock',o.item))),x=byId('stock',l.item);
+    if(same&&(num(o.cost)||rec.refundOf||!x)){const{_o,...k}=o;return{...k,desc:x?(l.desc||x.name):l.desc.trim(),qty:q,price:num(l.price),cost:num(o.qty)?+(num(o.cost)/num(o.qty)*q).toFixed(2):num(o.cost)}}
+    return{item:l.item||'',desc:x?(l.desc||x.name):l.desc.trim(),qty:q,price:num(l.price),cost:x?+(num(x.cost)*q).toFixed(2):0,gf:x?+(gstShare(x.id)||0).toFixed(6):0,mat:x?.material||'',kind:x?.kind||'',disc:x?discl(x):(l.disc||'')}};
   const avail=()=>S.stock.filter(x=>sellable(x)&&(num(x.qty)>0||lines.some(l=>l.item===x.id))).sort((a,b)=>a.name.localeCompare(b.name));
-  const lineHTML=(l,i)=>`<div class="line" data-i="${i}"><label class="ld">Item<select data-f="item">${opt([['','Custom item or service'],...avail().map(x=>[x.id,`${x.name}${x.sku?' · '+x.sku:''} (${fmtN(x.qty)} ${x.unit||''}${outQ(x.id)?', '+fmtN(outQ(x.id))+' at a shop':''})`])],l.item)}</select>
+  const lineHTML=(l,i)=>`<div class="line" data-i="${i}" data-o="${l._o??''}"><label class="ld">Item<select data-f="item">${opt([['','Custom item or service'],...avail().map(x=>[x.id,`${x.name}${x.sku?' · '+x.sku:''} (${fmtN(x.qty)} ${x.unit||''}${outQ(x.id)?', '+fmtN(outQ(x.id))+' at a shop':''})`])],l.item)}</select>
     <input data-f="desc" value="${esc(l.desc)}" placeholder="Description" style="margin-top:6px"></label><label>Qty<input data-f="qty" type="number" step="any" inputmode="decimal" value="${esc(l.qty)}"></label><label>Price each<input data-f="price" type="number" step="any" inputmode="decimal" value="${esc(l.price)}"></label><button type="button" class="ghost sm" data-rm="${i}" aria-label="Remove line">Remove</button></div>`;
   const chan=channels();
   openDlg(isNew?'New sale':'Edit sale '+rec.no,`<div class="form">
@@ -2176,18 +2197,18 @@ function saleEdit(rec,preset,onSaved){const isNew=!rec;rec=rec||{id:uid(),_new:1
     `${isNew?'':'<button type="button" class="danger" id="dDel">Delete</button>'}<span class="sp"></span><button type="submit" class="pri" id="dSave">Save sale</button>`);
   const g=n=>$('#dform [name='+n+']');
   const drawLines=()=>{$('#lines').innerHTML=lines.map(lineHTML).join('');$$('#lines .line').forEach((el,i)=>{el.querySelector('[data-f=desc]').style.display=lines[i].item?'none':''})};
-  const readLines=()=>{lines=$$('#lines .line').map(el=>{const v=f=>el.querySelector(`[data-f=${f}]`).value;return{item:v('item'),desc:v('desc'),qty:v('qty'),price:v('price')}})};
+  const readLines=()=>{lines=$$('#lines .line').map(el=>{const v=f=>el.querySelector(`[data-f=${f}]`).value;return{item:v('item'),desc:v('desc'),qty:v('qty'),price:v('price'),_o:el.dataset.o}})};
   const tot=()=>{readLines();const ch=chan.find(c=>c.name===g('channel').value);const sub=lines.reduce((a,l)=>a+num(l.qty)*num(l.price),0)+num(g('ship').value);
     if(g('feeAuto').checked&&ch)g('fees').value=(ch.pct||ch.fixed)?(sub*ch.pct/100+ch.fixed).toFixed(2):'';
-    const c=saleCalc({lines:lines.map(l=>{const x=byId('stock',l.item);return{...l,cost:x?num(x.cost)*num(l.qty):0}}),ship:g('ship').value,gst:g('gst').checked,fees:g('fees').value,shipCost:g('shipCost').value,deposit:g('deposit').value});
+    const c=saleCalc({lines:lines.map(l=>({...lineSave(l),qty:l.qty})),ship:g('ship').value,gst:g('gst').checked,fees:g('fees').value,shipCost:g('shipCost').value,deposit:g('deposit').value});
     $('#saleTot').innerHTML=`<dl class="kv"><dt>Total</dt><dd><b>${money(c.total)}</b></dd>${c.gst?`<dt>includes GST</dt><dd>${money(c.gst)}</dd>`:''}<dt>Cost of items</dt><dd>${money(c.cogs)}</dd><dt>Fees &amp; postage</dt><dd>${money(c.fees+c.shipCost)}</dd><dt>Profit</dt><dd class="${c.profit<0?'neg':'pos'}"><b>${money(c.profit)}</b></dd>${c.dep?`<dt>Balance due</dt><dd>${money(c.due)}</dd>`:''}</dl>`};
   drawLines();tot();
   $('#dBody').oninput=e=>{if(e.target.name==='fees')g('feeAuto').checked=false;tot()};
-  $('#dBody').onchange=e=>{if(e.target.dataset.f==='item'){readLines();const i=+e.target.closest('.line').dataset.i,x=byId('stock',e.target.value);if(x){const nl=lineFor(x,lines[i].qty||1);lines[i]={...nl,qty:lines[i].qty||1}}else lines[i].desc='';drawLines()}tot()};
+  $('#dBody').onchange=e=>{if(e.target.dataset.f==='item'){readLines();const i=+e.target.closest('.line').dataset.i,x=byId('stock',e.target.value);if(x){const nl=lineFor(x,lines[i].qty||1);lines[i]={...nl,qty:lines[i].qty||1}}else{lines[i].desc='';lines[i]._o=''}drawLines()}tot()};
   $('#dBody').onclick=e=>{const r=e.target.dataset.rm;if(r!=null){readLines();lines.splice(+r,1);if(!lines.length)lines.push({item:'',desc:'',qty:1,price:''});drawLines();tot()}};
   $('#addLine').onclick=()=>{readLines();lines.push({item:'',desc:'',qty:1,price:''});drawLines()};
-  if(!isNew)$('#dDel').onclick=()=>{dlg.close();del('sales',rec.id,'Sale',Object.assign(async r=>{const m={};(r.lines||[]).forEach(l=>{if(l.item)m[l.item]=(m[l.item]||0)+num(l.qty)});await adjustStock(m,'Sale '+r.no+' deleted');for(const k of S.consign.filter(k=>k.saleId===r.id)){const tw=conOut().find(o=>o.id!==k.id&&o.item===k.item&&o.shop===k.shop&&num(o.price)===num(k.price)&&num(o.comm)===num(k.comm));if(tw){await put('consign',{...tw,qty:+(num(tw.qty)+num(k.qty)).toFixed(4)});await remove('consign',k.id)}else await put('consign',{...k,status:'out',soldDate:'',saleId:'',soldPrice:null})}},{undo:async r=>{const m={};(r.lines||[]).forEach(l=>{if(l.item)m[l.item]=(m[l.item]||0)-num(l.qty)});await adjustStock(m,'Sale '+r.no);for(const k of S.consign.filter(k=>k.status==='out'&&k.shop===r.consign&&(r.lines||[]).some(l=>l.item===k.item)))await put('consign',{...k,status:'sold',soldDate:r.date,saleId:r.id})}}))};
-  $('#dform').onsubmit=async e=>{e.preventDefault();readLines();const L=lines.filter(l=>l.item||l.desc.trim()||num(l.price)).map(l=>{const x=byId('stock',l.item);return{item:l.item||'',desc:x?(l.desc||x.name):l.desc.trim(),qty:num(l.qty)||1,price:num(l.price),cost:x?+(num(x.cost)*(num(l.qty)||1)).toFixed(2):0,mat:x?.material||'',kind:x?.kind||'',disc:x?discl(x):(l.disc||'')}});
+  if(!isNew)$('#dDel').onclick=()=>{dlg.close();del('sales',rec.id,'Sale',Object.assign(async r=>{const m={};(r.lines||[]).forEach(l=>{if(l.item)m[l.item]=(m[l.item]||0)+num(l.qty)});await adjustStock(m,'Sale '+r.no+' deleted',r.date);for(const k of S.consign.filter(k=>k.saleId===r.id)){const tw=conOut().find(o=>o.id!==k.id&&o.item===k.item&&o.shop===k.shop&&num(o.price)===num(k.price)&&num(o.comm)===num(k.comm));if(tw){await put('consign',{...tw,qty:+(num(tw.qty)+num(k.qty)).toFixed(4)});await remove('consign',k.id)}else await put('consign',{...k,status:'out',soldDate:'',saleId:'',soldPrice:null})}},{undo:async r=>{const m={};(r.lines||[]).forEach(l=>{if(l.item)m[l.item]=(m[l.item]||0)-num(l.qty)});await adjustStock(m,'Sale '+r.no,r.date);for(const k of S.consign.filter(k=>k.status==='out'&&k.shop===r.consign&&(r.lines||[]).some(l=>l.item===k.item)))await put('consign',{...k,status:'sold',soldDate:r.date,saleId:r.id})}}))};
+  $('#dform').onsubmit=async e=>{e.preventDefault();readLines();const L=lines.filter(l=>l.item||l.desc.trim()||num(l.price)).map(lineSave);
     if(!L.length){toast('Add at least one item');return}
     const clash=L.filter(l=>{const x=l.item&&byId('stock',l.item);if(!x||!outQ(x.id))return false;const was=(isNew?[]:rec.lines||[]).filter(o=>o.item===l.item).reduce((a,o)=>a+num(o.qty),0);return num(x.qty)+was-l.qty<outQ(x.id)});
     if(clash.length&&!confirm(`${clash.map(l=>l.desc).join(', ')} ${clash.length>1?'are':'is'} at ${[...new Set(clash.flatMap(l=>conWhere(l.item).map(w=>w.shop?.name||'a shop')))].join(' and ')} on consignment.\n\nIf the shop sold ${clash.length>1?'them':'it'}, cancel and use Settle up on the shop instead, so the commission is recorded.\n\nOK: you sold ${clash.length>1?'them':'it'} yourself (${clash.length>1?'they’re':'it’s'} taken off the shop’s list).`))return;
@@ -2195,17 +2216,17 @@ function saleEdit(rec,preset,onSaved){const isNew=!rec;rec=rec||{id:uid(),_new:1
     const customer=await resolveCust(g('cust').value);
     const n={...rec,date:g('date').value||today(),no:g('no').value,customer,channel:g('channel').value,lines:L,ship:num(g('ship').value)||'',shipCost:num(g('shipCost').value)||'',fees:num(g('fees').value)||'',feeAuto:g('feeAuto').checked,deposit:num(g('deposit').value)||'',gst:g('gst').checked,paid:g('paid').checked,notes:g('notes').value,due:g('paid').checked?(g('due').value||''):(g('due').value||addDays(g('date').value||today(),num(S.settings.terms??14)))};
     const m={};(isNew?[]:rec.lines||[]).forEach(l=>{if(l.item)m[l.item]=(m[l.item]||0)+num(l.qty)});L.forEach(l=>{if(l.item)m[l.item]=(m[l.item]||0)-num(l.qty)});
-    try{await put('sales',n);await adjustStock(m,'Sale '+n.no);for(const l of clash){let need=outQ(l.item)-num(byId('stock',l.item)?.qty);for(const k of conOut().filter(k=>k.item===l.item)){if(need<=0)break;const q=Math.min(num(k.qty),need);need-=q;if(q<num(k.qty)){await put('consign',{...k,qty:+(num(k.qty)-q).toFixed(4)});await put('consign',{...k,id:uid(),qty:q,status:'back',backDate:n.date,selfSold:n.id})}else await put('consign',{...k,status:'back',backDate:n.date,selfSold:n.id})}}if(onSaved)await onSaved(n);dlg.close();toast('Sale saved',{label:'View invoice',fn:()=>saleView(n)})}catch(err){console.error(err);toast('Couldn’t save the sale: '+(err.message||err));$('#dSave').disabled=false}};
+    try{await put('sales',n);await adjustStock(m,'Sale '+n.no,n.date);for(const l of clash){let need=outQ(l.item)-num(byId('stock',l.item)?.qty);for(const k of conOut().filter(k=>k.item===l.item)){if(need<=0)break;const q=Math.min(num(k.qty),need);need-=q;if(q<num(k.qty)){await put('consign',{...k,qty:+(num(k.qty)-q).toFixed(4)});await put('consign',{...k,id:uid(),qty:q,status:'back',backDate:n.date,selfSold:n.id})}else await put('consign',{...k,status:'back',backDate:n.date,selfSold:n.id})}}if(onSaved)await onSaved(n);dlg.close();toast('Sale saved',{label:'View invoice',fn:()=>saleView(n)})}catch(err){console.error(err);toast('Couldn’t save the sale: '+(err.message||err));$('#dSave').disabled=false}};
 }
 /* --- documents (invoice / quote) --- */
 function docData(kind,o){const st=S.settings,reg=!!st.gstReg;return{title:kind==='quote'?'Quote':o.refundOf?'Refund':(reg?'Tax invoice':'Invoice'),no:o.no,date:o.date,valid:o.valid,to:o.to||{},lines:o.lines,ship:num(o.ship),gstIncl:reg&&o.gst,deposit:num(o.deposit),notes:o.notes,paid:o.paid,due:o.due}}
-function docTotals(d){const sub=d.lines.reduce((a,l)=>a+num(l.qty)*num(l.price),0),total=sub+d.ship,gst=d.gstIncl?total*gstR()/(100+gstR()):0;return{sub,total,gst,due:total-d.deposit}}
+function docTotals(d){const sub=d.lines.reduce((a,l)=>a+num(l.qty)*num(l.price),0),total=sub+d.ship,gst=d.gstIncl?total*gstR()/(100+gstR()):0;return{sub,total,gst,bal:total-d.deposit,due:d.paid?0:total-d.deposit}}
 function docHTML(d){const st=S.settings,t=docTotals(d),to=d.to;
   return `<div class="doc">${st.logo?`<img class="dlogo" src="${st.logo}" alt="">`:''}<div class="dtop"><div><h4>${esc(st.name||'Your business name')}</h4><div style="white-space:pre-wrap">${esc([st.abn?'ABN '+st.abn:'',st.addr,st.email,st.phone].filter(Boolean).join('\n'))}</div></div>
   <div style="text-align:right"><h4>${esc(d.title)}</h4><div>No. ${esc(d.no)}</div><div>${fmtD(d.date)}</div>${d.valid?`<div>Valid until ${fmtD(d.valid)}</div>`:''}${d.paid?'<div><b>PAID</b></div>':d.due?`<div>Due ${fmtD(d.due)}</div>`:''}</div></div>
   <div style="margin-bottom:14px"><b>${d.title==='Quote'?'For':'Bill to'}</b><div style="white-space:pre-wrap">${esc([to.name||'Customer',to.addr,to.email,to.phone].filter(Boolean).join('\n'))}</div></div>
   <table><thead><tr><th>Description</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Amount</th></tr></thead><tbody>${d.lines.map(l=>`<tr><td>${esc(l.desc)}${l.disc?`<div style="font-size:12px;color:#615a6d">${esc(l.disc)}</div>`:''}</td><td class="n">${fmtN(l.qty)}</td><td class="n">${money(l.price)}</td><td class="n">${money(num(l.qty)*num(l.price))}</td></tr>`).join('')}</tbody></table>
-  <dl class="kv tot"><dt>Subtotal</dt><dd>${money(t.sub)}</dd>${d.ship?`<dt>Postage</dt><dd>${money(d.ship)}</dd>`:''}<dt><b>Total</b></dt><dd><b>${money(t.total)}</b></dd>${t.gst?`<dt>Includes GST</dt><dd>${money(t.gst)}</dd>`:''}${d.deposit?`<dt>Deposit received</dt><dd>${money(-d.deposit)}</dd><dt><b>Balance due</b></dt><dd><b>${money(t.due)}</b></dd>`:''}</dl>
+  <dl class="kv tot"><dt>Subtotal</dt><dd>${money(t.sub)}</dd>${d.ship?`<dt>Postage</dt><dd>${money(d.ship)}</dd>`:''}<dt><b>Total</b></dt><dd><b>${money(t.total)}</b></dd>${t.gst?`<dt>Includes GST</dt><dd>${money(t.gst)}</dd>`:''}${d.deposit?`<dt>Deposit received</dt><dd>${money(-d.deposit)}</dd>${d.paid?`<dt>Balance received</dt><dd>${money(-t.bal)}</dd>`:''}<dt><b>Balance due</b></dt><dd><b>${money(t.due)}</b></dd>`:''}</dl>
   ${st.bank&&!d.paid?`<p style="margin-top:14px;white-space:pre-wrap"><b>Payment details</b>\n${esc(st.bank)}</p>`:''}${d.notes?`<p style="white-space:pre-wrap">${esc(d.notes)}</p>`:''}${st.footer?`<p class="note" style="color:#615a6d">${esc(st.footer)}</p>`:''}</div>`}
 async function docPDF(d){await loadAny(JSPDF);const{jsPDF}=window.jspdf,p=new jsPDF({unit:'mm',format:'a4'}),st=S.settings,t=docTotals(d),R=195;let y=22;{const lh=await pdfLogo(p,15,12,55,22);if(lh)y=12+lh+8}
   p.setFont('helvetica','bold');p.setFontSize(17);p.text(st.name||'Your business name',15,y);p.setFontSize(15);p.text(d.title,R,y,{align:'right'});
@@ -2215,12 +2236,12 @@ async function docPDF(d){await loadAny(JSPDF);const{jsPDF}=window.jspdf,p=new js
   y+=6;p.setFillColor(241,237,247);p.rect(15,y-5,180,8,'F');p.setFont('helvetica','bold');p.text('Description',17,y);p.text('Qty',130,y,{align:'right'});p.text('Price',160,y,{align:'right'});p.text('Amount',R-2,y,{align:'right'});p.setFont('helvetica','normal');y+=8;
   d.lines.forEach(l=>{const w=p.splitTextToSize(String(l.desc||''),100),wd=l.disc?p.splitTextToSize(String(l.disc),100):[];if(y+(w.length+wd.length)*4.6>270){p.addPage();y=20}p.text(w,17,y);if(wd.length){p.setFontSize(8);p.setTextColor(97,90,109);p.text(wd,17,y+w.length*4.6);p.setFontSize(9.5);p.setTextColor(0,0,0)}p.text(fmtN(l.qty),130,y,{align:'right'});p.text(moneyP(l.price),160,y,{align:'right'});p.text(moneyP(num(l.qty)*num(l.price)),R-2,y,{align:'right'});y+=(w.length+wd.length)*4.6+2.5;p.setDrawColor(228,224,234);p.line(15,y-2.5,195,y-2.5);y+=2});
   const row=(a,b,bold)=>{p.setFont('helvetica',bold?'bold':'normal');p.text(a,150,y,{align:'right'});p.text(b,R-2,y,{align:'right'});y+=5.5};
-  y+=2;row('Subtotal',moneyP(t.sub));if(d.ship)row('Postage',moneyP(d.ship));row('Total',moneyP(t.total),1);if(t.gst)row('Includes GST',moneyP(t.gst));if(d.deposit){row('Deposit received',moneyP(-d.deposit));row('Balance due',moneyP(t.due),1)}
+  y+=2;row('Subtotal',moneyP(t.sub));if(d.ship)row('Postage',moneyP(d.ship));row('Total',moneyP(t.total),1);if(t.gst)row('Includes GST',moneyP(t.gst));if(d.deposit){row('Deposit received',moneyP(-d.deposit));if(d.paid)row('Balance received',moneyP(-t.bal));row('Balance due',moneyP(t.due),1)}
   y+=6;p.setFont('helvetica','normal');if(st.bank&&!d.paid){p.setFont('helvetica','bold');p.text('Payment details',15,y);p.setFont('helvetica','normal');y+=5;p.splitTextToSize(st.bank,180).forEach(s=>{p.text(s,15,y);y+=4.6});y+=3}
   if(d.notes){p.splitTextToSize(d.notes,180).forEach(s=>{p.text(s,15,y);y+=4.6});y+=3}if(st.footer){p.setTextColor(97,90,109);p.text(p.splitTextToSize(st.footer,180),15,285)}
   return p.output('arraybuffer')}
 async function offerPDF(d,name){toast('Preparing PDF…');try{const buf=await docPDF(d);await saveFile(name,buf)}catch(e){toast('The PDF tool could not load. Check your connection and try again.')}}
-const docText=d=>{const t=docTotals(d);return `${d.title} ${d.no} – ${fmtD(d.date)}\n${S.settings.name||''}\n\n`+d.lines.map(l=>`${l.desc}${l.disc?' ('+l.disc+')':''}  ${fmtN(l.qty)} × ${money(l.price)} = ${money(num(l.qty)*num(l.price))}`).join('\n')+`\n${d.ship?'Postage '+money(d.ship)+'\n':''}Total ${money(t.total)}${t.gst?' (includes GST '+money(t.gst)+')':''}${d.deposit?'\nBalance due '+money(t.due):''}${S.settings.bank&&!d.paid?'\n\nPayment details:\n'+S.settings.bank:''}`};
+const docText=d=>{const t=docTotals(d);return `${d.title} ${d.no} – ${fmtD(d.date)}\n${S.settings.name||''}\n\n`+d.lines.map(l=>`${l.desc}${l.disc?' ('+l.disc+')':''}  ${fmtN(l.qty)} × ${money(l.price)} = ${money(num(l.qty)*num(l.price))}`).join('\n')+`\n${d.ship?'Postage '+money(d.ship)+'\n':''}Total ${money(t.total)}${t.gst?' (includes GST '+money(t.gst)+')':''}${d.deposit?(d.paid?`\nDeposit ${money(d.deposit)} and balance ${money(t.bal)} received`:'\nBalance due '+money(t.due)):''}${S.settings.bank&&!d.paid?'\n\nPayment details:\n'+S.settings.bank:''}`};
 function saleView(s){s=byId('sales',s.id)||s;const ttl=s.refundOf?'Refund ':'Invoice ';const c=byId('customers',s.customer)||{};const d=docData('inv',{...s,to:c});const k=saleCalc(s);
   openDlg(ttl+s.no,`${s.refundOf?`<p class="note" style="margin-top:0">${esc(s.notes||'Refund')}. <a href="#" id="sOrig">Open the original sale</a></p>`:''}${docHTML(d)}<dl class="kv" style="margin-top:14px"><dt>Channel</dt><dd>${esc(s.channel||'')}</dd>${s.sqTx||s.sqPaid?`<dt>Paid through Square</dt><dd>${s.sqTx?'Ref '+esc(s.sqTx):'Yes'}</dd>`:''}<dt>Cost of items</dt><dd>${money(k.cogs)}</dd><dt>Fees &amp; postage</dt><dd>${money(k.fees+k.shipCost)}</dd><dt>Profit on this sale</dt><dd class="${k.profit<0?'neg':'pos'}"><b>${money(k.profit)}</b></dd></dl>`,
    `<button type="button" id="sMsg">${s.paid?'Send receipt':'Send or remind'}</button><button type="button" id="sCopy">Copy as text</button>${s.paid?'':'<button type="button" id="sPaid">Mark paid</button>'}${!s.refundOf&&(s.lines||[]).some(l=>num(l.qty)>0)?'<button type="button" id="sRef">Refund or return…</button>':''}<span class="sp"></span><button type="button" id="sEdit">Edit</button><button type="button" class="pri" id="sPdf">Download PDF</button>`);
@@ -2233,20 +2254,27 @@ function saleView(s){s=byId('sales',s.id)||s;const ttl=s.refundOf?'Refund ':'Inv
 
 /* ---- refunds and returns ---- */
 const refundedQty=(s,i)=>S.sales.filter(r=>r.refundOf===s.id).reduce((a,r)=>a+(r.lines||[]).filter(l=>l.of===i).reduce((b,l)=>b-num(l.qty),0),0);
-function refundEdit(s){const L=(s.lines||[]).map((l,i)=>({l,i,left:num(l.qty)-refundedQty(s,i)})).filter(o=>o.left>0&&num(o.l.qty)>0);
+function refundEdit(s){const all=s.lines||[],cut=l=>isDisc(l)||(!l.item&&num(l.price)<0&&num(l.qty)>0),val=a=>a.reduce((x,l)=>x+num(l.qty)*num(l.price),0),prev=S.sales.filter(r=>r.refundOf===s.id);
+  const L=all.map((l,i)=>({l,i,left:+(num(l.qty)-refundedQty(s,i)).toFixed(4)})).filter(o=>o.left>0&&num(o.l.qty)>0&&!cut(o.l));
   if(!L.length){toast('Everything on this sale has already been refunded');return}
+  /* what's left of any discount, and of the postage, after earlier refunds */
+  const goods=val(all.filter(l=>!cut(l)&&num(l.qty)>0)),off=-val(all.filter(cut)),offLeft=Math.max(0,r2(off-prev.reduce((a,r)=>a+val((r.lines||[]).filter(l=>l.rd||(l.of!=null&&all[l.of]&&cut(all[l.of])))),0))),shipLeft=Math.max(0,r2(num(s.ship)+prev.reduce((a,r)=>a+num(r.ship),0)));
   openDlg('Refund or return · Invoice '+s.no,`<p class="note" style="margin-top:0">Choose what’s coming back. A refund is recorded as a negative sale, so your totals, profit and GST stay right.${s.sqTx||s.sqPaid?' <b>This sale was paid through Square, so refund the card payment in the Square app too.</b>':''}</p>
-   <div class="hist">${L.map(o=>`<div><label class="check" style="flex:1"><input type="checkbox" data-ri="${o.i}" checked> ${esc(o.l.desc||'Item')}</label><span class="row" style="flex-wrap:nowrap;gap:6px"><input type="number" min="1" max="${o.left}" value="${o.left}" data-rq="${o.i}" style="width:70px;min-height:38px" aria-label="Quantity"><span class="note">× ${money(num(o.l.price))}</span></span></div>`).join('')}</div>
-   <div class="form" style="margin-top:12px"><label>Refund paid by<select id="rfPay">${['Cash','Card','Transfer','Store credit'].map(p=>`<option ${p===(s.pay||'Card')?'selected':''}>${p}</option>`).join('')}</select></label><label>Date<input type="date" id="rfDate" value="${today()}"></label>
+   <div class="hist">${L.map(o=>`<div><label class="check" style="flex:1"><input type="checkbox" data-ri="${o.i}" checked> ${esc(o.l.desc||'Item')}</label><span class="row" style="flex-wrap:nowrap;gap:6px"><input type="number" step="any" min="0" max="${o.left}" value="${o.left}" data-rq="${o.i}" style="width:70px;min-height:38px" aria-label="Quantity"><span class="note">× ${money(num(o.l.price))}</span></span></div>`).join('')}</div>
+   <div class="form" style="margin-top:12px">${shipLeft>0?`<label class="check full"><input type="checkbox" id="rfShip" checked> Refund the postage too (${money(shipLeft)})</label>`:''}<label>Refund paid by<select id="rfPay">${['Cash','Card','Transfer','Store credit'].map(p=>`<option ${p===(s.pay||'Card')?'selected':''}>${p}</option>`).join('')}</select></label><label>Date<input type="date" id="rfDate" value="${today()}"></label>
    <label class="check full"><input type="checkbox" id="rfStock" checked> Put returned items back in stock</label><label class="full">Reason (optional)<input id="rfWhy" placeholder="e.g. changed mind, wrong size, faulty clasp"></label></div>
-   <div class="out" style="margin-top:12px"><span class="note">Refund total</span><div class="big" id="rfTot"></div></div>`,'<span class="sp"></span><button type="submit" class="pri">Record refund</button>');
+   <div class="out" style="margin-top:12px"><span class="note">Refund total</span><div class="big" id="rfTot"></div><p class="note" id="rfHow" style="margin:4px 0 0"></p></div>`,'<span class="sp"></span><button type="submit" class="pri">Record refund</button>');
   const chosen=()=>L.filter(o=>$(`[data-ri="${o.i}"]`).checked).map(o=>({...o,q:Math.min(o.left,Math.max(0,num($(`[data-rq="${o.i}"]`).value)))})).filter(o=>o.q>0);
-  const tot=()=>{$('#rfTot').textContent=money(chosen().reduce((a,o)=>a+o.q*num(o.l.price),0))};tot();$('#dBody').oninput=tot;$('#dBody').onchange=tot;
-  $('#dform').onsubmit=async e=>{e.preventDefault();const c=chosen();if(!c.length){toast('Choose at least one item');return}const back=$('#rfStock').checked;
-    const lines=c.map(o=>({item:o.l.item||'',of:o.i,desc:'Refund: '+(o.l.desc||'item'),qty:-o.q,price:num(o.l.price),cost:back&&num(o.l.qty)?-(+(num(o.l.cost)/num(o.l.qty)*o.q).toFixed(2)):0,mat:o.l.mat||'',kind:o.l.kind||''}));
-    const r={id:uid(),date:$('#rfDate').value||today(),no:nextInv(),customer:s.customer||'',channel:s.channel||'',pay:$('#rfPay').value,refundOf:s.id,lines,gst:s.gst,paid:true,notes:`Refund for invoice ${s.no}${$('#rfWhy').value.trim()?': '+$('#rfWhy').value.trim():''}`};
-    await put('sales',r);if(back){const m={};c.forEach(o=>{if(o.l.item)m[o.l.item]=(m[o.l.item]||0)+o.q});await adjustStock(m,'Returned (invoice '+s.no+')')}
-    dlg.close();toast(`Refund of ${money(c.reduce((a,o)=>a+o.q*num(o.l.price),0))} recorded`,{label:'View',fn:()=>saleView(r)})}}
+  /* the refund lines: the items at their price, then their share of the discount taken off */
+  const make=()=>{const c=chosen(),back=$('#rfStock').checked,sum=c.reduce((a,o)=>a+o.q*num(o.l.price),0),whole=c.length===L.length&&c.every(o=>Math.abs(o.q-o.left)<1e-6),share=!c.length?0:whole?offLeft:Math.min(offLeft,goods?r2(off*sum/goods):0);
+    const lines=c.map(o=>({item:o.l.item||'',of:o.i,desc:'Refund: '+(o.l.desc||'item'),qty:-o.q,price:num(o.l.price),cost:back&&num(o.l.qty)?-(+(num(o.l.cost)/num(o.l.qty)*o.q).toFixed(2)):0,...(o.l.gf?{gf:o.l.gf}:{}),mat:o.l.mat||'',kind:o.l.kind||''}));
+    if(share>0)lines.push({item:'',rd:1,desc:'Discount taken off the refund',qty:1,price:share,cost:0});
+    const ship=c.length&&$('#rfShip')?.checked?shipLeft:0;return{c,back,lines,sum,share,ship,total:r2(sum-share+ship)}};
+  const tot=()=>{const m=make();$('#rfTot').textContent=money(m.total);$('#rfHow').textContent=m.share||m.ship?[money(m.sum)+' for the items',m.share?money(m.share)+' off for the discount they had':'',m.ship?money(m.ship)+' postage':''].filter(Boolean).join(', '):''};tot();$('#dBody').oninput=tot;$('#dBody').onchange=tot;
+  $('#dform').onsubmit=async e=>{e.preventDefault();const m=make();if(!m.c.length){toast('Choose at least one item');return}
+    const r={id:uid(),date:$('#rfDate').value||today(),no:nextInv(),customer:s.customer||'',channel:s.channel||'',pay:$('#rfPay').value,refundOf:s.id,lines:m.lines,...(m.ship?{ship:-m.ship}:{}),gst:s.gst,paid:true,notes:`Refund for invoice ${s.no}${$('#rfWhy').value.trim()?': '+$('#rfWhy').value.trim():''}`};
+    await put('sales',r);if(m.back){const b={};m.c.forEach(o=>{if(o.l.item)b[o.l.item]=(b[o.l.item]||0)+o.q});await adjustStock(b,'Returned (invoice '+s.no+')',r.date)}
+    dlg.close();toast(`Refund of ${money(m.total)} recorded`,{label:'View',fn:()=>saleView(r)})}}
 
 /* ================= CALENDAR ================= */
 const CALT={market:['Market','mk'],job:['Job due','job'],appr:['Approval due back','appr'],svc:['Service due','svc'],inv:['Invoice due','inv'],bday:['Birthday / anniversary','bd'],deadline:['Deadline','dl'],reminder:['Reminder','rem'],other:['Other','oth']};
@@ -2665,7 +2693,7 @@ const dayN=d=>Math.round(Date.parse((d||today())+'T00:00Z')/864e5);
 const daysOut=k=>dayN(today())-dayN(k.sent);
 const conWhere=id=>{const m=new Map();conOut().filter(k=>k.item===id).forEach(k=>m.set(k.shop,(m.get(k.shop)||0)+num(k.qty)));return[...m].map(([s,q])=>({shop:byId('customers',s),q}))};
 const shopsAll=()=>S.customers.filter(isShop).sort((a,b)=>a.name.localeCompare(b.name));
-const conPrice=x=>num(x.price)||+(num(x.cost)*(1+num(S.settings.markup)/100)).toFixed(2);
+const conPrice=x=>num(x.price)||+sugg(num(x.cost)).rt.toFixed(2);
 async function shopFor(name,comm){name=(name||'').trim();if(!name)return null;let c=S.customers.find(x=>x.name.toLowerCase()===name.toLowerCase());
   if(!c){c={id:uid(),name,type:SHOPT,since:today(),comm:comm===''?30:num(comm)};await put('customers',c)}
   else if(c.type!==SHOPT||c.comm===''||c.comm==null||num(c.comm)!==num(comm)){c={...c,type:c.type==='Retail'||!c.type?SHOPT:c.type,comm:comm===''?shopComm(c):num(comm)};await put('customers',c)}
@@ -2751,10 +2779,10 @@ function conSettle(c,pre,rep){c=byId('customers',c.id)||c;pre=pre||{};const out=
     $('#ssGo').disabled=true;
     try{let sale=null;
       if(sold.length){if(!channels().some(x=>x.name==='Consignment'))await putSettings({channels:(S.settings.channels||'').replace(/\s*$/,'')+'\nConsignment | 0'});
-        const lines=sold.map(k=>{const x=byId('stock',k.item),q=num(k.qty)>1?st[k.id].q:1;return{item:x?x.id:'',desc:x?lineFor(x,q).desc:k.name,qty:q,price:st[k.id].p,cost:x?+(num(x.cost)*q).toFixed(2):0,mat:x?.material||'',kind:x?.kind||'',disc:x?discl(x):''}});
+        const lines=sold.map(k=>{const x=byId('stock',k.item),q=num(k.qty)>1?st[k.id].q:1;return{item:x?x.id:'',desc:x?lineFor(x,q).desc:k.name,qty:q,price:st[k.id].p,cost:x?+(num(x.cost)*q).toFixed(2):0,gf:x?+(gstShare(x.id)||0).toFixed(6):0,mat:x?.material||'',kind:x?.kind||'',disc:x?discl(x):''}});
         const gross=lines.reduce((a,l)=>a+l.qty*l.price,0),fees=+(gross*cm/100).toFixed(2);
         sale={id:uid(),date:dt,no:nextInv(),customer:c.id,channel:'Consignment',lines,ship:'',shipCost:'',fees,feeAuto:false,feeGst:!!c.commGst,deposit:'',gst:!!S.settings.gstReg,paid,pay:'Transfer',due:paid?'':addDays(dt,num(S.settings.terms??14)),consign:c.id,notes:`Sold on consignment by ${c.name}. Commission ${fmtN(cm)}% (${money(fees)}) kept by the shop.`};
-        await put('sales',sale);const m={};lines.forEach(l=>{if(l.item)m[l.item]=(m[l.item]||0)-l.qty});await adjustStock(m,'Sold by '+c.name)}
+        await put('sales',sale);const m={};lines.forEach(l=>{if(l.item)m[l.item]=(m[l.item]||0)-l.qty});await adjustStock(m,'Sold by '+c.name,dt)}
       for(const k of sold){const q=num(k.qty)>1?st[k.id].q:1,rest=+(num(k.qty)-q).toFixed(4),done={status:'sold',soldDate:dt,saleId:sale.id,soldPrice:st[k.id].p};
         if(rest>0){await put('consign',{...k,qty:rest});await put('consign',{...k,id:uid(),qty:q,...done})}else await put('consign',{...k,...done})}
       for(const k of back)await put('consign',{...k,status:'back',backDate:dt});
@@ -3009,6 +3037,7 @@ function salePays(s){const c=saleCalc(s),d=saleDone(s),dep=s.refundOf||!cashBasi
   return[{date:s.date,amt:dep,part:'deposit'},...(d&&c.total-dep>0.004?[{date:d,amt:c.total-dep,part:'balance'}]:[])]}
 const soldIn=r=>S.sales.filter(s=>{const d=saleDone(s);return d&&inP(d,r)});
 /* a market discount is its own line on the sale (rd: its share on a refund). saleLines shares it across the pieces, for totals by item */
+const exGst=s=>S.settings.gstReg&&s.gst?100/(100+gstR()):1;
 const isDisc=l=>!!l&&!l.item&&(!!l.rd||!!l.disc0||(num(l.price)<0&&l.desc==='Discount'));
 function saleLines(s){const L=s.lines||[],D=L.filter(isDisc);if(!D.length)return L;const t=a=>a.reduce((x,l)=>x+num(l.qty)*num(l.price),0),P=L.filter(l=>!isDisc(l)),sub=t(P),k=sub?(sub+t(D))/sub:1;return P.map(l=>({...l,price:num(l.price)*k}))}
 /* what's still owed on an invoice, less anything returned */
@@ -3042,14 +3071,14 @@ function renderReports(r){{const lab=$('#monPeriod').selectedOptions[0]?.textCon
    $('#taxGo')&&($('#taxGo').onclick=e=>{e.preventDefault();curGapRange=r;const x=firstGap(r);fixGap(x,x?taxGaps(x)[0][0]:null)});
    const fn=t=>`${t} – ${S.settings.name?S.settings.name+' – ':''}${lab}`;
    $('#taxXl').onclick=async()=>{try{if(await saveFile(fn('Accounts')+'.xlsx',accountantBook(r,lab)))setTimeout(()=>toast('Workbook saved. Open it in Excel, Google Sheets or Numbers'),2600)}catch(e){console.error(e);toast('Couldn’t make the workbook')}};
-   $('#taxPack').onclick=async()=>{const b=$('#taxPack');b.disabled=true;toast('Preparing your tax records…');try{const{buf,nR}=await taxPackPDF(r,lab);if(await saveFile(fn('Tax records')+'.pdf',buf))toast(`Saved, with ${nR} receipt${nR===1?'':'s'}`)}catch(e){toast('The PDF tool could not load. Check your connection and try again.')}b.disabled=false}}}const ss=S.sales.filter(s=>inP(s.date,r)),cs=ss.map(saleCalc),sum=k=>cs.reduce((a,c)=>a+c[k],0),lines=ss.flatMap(s=>(s.lines||[]).map(l=>({...l,s})));
+   $('#taxPack').onclick=async()=>{const b=$('#taxPack');b.disabled=true;toast('Preparing your tax records…');try{const{buf,nR}=await taxPackPDF(r,lab);if(await saveFile(fn('Tax records')+'.pdf',buf))toast(`Saved, with ${nR} receipt${nR===1?'':'s'}`)}catch(e){toast('The PDF tool could not load. Check your connection and try again.')}b.disabled=false}}}const ss=S.sales.filter(s=>inP(s.date,r)),cs=ss.map(saleCalc),sum=k=>cs.reduce((a,c)=>a+c[k],0),lines=ss.flatMap(s=>saleLines(s).map(l=>({...l,rev:num(l.qty)*num(l.price)*exGst(s),cx:lineCost(l)})));
   const n=lines.filter(l=>l.item).length;
-  $('#repTiles').innerHTML=`<div class="tile"><span>Sales${S.settings.gstReg?' (ex GST)':''}</span><b>${money(sum('net'))}</b></div><div class="tile"><span>Profit on items sold</span><b class="${sum('profit')<0?'neg':'pos'}">${money(sum('profit'))}</b></div><div class="tile"><span>Average sale</span><b>${money(ss.length?sum('total')/ss.length:0)}</b></div><div class="tile"><span>Stones sold</span><b>${fmtN(lines.filter(l=>l.item).reduce((a,l)=>a+num(l.qty),0))}</b></div>`;
-  const g={};lines.forEach(l=>{const k=l.mat||(l.item?'Other stones':'Services & other');g[k]=g[k]||{q:0,rev:0,cost:0};g[k].q+=num(l.qty);g[k].rev+=num(l.qty)*num(l.price);g[k].cost+=num(l.cost)});
+  $('#repTiles').innerHTML=`<div class="tile"><span>Sales${S.settings.gstReg?' (ex GST)':''}</span><b>${money(sum('net'))}</b></div><div class="tile"><span>Profit on items sold</span><b class="${sum('profit')<0?'neg':'pos'}">${money(sum('profit'))}</b></div><div class="tile"><span>Average sale</span><b>${money(ss.length?sum('total')/ss.length:0)}</b>${S.settings.gstReg?'<small>what customers pay, incl. GST</small>':''}</div><div class="tile"><span>Pieces sold</span><b>${fmtN(lines.filter(l=>l.item).reduce((a,l)=>a+num(l.qty),0))}</b></div>`;
+  const g={};lines.forEach(l=>{const k=l.mat||(l.item?'Other stones':'Services & other');g[k]=g[k]||{q:0,rev:0,cost:0};g[k].q+=num(l.qty);g[k].rev+=l.rev;g[k].cost+=l.cx});
   $('#repMat').innerHTML=tbl(['Material','Qty','Sales','Margin'],Object.entries(g).sort((a,b)=>b[1].rev-a[1].rev).map(([k,v])=>[esc(k),fmtN(v.q),money(v.rev),v.rev?Math.round((v.rev-v.cost)/v.rev*100)+'%':'–']),'No sales in this period.');
-  const ch={};ss.forEach((s,i)=>{ch[s.channel||'Other']=(ch[s.channel||'Other']||0)+cs[i].total});const ce=Object.entries(ch).sort((a,b)=>b[1]-a[1]),mx=ce[0]?.[1]||1;
+  const ch={};ss.forEach((s,i)=>{ch[s.channel||'Other']=(ch[s.channel||'Other']||0)+cs[i].net});const ce=Object.entries(ch).sort((a,b)=>b[1]-a[1]),mx=ce[0]?.[1]||1;
   $('#repChan').innerHTML=ce.length?ce.map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${v/mx*100}%"></i><b>${money(v)}</b></div>`).join(''):'<p class="note">No sales in this period.</p>';
-  const ty={};lines.forEach(l=>{const k=l.kind||(l.item?'Other':'Services & other');ty[k]=ty[k]||{q:0,rev:0,cost:0};ty[k].q+=num(l.qty);ty[k].rev+=num(l.qty)*num(l.price);ty[k].cost+=num(l.cost)});
+  const ty={};lines.forEach(l=>{const k=l.kind||(l.item?'Other':'Services & other');ty[k]=ty[k]||{q:0,rev:0,cost:0};ty[k].q+=num(l.qty);ty[k].rev+=l.rev;ty[k].cost+=l.cx});
   $('#repType').innerHTML=tbl(['Type','Qty','Sales','Margin'],Object.entries(ty).sort((a,b)=>b[1].rev-a[1].rev).map(([k,v])=>[esc(k),fmtN(v.q),money(v.rev),v.rev?Math.round((v.rev-v.cost)/v.rev*100)+'%':'–']),'No sales in this period.');
   const mu={};S.stock.filter(x=>x.cat==='jewel'&&inP(x.date,r)).forEach(x=>(x.comps||[]).forEach(c=>{const it=byId('stock',c.item);if((it?.cat||c.cat)!=='metal')return;const k=(it?.name||c.name)+'|'+(c.unit||'');mu[k]=mu[k]||{q:0,cost:0};mu[k].q+=num(c.qty);mu[k].cost+=num(c.qty)*num(c.cost)}));
   $('#repMetal').innerHTML=tbl(['Metal & findings','Used','Cost'],Object.entries(mu).sort((a,b)=>b[1].cost-a[1].cost).map(([k,v])=>{const[n,un]=k.split('|');return[esc(n),fmtN(v.q)+' '+esc(un),money(v.cost)]}),'Record jewellery pieces with the materials used to see this.');
@@ -3080,7 +3109,7 @@ function calc(){$$('#calcs [data-def]').forEach(el=>{if(el.value===''||el.datase
    $('[data-o=ring]').innerHTML=`<span class="note">Cut the blank</span><div class="big">${bl.toFixed(1)} mm</div>${kv([['Inside diameter',id.toFixed(1)+' mm'],['About US size',us>0?fracUS(us):'–'],['Band weight',wt.toFixed(2)+' g'],['Metal value',pp?money(wt*pp):'set prices in Settings']])}`}
   {const z=vals('c-bezel');$('#c-bezel [data-sw]').style.display=z.sh==='oval'?'':'none';let len;if(z.sh==='round')len=Math.PI*(z.sl+z.bt);else{const a=(z.sl+z.bt)/2,b=(z.sw+z.bt)/2;len=Math.PI*(3*(a+b)-Math.sqrt((3*a+b)*(a+3*b)))}
    $('[data-o=bezel]').innerHTML=`<span class="note">Bezel strip length</span><div class="big">${len.toFixed(1)} mm</div><p class="note" style="margin:6px 0 0">Measured around the middle of the bezel wall. Allow a little extra and file the seam to fit.</p>`}
-  v=vals('c-be');const u=v.p-v.vc;$('[data-o=be]').innerHTML=u>0?`<span class="note">Pieces a month to break even</span><div class="big">${Math.ceil(v.fix/u)}</div>${kv([['Contribution per piece',money(u)],['Sales needed',money(Math.ceil(v.fix/u)*v.p)]])}`:'<span class="note">Sale price must be above cost per piece.</span>'}
+  v=vals('c-be');const bg=S.settings.gstReg?v.p*gstPart():0,u=v.p-bg-v.vc,bn=Math.ceil(v.fix/u-1e-9);$$('[data-gsthint]').forEach(e=>e.textContent=S.settings.gstReg?e.dataset.gsthint:'');$('[data-o=be]').innerHTML=u>0?`<span class="note">Pieces a month to break even</span><div class="big">${bn}</div>${kv([...(bg?[['GST in each sale',money(bg)]]:[]),['Left from each piece',money(u)],['Sales needed'+(bg?' (incl. GST)':''),money(bn*v.p)]])}`:'<span class="note">Sale price must be above cost per piece.</span>'}
 const TOOLWS={'c-price':'biz','c-be':'biz','c-lab':'biz','c-io':'biz','c-yield':'lap','c-wt':'lap','c-ri':'lap','c-metal':'silver','c-ring':'silver','c-bezel':'silver'};
 function toolScope(){Object.entries(TOOLWS).forEach(([id,w])=>{const on=w===ws;const c=document.getElementById(id);if(c)c.style.display=on?'':'none';const b=$(`#toolNav [data-go="${id}"]`);if(b)b.style.display=on?'':'none'});$('#toolTitle').textContent={lap:'Lapidary tools',silver:'Silversmithing tools',biz:'Business tools'}[ws];$('#toolFoot').style.display=ws==='lap'?'':'none'}
 $('#toolNav').onclick=e=>{const g=e.target.dataset.go;if(g)document.getElementById(g)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})};
@@ -3178,8 +3207,8 @@ $('#expBtn').onclick=()=>{openDlg('Export to spreadsheet',`<p class="note">Each 
 $('#impBtn').onclick=()=>{openDlg('Import stock from a spreadsheet',`<p>Save your spreadsheet as CSV with a header row. Columns it understands (any order): <b>name</b>, category (stone, jewellery, metal or equipment), type, material, qty, unit, cost, price, location, supplier, origin, notes.</p>
   <div class="row"><label class="btn" style="display:inline-flex;align-items:center">Choose CSV file<input type="file" accept=".csv,text/csv" id="impFile" hidden></label><button type="button" class="ghost" id="impTpl">Copy a blank template</button></div>
   <p class="note">Or paste it here:</p><textarea id="impTxt" placeholder="name,category,type,material,qty,unit,cost"></textarea><div id="impPrev" class="note" style="margin-top:8px"></div>`,'<span class="sp"></span><button type="button" class="pri" id="impGo" disabled>Import</button>');
-  let rows=[];const prev=()=>{const t=parseCSV($('#impTxt').value);if(t.length<2){rows=[];$('#impPrev').textContent='';$('#impGo').disabled=true;return}const h=t[0].map(x=>x.trim().toLowerCase()),ix=k=>h.findIndex(x=>x.startsWith(k));
-    rows=t.slice(1).map(r=>{const g=k=>{const i=ix(k);return i<0?'':(r[i]||'').trim()};const cv=g('cat'),cat=/jewel/i.test(cv)?'jewel':/metal|finding|silver|gold/i.test(cv)?'metal':/equip|tool|supply/i.test(cv)?'equip':'stone';return{cat,name:g('name'),kind:g('type')||(cat==='stone'?'Rough':'Other'),material:g('material'),qty:num(g('qty')),unit:g('unit')||(cat==='stone'?'g':'pcs'),cost:g('cost')===''?'':num(g('cost')),price:g('price')===''?'':num(g('price')),loc:g('loc'),supplier:g('supplier'),origin:g('origin'),notes:g('notes'),date:today()}}).filter(r=>r.name);
+  let rows=[];/* "$1,250.00" is 1250 */const n$=v=>num(String(v).replace(/,/g,'').replace(/^[^\d.\-]+/,''));const prev=()=>{const t=parseCSV($('#impTxt').value);if(t.length<2){rows=[];$('#impPrev').textContent='';$('#impGo').disabled=true;return}const h=t[0].map(x=>x.trim().toLowerCase()),ix=k=>h.findIndex(x=>x.startsWith(k));
+    rows=t.slice(1).map(r=>{const g=k=>{const i=ix(k);return i<0?'':(r[i]||'').trim()};const cv=g('cat'),cat=/jewel/i.test(cv)?'jewel':/metal|finding|silver|gold/i.test(cv)?'metal':/equip|tool|supply/i.test(cv)?'equip':'stone';return{cat,name:g('name'),kind:g('type')||(cat==='stone'?'Rough':'Other'),material:g('material'),qty:n$(g('qty')),unit:g('unit')||(cat==='stone'?'g':'pcs'),cost:g('cost')===''?'':n$(g('cost')),price:g('price')===''?'':n$(g('price')),loc:g('loc'),supplier:g('supplier'),origin:g('origin'),notes:g('notes'),date:today()}}).filter(r=>r.name);
     $('#impPrev').textContent=rows.length?`Ready to add ${rows.length} item${rows.length>1?'s':''}: ${rows.slice(0,4).map(r=>r.name).join(', ')}${rows.length>4?'…':''}`:'No rows with a name found.';$('#impGo').disabled=!rows.length};
   $('#impTxt').oninput=prev;$('#impFile').onchange=async e=>{const f=e.target.files[0];if(f){$('#impTxt').value=await f.text();prev()}};
   $('#impTpl').onclick=()=>copyText('name,category,type,material,qty,unit,cost,price,location,supplier,origin,notes\n');
@@ -3427,14 +3456,14 @@ function packOf(lo,kind){if(/by the (centi)?met(re|er)|per (cm|centimet)/.test(l
   const gauge=['Wire','Sheet','Bezel wire','Tube'].includes(kind) /* on wire and sheet "18g" means 18 gauge */,g=lo.match(gauge?/(\d+(?:\.\d+)?)\s?(kg|grams?|gm|ozt|troy oz|oz|dwt)\b/:/(\d+(?:\.\d+)?)\s?(kg|g|grams?|gm|ozt|troy oz|oz|dwt)\b/);if(g){const k={kg:1000,gm:1,ozt:31.1035,'troy oz':31.1035,oz:31.1035,dwt:1.5552}[g[1+1]]||1;return{u:'g',n:+(+g[1]*k).toFixed(2)}}
   if(['Wire','Bezel wire','Tube'].includes(kind)){let best=0;for(const x of lo.matchAll(/(\d+(?:\.\d+)?)\s?(mm|cm|metres?|meters?|m)\b/g)){const cm=+x[1]*({mm:0.1,cm:1}[x[2]]??100);if(cm>=10&&cm<=10000&&cm>best)best=cm}if(best)return{u:'cm',n:best}}
   return null}
-function stockFromItem(rec,dest,o){const nm=rec.oDesc,lo=nm.toLowerCase(),q=num(rec.oQty)||1,cost=r2(num(rec.amount)/q),base={id:uid(),name:nm,qty:q,cost,supplier:o.supplier,date:o.date,rcptRef:o.oid,led:rec.id,log:[{d:today(),q,w:'Added'}],notes:'From order'+(o.ref?' '+o.ref:'')+(o.supplier?' · '+o.supplier:'')};
+function stockFromItem(rec,dest,o){const nm=rec.oDesc,lo=nm.toLowerCase(),q=num(rec.oQty)||1,cost=r2(num(rec.amount)/q),base={id:uid(),name:nm,qty:q,cost,supplier:o.supplier,date:o.date,rcptRef:o.oid,led:rec.id,log:[logE(q,'Added',o.date)],notes:'From order'+(o.ref?' '+o.ref:'')+(o.supplier?' · '+o.supplier:'')};
   if(dest==='equip')return{...base,cat:'equip',area:o.area,unit:'pcs',kind:rec.cat==='Tools'?'Hand tool':rec.cat==='Equipment'?'Machine':'Other'};
   if(dest==='cons')return{...base,cat:'equip',area:o.area,unit:'pcs',kind:/polish|compound|rouge|tripoli|cerium/.test(lo)?'Polish / compound':'Consumable'};
   if(rec.cat==='Cut stones'||rec.cat==='Rough'&&/\b(round|oval|pear|marquise|princess|cushion|trillion|heart|baguette|faceted|cabochon|calibrated|lab[- ]grown|lab[- ]created|natural gemstone|\d+(\.\d+)?\s?mm)\b/.test(lo)&&!/\brough\b/.test(lo)){const shp=(lo.match(/\b(round|oval|pear|marquise|princess|cushion|trillion|heart|baguette)\b/)||[])[1]||'';return{...base,cat:'stone',kind:/cabochon|\bcabs?\b|doublet|triplet/.test(lo)?'Finished cabochon':'Faceted gem',unit:'pcs',...(shp?{shape:shp[0].toUpperCase()+shp.slice(1)}:{}),material:(x=>!x?'':x.length<=3?x.toUpperCase():x[0].toUpperCase()+x.slice(1).toLowerCase())((nm.match(/\b(Ruby|Sapphire|Emerald|Garnet|Topaz|Amethyst|Alexandrite|Spinel|Cubic zirconia|CZ|Moissanite|Tourmaline|Peridot|Citrine|Aquamarine|Tanzanite|Iolite|Opal|Moonstone|Labradorite|Turquoise|Lapis|Onyx|Jade|Agate|Jasper|Quartz|Diamond|Morganite|Kunzite|Zircon|Chrysoprase|Carnelian|Malachite)\b/i)||[])[1])}}
-  if(rec.cat==='Rough'&&!noLap()){const w=packOf(lo,'stone');return{...base,cat:'stone',kind:'Rough',...(w?{unit:w.u,pack:w.n,qty:r2(q*w.n),cost:+(num(rec.amount)/(q*w.n)).toFixed(4),log:[{d:today(),q:r2(q*w.n),w:'Added'}]}:{unit:'pcs'})}}
+  if(rec.cat==='Rough'&&!noLap()){const w=packOf(lo,'stone');return{...base,cat:'stone',kind:'Rough',...(w?{unit:w.u,pack:w.n,qty:r2(q*w.n),cost:+(num(rec.amount)/(q*w.n)).toFixed(4),log:[logE(r2(q*w.n),'Added',o.date)]}:{unit:'pcs'})}}
   if(['Silver & metals','Findings & chain'].includes(rec.cat)){const mt=metalNames.find(m=>lo.includes(String(m).toLowerCase().split(' ')[0]))||'';
     const kind=/chain/.test(lo)?'Chain':rec.cat==='Findings & chain'?'Findings':/bezel/.test(lo)?'Bezel wire':/solder/.test(lo)?'Solder':/wire/.test(lo)?'Wire':/sheet/.test(lo)?'Sheet':/tube/.test(lo)?'Tube':/grain/.test(lo)?'Casting grain':'Other';
-    const w=packOf(lo,kind);return{...base,cat:'metal',kind,material:mt,...(w?{unit:w.u,pack:w.n,qty:r2(q*w.n),cost:+(num(rec.amount)/(q*w.n)).toFixed(4),log:[{d:today(),q:r2(q*w.n),w:'Added'}]}:{unit:'pcs'})}}
+    const w=packOf(lo,kind);return{...base,cat:'metal',kind,material:mt,...(w?{unit:w.u,pack:w.n,qty:r2(q*w.n),cost:+(num(rec.amount)/(q*w.n)).toFixed(4),log:[logE(r2(q*w.n),'Added',o.date)]}:{unit:'pcs'})}}
   return{...base,cat:'metal',kind:'Other',material:'',unit:'pcs'}}
 /* buying something you already stock: same name and unit ("925 Sterling Silver Round Wire – 0.8mm / 1 metre / Hard" in cm) */
 const stockNameKey=x=>String(x||'').toLowerCase().replace(/[^a-z0-9.]+/g,' ').trim();
@@ -3571,7 +3600,7 @@ if(!reg)F('gst').closest('label').style.setProperty('display','none','important'
       for(const o of out){const{_dest,_into,...rec}=o;
         if(_dest){const n=stockFromItem(rec,_dest,{supplier,date,ref,area:rec.oArea,oid}),s=_into&&byId('stock',_into);
           if(s){const had=Math.max(0,num(s.qty)),add=num(n.qty),cost=had>0?+((had*num(s.cost)+add*num(n.cost))/(had+add)).toFixed(4):num(n.cost);
-            await put('stock',{...s,qty:r2(had+add),cost,supplier:supplier||s.supplier,date:date||s.date,log:[{d:today(),q:add,w:'Bought'+(ref?' (order '+ref+')':'')},...(s.log||[])].slice(0,80)});rec.stock=s.id;rec.sQty=add;rec.sMerged=true;topped++}
+            await put('stock',{...s,qty:r2(had+add),cost,supplier:supplier||s.supplier,date:date||s.date,log:[logE(add,'Bought'+(ref?' (order '+ref+')':''),date),...(s.log||[])].slice(0,80)});rec.stock=s.id;rec.sQty=add;rec.sMerged=true;topped++}
           else{await put('stock',n);rec.stock=n.id;rec.sQty=n.qty;made++}}
         else if(rec.stock){const s=byId('stock',rec.stock),pk=num(s?.pack)||1,c=pk>1?+(rec.amount/((num(rec.oQty)||1)*pk)).toFixed(4):r2(rec.amount/(num(rec.oQty)||1));if(!s)delete rec.stock;else{const ch={};if(!rec.sMerged&&Math.abs(num(s.cost)-c)>0.004)ch.cost=c;
             /* category changed to Cut stones: the stone in stock becomes a finished stone, counted in pieces */
@@ -3594,7 +3623,7 @@ function returnItem(rec){const s=rec.stock&&byId('stock',rec.stock);
     if(isLockedDate(d)){toast('That financial year is locked. Unlock it in Tax time to make changes.');return}
     try{await put('ledger',{id:uid(),grp:rec.grp,oIdx:900+num(rec.oIdx),type:'out',date:d,supplier:rec.supplier,abn:rec.abn,pay:rec.pay,ref:rec.ref,gst:rec.gst,cat:rec.cat,desc:'Returned: '+(rec.oDesc||rec.desc),oDesc:rec.oDesc||rec.desc,oQty:rec.oQty,oRet:true,retOf:rec.id,amount:-a,price:-a,ship:'',biz:rec.biz??100,asset:!!rec.asset,rcptRef:rec.grp,rcpt:!!rec.rcpt});
       await put('ledger',{...rec,retd:true});
-      if(s&&$('#dform [name=rstk]')?.checked){const q=Math.max(0,r2(num(s.qty)-(num(rec.sQty)||(num(rec.oQty)||1)*(num(s.pack)||1))));await put('stock',{...s,qty:q,log:[{d:today(),q:-(num(s.qty)-q),w:'Returned to supplier'},...(s.log||[])].slice(0,80)})}}
+      if(s&&$('#dform [name=rstk]')?.checked){const q=Math.max(0,r2(num(s.qty)-(num(rec.sQty)||(num(rec.oQty)||1)*(num(s.pack)||1))));await put('stock',{...s,qty:q,log:[logE(-(num(s.qty)-q),'Returned to supplier',d),...(s.log||[])].slice(0,80)})}}
     catch(err){return}
     dlg.close();toast(`Return of ${money(a)} recorded`)}}
 /* ================= SAFETY NET ================= */
@@ -4344,7 +4373,7 @@ const HELP={
  'c-yield':{t:'Rough yield',what:'Shows what a parcel of rough really costs you per finished carat, after the waste.',how:['Enter the parcel weight and cost, and the yield you expect (typically 20–40% for cabs, less for faceting).','Enter the price you hope to get per finished carat to see the profit on the parcel.'],tips:[]},
  'c-wt':{t:'Weight estimate',what:'Estimates the carat weight of a finished stone from its size, before you cut it.',how:['Choose the shape and material.','Enter length, width and depth (or dome height) in millimetres.'],tips:['Real weights vary with proportions. Treat it as a guide.']},
  'c-ri':{t:'Critical angle',what:'The shallowest pavilion angle that still keeps light inside a faceted stone.',how:['Enter the stone’s refractive index, or pick it from the list.','Keep pavilion angles steeper (larger) than the answer, or the stone will have a “window”.'],tips:[]},
- 'c-be':{t:'Break-even',what:'How many pieces you need to sell each month to cover your fixed costs.',how:['Enter your monthly fixed costs (rent, insurance, subscriptions), your average sale price and the average cost of each piece.'],tips:[]},
+ 'c-be':{t:'Break-even',what:'How many pieces you need to sell each month to cover your fixed costs.',how:['Enter your monthly fixed costs (rent, insurance, subscriptions), your average sale price and the average cost of each piece.','If you’re registered for GST, enter the price customers pay. The GST in it is taken out for you.'],tips:[]},
  'c-metal':{t:'Metal weight & cost',what:'The weight of sheet, strip or wire before you cut it, and what it will cost.',how:['Choose the shape and metal, then enter the size in millimetres (or choose a B&amp;S gauge).','Price per gram comes from Settings unless you type one in. Add a little extra for waste.'],tips:[]},
  'c-ring':{t:'Ring size & blank length',what:'How long to cut the strip for a ring of a given size.',how:['Choose the AU/UK ring size (or type the inside diameter).','Enter the band thickness and width to get the blank length and the metal weight.'],tips:['Check against your own mandrel and allow a little extra to file the seam.']},
  'c-bezel':{t:'Bezel strip length',what:'How much bezel strip to cut to wrap around a stone.',how:['Choose oval or round, enter the stone size and the bezel thickness.'],tips:['Cut slightly long and file to fit.']},
@@ -4627,17 +4656,18 @@ const yearsSince=(d,on)=>d&&+d.slice(0,4)>1900?+on.slice(0,4)-+d.slice(0,4):0;
 function dates4cal(fromISO,toISO){const out=[];S.customers.forEach(c=>[['bday','Birthday'],['anniv','Anniversary']].forEach(([k,l])=>{if(!c[k])return;let d=nextYearly(c[k],fromISO);while(d&&d<=toISO){const n=yearsSince(c[k],d);out.push({date:d,type:'bday',title:`${c.name}’s ${l.toLowerCase()}${n&&k==='anniv'?` (${n} yrs)`:''}`,sub:c.wish?'Wish list: '+c.wish:'',open:()=>custView(c),c,k});d=nextYearly(c[k],addDays(d,1))}}));return out}
 function birthdayMsg(c,k){sendMsg({to:c,templates:[[k==='anniv'?'Happy anniversary':'Happy birthday',k==='anniv'?'Happy anniversary!':'Happy birthday!',`Hi ${firstName(c.name)},\n\nWishing you a very happy ${k==='anniv'?'anniversary':'birthday'}! Hope it’s a lovely day.${bizSign()}`]]})}
 /* ---- profit & loss and GST summary ---- */
-function plData(r){const reg=!!S.settings.gstReg,rows=ledgerRows(r),inc={},exp={};let gstIn=0,gstOut=0,sales=0,salesGross=0;
-  rows.forEach(x=>{const ex=num(x.amount)-num(x.gstAmt);if(x.type==='in'){if(x.cat==='Sales'){sales+=ex;salesGross+=num(x.amount)}else inc[x.cat||'Other income']=(inc[x.cat||'Other income']||0)+ex;gstIn+=num(x.gstAmt)}else{exp[x.cat||'Other']=(exp[x.cat||'Other']||0)+ex;gstOut+=num(x.gstAmt)}});
-  const cogs=S.sales.filter(s=>inP(s.date,r)).reduce((a,s)=>a+saleCalc(s).cogs,0),oi=Object.values(inc).reduce((a,v)=>a+v,0),te=Object.values(exp).reduce((a,v)=>a+v,0);
-  return{reg,sales,salesGross,inc,exp,oi,te,net:sales+oi-te,cogs,gstIn,gstOut}}
+function plData(r){const reg=!!S.settings.gstReg,rows=ledgerRows(r),inc={},exp={};let gstIn=0,gstOut=0,sales=0,g1=0,priv=0;
+  rows.forEach(x=>{const amt=num(x.amount),g=num(x.gstAmt);let ex=amt-g;if(x.type==='in'){g1+=amt;if(x.cat==='Sales')sales+=ex;else inc[x.cat||'Other income']=(inc[x.cat||'Other income']||0)+ex;gstIn+=g}
+    else{const bz=x.src==='led'?bizPart(x):1;if(bz<1){/* only the business share is a cost */ex=(amt-(reg&&x.gst?amt*gstPart():0))*bz;priv+=amt-g-ex}exp[x.cat||'Other']=(exp[x.cat||'Other']||0)+ex;gstOut+=g}});
+  const cogs=soldIn(r).reduce((a,s)=>a+saleCalc(s).cogs,0),oi=Object.values(inc).reduce((a,v)=>a+v,0),te=Object.values(exp).reduce((a,v)=>a+v,0);
+  return{reg,sales,g1,inc,exp,oi,te,net:sales+oi-te,cogs,gstIn,gstOut,priv}}
 function plHTML(r,label){const d=plData(r),row=(a,b,cls='')=>`<tr class="${cls}"><td>${a}</td><td class="n">${b}</td></tr>`;
   return `<table class="pl"><tbody>${row('<b>Income</b>','','h')}${row('Sales'+(d.reg?' (ex GST)':''),money(d.sales))}${Object.entries(d.inc).map(([k,v])=>row(esc(k),money(v))).join('')}${row('<b>Total income</b>','<b>'+money(d.sales+d.oi)+'</b>','t')}
    ${row('<b>Expenses</b>','','h')}${Object.entries(d.exp).sort((a,b)=>b[1]-a[1]).map(([k,v])=>row(esc(k),money(v))).join('')||row('<span class="note">No expenses recorded</span>','')}${row('<b>Total expenses</b>','<b>'+money(d.te)+'</b>','t')}
    ${row('<b>Net profit</b>',`<b class="${d.net<0?'neg':'pos'}">${money(d.net)}</b>`,'net')}</tbody></table>
-   <p class="note">Cash basis: money in less money out${d.reg?', excluding GST':''}. For reference, the stock you sold cost you ${money(d.cogs)} (gross profit on items ${money(d.sales-d.cogs)}).</p>
-   ${d.reg?`<h3 style="margin-top:16px">GST summary for your BAS</h3><table class="pl"><tbody>${row('G1 Total sales (incl. GST)',money(d.salesGross+Object.values(d.inc).reduce((a,v)=>a+v,0)))}${row('1A GST on sales',money(d.gstIn))}${row('1B GST on purchases',money(d.gstOut))}${row(`<b>${d.gstIn-d.gstOut>=0?'GST to pay':'GST refund'}</b>`,'<b>'+money(Math.abs(d.gstIn-d.gstOut))+'</b>','net')}</tbody></table><p class="note">A guide to help fill in your BAS. Check figures with your accountant or the ATO.</p>`:''}`}
-function plCSV(r,label){const d=plData(r),L=[['Profit and loss',label],['',''],['Income',''],['Sales'+(d.reg?' (ex GST)':''),d.sales.toFixed(2)],...Object.entries(d.inc).map(([k,v])=>[k,v.toFixed(2)]),['Total income',(d.sales+d.oi).toFixed(2)],['',''],['Expenses',''],...Object.entries(d.exp).map(([k,v])=>[k,v.toFixed(2)]),['Total expenses',d.te.toFixed(2)],['',''],['Net profit',d.net.toFixed(2)],['Cost of items sold (reference)',d.cogs.toFixed(2)],...(d.reg?[['',''],['G1 Total sales incl GST',(d.salesGross+d.oi).toFixed(2)],['1A GST on sales',d.gstIn.toFixed(2)],['1B GST on purchases',d.gstOut.toFixed(2)]]:[])];
+   <p class="note">${basisNote(d.reg)}${d.priv>0.004?` Leaves out ${money(d.priv)} of private use.`:''} For reference, the stock you sold cost you ${money(d.cogs)} (gross profit on items ${money(d.sales-d.cogs)}).</p>
+   ${d.reg?`<h3 style="margin-top:16px">GST summary for your BAS</h3><table class="pl"><tbody>${row('G1 Total sales (incl. GST)',money(d.g1))}${row('1A GST on sales',money(d.gstIn))}${row('1B GST on purchases',money(d.gstOut))}${row(`<b>${d.gstIn-d.gstOut>=0?'GST to pay':'GST refund'}</b>`,'<b>'+money(Math.abs(d.gstIn-d.gstOut))+'</b>','net')}</tbody></table><p class="note">A guide to help fill in your BAS. Check figures with your accountant or the ATO.</p>`:''}`}
+function plCSV(r,label){const d=plData(r),L=[['Profit and loss',label],['',''],['Income',''],['Sales'+(d.reg?' (ex GST)':''),d.sales.toFixed(2)],...Object.entries(d.inc).map(([k,v])=>[k,v.toFixed(2)]),['Total income',(d.sales+d.oi).toFixed(2)],['',''],['Expenses',''],...Object.entries(d.exp).map(([k,v])=>[k,v.toFixed(2)]),['Total expenses',d.te.toFixed(2)],['',''],['Net profit',d.net.toFixed(2)],['Cost of items sold (reference)',d.cogs.toFixed(2)],...(d.reg?[['',''],['G1 Total sales incl GST',d.g1.toFixed(2)],['1A GST on sales',d.gstIn.toFixed(2)],['1B GST on purchases',d.gstOut.toFixed(2)]]:[])];
   return L.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n')}
 
 /* ================= ROUND 3: favourites, shortcuts, sample data, milestones ================= */
@@ -4826,7 +4856,7 @@ const TIPS={
  gst:'Tick this if the price includes GST, which most Australian purchases do. Untick it for overseas suppliers that don’t charge GST, bank fees, and anything marked GST-free.',
  asset:'Tick this for equipment you’ll use for more than a year, like a cabbing machine, saw, kiln or rolling mill. These may be claimed in one go (the small business instant asset write-off is currently $20,000 per item) or spread over several years. Your accountant decides, but they need the list.',
  rcpt:'Keep a receipt or tax invoice for every business purchase. The ATO asks you to keep records for <b>5 years</b> after you lodge your return, and a clear photo counts. Thermal paper receipts fade within months, so photograph them now.',
- stockcount:'Your accountant needs the value of stock you held on 30 June (stones, rough, metal and finished jewellery, at what they cost you). Small businesses only have to do a formal stocktake if the value changed by more than $5,000 over the year. Workshop works out the figure from each item’s history; check it, then save it.',
+ stockcount:'Your accountant needs the value of stock you held on 30 June (stones, rough, metal and finished jewellery, at what they cost you). Small businesses only have to do a formal stocktake if the value changed by more than $5,000 over the year. Workshop works out the figure from each item’s history, using the dates you bought and sold things, and leaves out GST you claim back. Check it, then save it.',
  stockout:'Stock you keep, give away or donate is treated as if the business sold it to you, so its value (usually what it cost) is added to business income. Stock that’s damaged or lost is a write-off instead. Recording each one keeps your stock figures and tax right.',
  owner:'As a sole trader, moving money between your own account and the business isn’t income or an expense, but your accountant needs it to balance the books. <b>Put in</b>: your own money used for the business, such as a market float or a purchase on your personal card. <b>Taken out</b>: money you pay yourself. Purchases you marked “Personal card or cash” are counted automatically.',
  trips:'Business trips in your own car can be claimed. Your accountant usually uses either the cents-per-kilometre method (up to 5,000 business km per car each year, with a record of how you worked the distance out) or a logbook. Log each trip with its date, purpose and distance. Driving from home to a regular workplace doesn’t count.',
@@ -4835,7 +4865,7 @@ const TIPS={
  bank:'Comparing your bank statement with Workshop is the quickest way to find missed expenses and sales. Each line is matched to a sale, expense, stall fee or owner money entry with the same amount within a week. Anything left over needs sorting: add it, or mark it as not business.',
  equipreg:'Your accountant keeps a depreciation list of equipment from year to year. They need each item’s purchase date and cost, and to know when something is sold, scrapped or given away, because that can affect your tax in the year it goes.',
  disp:'When equipment leaves the business, record how and when. If you sell it, add the price: the sale is reported for tax, and your accountant takes it off the depreciation list.',
- setaside:'A rough guide to the money to keep aside, so tax time isn’t a shock. It’s your chosen % of this year’s profit so far, plus any GST you owe for this BAS quarter if you’re registered. Ask your accountant what % suits you. Many people use 20–30%.',
+ setaside:'A rough guide to the money to keep aside, so tax time isn’t a shock. It’s your chosen % of this year’s profit so far, plus any GST you owe if you’re registered. Last quarter’s GST stays in until that BAS is due, and last year’s tax stays in until 31 October. Ask your accountant what % suits you. Many people use 20–30%.',
  lock:'Locking stops sales, expenses and logs dated in that year from being changed or deleted by accident after your accountant has the figures. You can unlock it if a correction is needed.',
  fx:'Enter <b>Total paid</b> in Australian dollars: the amount that actually left your account (check your bank statement, as it includes the conversion and any fees). Overseas sellers usually don’t charge GST, so GST is unticked. If GST was added (some marketplaces do this), tick it again. Parcels worth over $1,000 can have GST and duty charged at the border: record that as its own expense under <b>Import GST &amp; duty</b>.',
  logo:'Your logo is printed at the top of invoices, quotes, receipts and your tax records pack. A PNG with a transparent background looks best. It’s resized automatically, so any photo or image file works.',
@@ -5098,6 +5128,10 @@ let curGapRange=null;
 /* expense register for the accountant */
 function expRegister(r){const reg=S.settings.gstReg;return taxRows(r).sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(x=>{const amt=num(x.amount),biz=x.biz===''||x.biz==null?100:num(x.biz),gst=reg&&x.gst?amt*gstR()/(100+gstR())*biz/100:0;
   return{x,date:x.date,sup:x.supplier||'',abn:x.abn||'',desc:x.desc||'',cat:x.cat||'',pay:x.pay||'',ref:x.ref||'',amt,gst,ex:amt-gst,biz,claim:amt*biz/100-gst,asset:!!x.asset,ship:num(x.ship),rcpt:hasRcpt(x),fx:x.fx&&num(x.famt)?`${x.cur||''} ${num(x.famt).toFixed(2)}`:x.fx?'Yes':'',gaps:taxGaps(x).map(g=>g[1]).join('; ')}})}
+/* money in from sales, one row for each payment that counts in the period, with that sale's fees and postage on its last row */
+function incRows(r){const by=new Map(),out=[];ledgerRows(r).filter(x=>x.src==='sale').forEach(x=>{if(!by.has(x.id))by.set(x.id,{in:[],fees:0,ship:0});const o=by.get(x.id);if(x.type==='in')o.in.push(x);else o[x.cat==='Postage'?'ship':'fees']+=num(x.amount)});
+  by.forEach((o,id)=>{const s=byId('sales',id);if(!s)return;const L=o.in.length?o.in.sort((a,b)=>String(a.date).localeCompare(String(b.date))):[{date:s.date,amount:0,gstAmt:0,part:'none'}];L.forEach((x,i)=>{const last=i===L.length-1;out.push({s,date:x.date,amt:num(x.amount),gst:num(x.gstAmt),fees:last?o.fees:0,ship:last?o.ship:0,st:s.refundOf?'Refund':x.part==='deposit'?'Deposit':x.part==='balance'?'Balance':x.part==='none'||!s.paid?'Unpaid':'Paid'})})});
+  return out.sort((a,b)=>String(a.date).localeCompare(String(b.date))||num(a.s.no)-num(b.s.no))}
 function autoRows(r){return ledgerRows(r).filter(x=>x.type==='out'&&x.src!=='led')}
 const csvQ=r=>r.map(c=>`"${String(c??'').replace(/"/g,'""')}"`).join(',');
 function expCSV(r,label){const reg=S.settings.gstReg,rows=expRegister(r);
@@ -5107,9 +5141,9 @@ function expCSV(r,label){const reg=S.settings.gstReg,rows=expRegister(r);
    [],['Recorded automatically from sales and markets'],['Date','Description','Category','Amount',...(reg?['GST']:[])],
    ...autoRows(r).map(x=>[x.date,x.desc,x.cat,num(x.amount).toFixed(2),...(reg?[num(x.gstAmt).toFixed(2)]:[])])];
   return L.map(csvQ).join('\r\n')}
-function incCSV(r,label){const reg=S.settings.gstReg;const ss=S.sales.filter(s=>inP(s.date,r)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+function incCSV(r,label){const reg=S.settings.gstReg;const ss=incRows(r);
   const L=[[`Income – ${S.settings.name||'Business'}`,label],['Date','Invoice no.','Customer','Channel','Paid by','Total',...(reg?['GST','Ex GST']:[]),'Selling fees','Postage cost'],
-   ...ss.map(s=>{const c=saleCalc(s);return[s.date,s.no,custName(s.customer)||'Walk-in',s.channel||'',s.pay||'',c.total.toFixed(2),...(reg?[c.gst.toFixed(2),c.net.toFixed(2)]:[]),num(c.fees).toFixed(2),num(c.shipCost).toFixed(2)]}),
+   ...ss.map(({s,...o})=>[o.date,s.no,custName(s.customer)||'Walk-in',s.channel||'',s.pay||'',o.amt.toFixed(2),...(reg?[o.gst.toFixed(2),(o.amt-o.gst).toFixed(2)]:[]),o.fees.toFixed(2),o.ship.toFixed(2)]),
    [],['Other income'],['Date','Description','Category','Amount'],...S.ledger.filter(x=>x.type==='in'&&inP(x.date,r)).map(x=>[x.date,x.desc,x.cat,num(x.amount).toFixed(2)])];
   return L.map(csvQ).join('\r\n')}
 const imgSize=src=>new Promise(ok=>{const i=new Image();i.onload=()=>ok([i.naturalWidth,i.naturalHeight]);i.onerror=()=>ok([0,0]);i.src=src});
@@ -5118,12 +5152,12 @@ async function taxPackPDF(r,label){await loadAny(JSPDF);const{jsPDF}=window.jspd
   const T=(t,x,o)=>p.text(String(t??''),x,y,o);
   p.setFont('helvetica','bold');p.setFontSize(18);T('Tax records – '+label,M);nl(8);p.setFontSize(11);p.setFont('helvetica','normal');
   [st.name||'',st.abn?'ABN '+st.abn:'',reg?'Registered for GST':'Not registered for GST',`Prepared ${fmtD(today())} with ${appName()}`].filter(Boolean).forEach(t=>{T(t,M);nl(5.5)});
-  nl(3);p.setFont('helvetica','bold');p.setFontSize(13);T('Summary (cash basis'+(reg?', excluding GST)':')'),M);nl(7);p.setFontSize(10);p.setFont('helvetica','normal');
+  nl(3);p.setFont('helvetica','bold');p.setFontSize(13);T('Summary ('+(cashBasis()?'cash':'accruals')+' basis'+(reg?', excluding GST)':')'),M);nl(7);p.setFontSize(10);p.setFont('helvetica','normal');
   const kv=(a,b,bold)=>{p.setFont('helvetica',bold?'bold':'normal');T(a,M);T(b,M+110,{align:'right'});nl(5.2)};
   kv('Sales',moneyP(d.sales));Object.entries(d.inc).forEach(([k,v])=>kv(k,moneyP(v)));kv('Total income',moneyP(d.sales+d.oi),1);nl(1);
   Object.entries(d.exp).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>kv(k,moneyP(v)));kv('Total expenses',moneyP(d.te),1);nl(1);kv('Net profit',moneyP(d.net),1);
-  const bizAdj=rows.reduce((a,o)=>a+(o.ex-o.claim),0);if(bizAdj>0.005){p.setFontSize(9);T(`Includes ${moneyP(bizAdj)} of private-use portions (see Business use %). Your accountant will adjust for these.`,M);nl(5);p.setFontSize(10)}
-  if(reg){nl(3);p.setFont('helvetica','bold');p.setFontSize(13);T('GST',M);nl(7);p.setFontSize(10);kv('G1 Total sales incl. GST',moneyP(d.salesGross+d.oi));kv('1A GST on sales',moneyP(d.gstIn));kv('1B GST on purchases',moneyP(d.gstOut));kv(d.gstIn-d.gstOut<0?'GST refund':'GST payable',moneyP(Math.abs(d.gstIn-d.gstOut)),1)}
+  const bizAdj=rows.reduce((a,o)=>a+(o.ex-o.claim),0);if(bizAdj>0.005){p.setFontSize(9);T(`Leaves out ${moneyP(bizAdj)} of private-use portions (see Business use %).`,M);nl(5);p.setFontSize(10)}
+  if(reg){nl(3);p.setFont('helvetica','bold');p.setFontSize(13);T('GST',M);nl(7);p.setFontSize(10);kv('G1 Total sales incl. GST',moneyP(d.g1));kv('1A GST on sales',moneyP(d.gstIn));kv('1B GST on purchases',moneyP(d.gstOut));kv(d.gstIn-d.gstOut<0?'GST refund':'GST payable',moneyP(Math.abs(d.gstIn-d.gstOut)),1)}
   {const A=atoLines(r);nl(3);p.setFont('helvetica','bold');p.setFontSize(13);T('Expenses by tax return line (P8)',M);nl(7);p.setFontSize(10);p.setFont('helvetica','normal');
    if(A.SF)kv(`Opening stock (1 Jul ${fyStart(A.fk)})`,moneyP(A.SF.open));kv(ATO_P,moneyP(A.purch));if(A.SF)kv(`Closing stock (30 Jun ${fyStart(A.fk)+1})`,moneyP(A.SF.close));kv('Cost of sales',moneyP(A.cos),1);nl(1);
    A.others.forEach(x=>kv(x.k,moneyP(x.amt)));kv('Total expenses (before depreciation)',moneyP(A.total),1);
@@ -5147,8 +5181,8 @@ async function taxPackPDF(r,label){await loadAny(JSPDF);const{jsPDF}=window.jspd
   const au=autoRows(r);if(au.length)table('Expenses recorded from sales and markets',[['Date',22],['Description',120],['Category',50],['Amount',30,'r'],...(reg?[['GST',25,'r']]:[])],au.map(x=>[fmtD(x.date),x.desc,x.cat,moneyP(num(x.amount)),...(reg?[moneyP(num(x.gstAmt))]:[])]));
   const as=rows.filter(o=>o.asset);if(as.length)table('Equipment and other assets bought',[['Date first bought',30],['Item',90],['Supplier',50],['Cost'+(reg?' ex GST':''),32,'r'],['Business use %',30,'r'],['Notes',41]],as.map(o=>[fmtD(o.date),o.desc,o.sup,moneyP(o.ex),o.biz+'%','Write-off or depreciate: ask accountant']));
   if(gaps.length)table('Records to complete',[['Date',22],['What',90],['Amount',28,'r'],['Missing',133]],gaps.map(o=>[fmtD(o.date),o.desc||o.cat,moneyP(o.amt),o.gaps]));
-  const ss=S.sales.filter(s=>inP(s.date,r)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
-  if(ss.length)table('Sales',[['Date',22],['Invoice',22],['Customer',70],['Channel',50],['Total',30,'r'],...(reg?[['GST',25,'r']]:[]),['Fees',25,'r']],ss.map(s=>{const c=saleCalc(s);return[fmtD(s.date),s.no,custName(s.customer)||'Walk-in',s.channel||'',moneyP(c.total),...(reg?[moneyP(c.gst)]:[]),moneyP(c.fees)]}));
+  const ss=incRows(r);
+  if(ss.length)table('Sales',[['Date',22],['Invoice',22],['Customer',70],['Channel',50],['Total',30,'r'],...(reg?[['GST',25,'r']]:[]),['Fees',25,'r']],ss.map(({s,...o})=>[fmtD(o.date),s.no,(custName(s.customer)||'Walk-in')+(['Deposit','Balance','Unpaid'].includes(o.st)?` (${o.st.toLowerCase()})`:''),s.channel||'',moneyP(o.amt),...(reg?[moneyP(o.gst)]:[]),moneyP(o.fees)]));
   if(SF){const it=SF.c?SF.c.items:stockAt(fyEndIso(fk));table(`Stock on hand at 30 June ${fyStart(fk)+1}`+(SF.saved?'':' (estimate)'),[['Item',140],['Quantity',40,'r'],['Cost each',45,'r'],['Value',48,'r']],it.map(x=>[x.name,fmtN(x.qty)+' '+(x.unit||''),moneyP(x.cost),moneyP(num(x.qty)*num(x.cost))]))}
   if(SO.length)table('Stock kept, given away or written off',[['Date',25],['Item',90],['What happened',70],['Qty',25,'r'],['Value',43,'r']],SO.map(o=>[fmtD(o.date),o.name,o.reason,fmtN(o.qty),moneyP(num(o.value))]));
   if(OF.man.length||OF.pers.length)table('Owner money',[['Date',25],['Direction',30],['Description',140],['Amount',40,'r']],[...OF.man.map(x=>[fmtD(x.date),x.type==='in'?'Put in':'Taken out',x.desc||'',moneyP(num(x.amount))]),...OF.pers.map(x=>[fmtD(x.date),'Put in','Paid personally: '+(x.desc||x.cat||''),moneyP(num(x.amount))])]);
@@ -5269,10 +5303,10 @@ function accountantBook(r,label){const st=S.settings,reg=!!st.gstReg,d=plData(r)
   eRows.push(eTot);eRows.push([]);eRows.push(Object.assign([{v:'Totals use SUBTOTAL, so they follow any filter you apply. Business portion excludes any private-use share. Rows marked “From sales” or “Market day” were recorded automatically from sales and market days.',s:ST.note}],{h:32}));
   const eSheet={name:'Expenses',rows:eRows,freeze:e0-1,filter:`A${e0-1}:${C(eh.length-1)}${Math.max(e1,e0-1)}`,cols:[12,22,15,36,20,18,14,13,...(reg?[11,13]:[]),10,15,8,10,14,12,12,34],merge:[`A${eRows.length}:${C(eh.length-1)}${eRows.length}`],footer:biz+' – Expenses – '+label,tab:'FFB03A2E'};
   /* ---- Income ---- */
-  const ss=S.sales.filter(s=>inP(s.date,r)).sort((p,q)=>String(p.date).localeCompare(String(q.date)));
+  const ss=incRows(r);
   const ih=['Date','Invoice no.','Customer','Channel','Paid by','Total',...(reg?['GST','Ex GST']:[]),'Selling fees','Postage cost','Status'];
   const iRows=head('Income'),i0=iRows.length+2;iRows.push(ih.map((t,i)=>H(t,i>=5&&i<ih.length-1)));iRows[iRows.length-1].h=30;
-  ss.forEach(s=>{const c=saleCalc(s);iRows.push([{d:s.date},{v:String(s.no??''),s:ST.text},custName(s.customer)||'Walk-in',s.channel||'',s.pay||'',{v:c.total,s:ST.cur},...(reg?[{v:c.gst,s:ST.cur},{v:c.net,s:ST.cur}]:[]),{v:num(c.fees),s:ST.cur},{v:num(c.shipCost),s:ST.cur},s.refundOf?'Refund':!s.paid?{v:'Unpaid',s:ST.warn}:'Paid'])});
+  ss.forEach(({s,...o})=>iRows.push([{d:o.date},{v:String(s.no??''),s:ST.text},custName(s.customer)||'Walk-in',s.channel||'',s.pay||'',{v:o.amt,s:ST.cur},...(reg?[{v:o.gst,s:ST.cur},{v:o.amt-o.gst,s:ST.cur}]:[]),{v:o.fees,s:ST.cur},{v:o.ship,s:ST.cur},o.st==='Unpaid'?{v:'Unpaid',s:ST.warn}:o.st]));
   S.ledger.filter(x=>x.type==='in'&&inP(x.date,r)).forEach(x=>{const amt=num(x.amount),g=reg&&x.gst?amt*gstR()/(100+gstR()):0;iRows.push([{d:x.date},'',x.desc||'',x.cat||'Other income','',{v:amt,s:ST.cur},...(reg?[{v:g,s:ST.cur},{v:amt-g,s:ST.cur}]:[]),{v:0,s:ST.cur},{v:0,s:ST.cur},'Other income'])});
   const i1=iRows.length,iTot=ih.map((t,i)=>i===0?{v:'Total',s:ST.totL}:{v:'',s:ST.totL});for(let ci=5;ci<ih.length-1;ci++)iTot[ci]=sumC(ci,i0,i1);iRows.push(iTot);
   const iSheet={name:'Income',rows:iRows,freeze:i0-1,filter:`A${i0-1}:${C(ih.length-1)}${Math.max(i1,i0-1)}`,cols:[12,11,26,20,16,13,...(reg?[11,13]:[]),12,12,12],footer:biz+' – Income – '+label,tab:'FF1E7A4E'};
@@ -5291,15 +5325,15 @@ function accountantBook(r,label){const st=S.settings,reg=!!st.gstReg,d=plData(r)
   sec('Expenses'+(reg?' (excluding GST)':''));const exStart=sR.length+1;Object.entries(d.exp).sort((p,q)=>q[1]-p[1]).forEach(([k,v])=>sR.push(L(k,v)));if(!Object.keys(d.exp).length)sR.push(L('No expenses recorded',0));const exEnd=sR.length;
   sR.push(L('Total expenses',{f:`SUM(B${exStart}:B${exEnd})`,v:d.te,s:ST.totC},ST.totL));const teRow=sR.length;
   sR.push([]);sR.push([{v:'Net profit',s:ST.netL},{f:`B${tiRow}-B${teRow}`,v:d.net,s:ST.netC}]);
-  sR.push([{v:'Cash basis: money received less money paid in the period'+(reg?', excluding GST':'')+'.',s:ST.note}]);
-  if(reg){sec('GST for your BAS');sR.push(L('G1  Total sales (including GST)',d.salesGross+d.oi));sR.push(L('1A  GST on sales',d.gstIn));const g1=sR.length;sR.push(L('1B  GST on purchases',d.gstOut));const g2=sR.length;
+  sR.push([{v:basisNote(reg),s:ST.note}]);
+  if(reg){sec('GST for your BAS');sR.push(L('G1  Total sales (including GST)',d.g1));sR.push(L('1A  GST on sales',d.gstIn));const g1=sR.length;sR.push(L('1B  GST on purchases',d.gstOut));const g2=sR.length;
     sR.push(L(d.gstIn-d.gstOut<0?'GST refund due':'GST payable',{f:`ABS(B${g1}-B${g2})`,v:Math.abs(d.gstIn-d.gstOut),s:ST.totC},ST.totL))}
   const er=expRegister(r),priv=er.reduce((s2,o)=>s2+(o.ex-o.claim),0),pers=er.filter(o=>/Personal/.test(o.pay)).reduce((s2,o)=>s2+o.amt,0),assets=er.filter(o=>o.asset).reduce((s2,o)=>s2+o.claim,0);
   const endIso=(()=>{const e=iso(new Date(r[1]-864e5));return e>today()?today():e})(),isFY=r[0].getMonth()===6&&r[0].getDate()===1&&r[1]-r[0]>360*864e5&&r[1]-r[0]<367*864e5,fk=isFY?fyKeyOf(iso(r[0])):'',SF=isFY?stockFigures(fk):null;
   const stockRows=SF?.c?SF.c.items:stockAt(endIso),stockV=stockRows.reduce((s2,x)=>s2+num(x.qty)*num(x.cost),0),OF=ownerFig(r),TR=tripsIn(r),HR=hoursIn(r),SO=outIn(r),EQ=equipAll(),gone=EQ.filter(x=>x.disp&&x.dispDate&&inP(x.dispDate,r)),fxs=er.filter(o=>o.fx);
-  const unpaid=S.sales.filter(s=>!s.paid&&!s.refundOf).reduce((s2,s)=>s2+saleCalc(s).total,0);
+  const unpaid=owedList().reduce((s2,s)=>s2+owing(s),0);
   sec('Notes for your accountant');
-  sR.push(L('Private-use share included in expenses above',priv));
+  sR.push(L('Private-use share (left out of the expenses above)',priv));
   sR.push(L('Business purchases paid with personal money',pers));
   sR.push(L('Equipment and assets bought (see Equipment bought)',assets));
   if(SF){sR.push(L(`Opening stock at cost (1 July ${fyStart(fk)})${SF.openSaved?'':' – estimate'}`,SF.open));sR.push(L(`Closing stock at cost (30 June ${fyStart(fk)+1})${SF.saved?' – counted':' – estimate'}`,SF.close));sR.push(L('Change in stock value',SF.diff))}
@@ -5312,7 +5346,7 @@ function accountantBook(r,label){const st=S.settings,reg=!!st.gstReg,d=plData(r)
   sR.push([{v:'Hours worked in the home workshop',s:ST.lab},{v:`${fmtN(HR.reduce((a,h)=>a+num(h.hours),0))} h`,s:ST.num}]);
   if(fxs.length)sR.push(L(`Overseas purchases (${fxs.length})`,fxs.reduce((a,o)=>a+o.amt,0)));
   if(gone.length)sR.push(L(`Equipment sold or disposed of (${gone.length}) – sale proceeds`,gone.reduce((a,x)=>a+num(x.dispPrice),0)));
-  sR.push(L('Invoices not yet paid',unpaid));
+  sR.push(L('Still owed on unpaid invoices (today)',unpaid));
   sec('Record check');const cmp=er.filter(o=>!o.gaps).length;
   sR.push([{v:'Expenses with full details',s:ST.lab},{v:`${cmp} of ${er.length}`,s:ST.num}]);
   sR.push([{v:'Receipts kept',s:ST.lab},{v:`${er.filter(o=>o.rcpt).length} of ${er.length}`,s:ST.num}]);
@@ -5345,10 +5379,10 @@ function accountantBook(r,label){const st=S.settings,reg=!!st.gstReg,d=plData(r)
   tR.push(row('Cost of sales',{f:A.SF?`B${rO}+B${rP}-B${rC}`:`B${rP}`,v:A.cos,s:ST.totC},'',A.SF?(Math.abs(A.SF.diff)<5000?'Stock changed by less than $5,000, so your agent may choose to leave the stock change out (simplified trading stock rules).':''):'Pick a whole financial year to include opening and closing stock.',ST.totL));const rCos=tR.length;
   tsec('Other expenses');const o0=tR.length+1;A.others.forEach(x=>tR.push(row(x.k,x.amt,x.desc,x.note)));const o1=tR.length;
   tR.push([]);tR.push([{v:'Total expenses (before depreciation)',s:ST.netL},{f:`B${rCos}+SUM(B${o0}:B${o1})`,v:A.total,s:ST.netC},{v:'',s:ST.netL},{v:'',s:ST.netL}]);
-  tsec('How this ties to the Summary sheet');const erx=expRegister(r),asEx=erx.filter(o=>o.asset).reduce((a,o)=>a+o.ex,0),prv=erx.filter(o=>!o.asset).reduce((a,o)=>a+o.ex-o.claim,0),stk=A.SF?A.SF.open-A.SF.close:0;const q0=tR.length+1;
-  tR.push(row('Total expenses on the Summary sheet',d.te,'Everything paid out, excluding GST'));tR.push(row('Less equipment bought',-asEx,'Full cost, excluding GST'));tR.push(row('Less private-use share',-prv,'The non-business part of mixed-use costs'));
+  tsec('How this ties to the Summary sheet');const stk=A.SF?A.SF.open-A.SF.close:0;const q0=tR.length+1;
+  tR.push(row('Total expenses on the Summary sheet',d.te,'Business share of everything paid out'+(reg?', excluding GST':'')));tR.push(row('Less equipment bought',-A.assets,'Business portion'+(reg?', excluding GST':'')));
   if(A.SF)tR.push(row('Plus opening stock, less closing stock',stk,'Stock change, from Cost of sales above'));const q1=tR.length;
-  tR.push([{v:'Total expenses (before depreciation)',s:ST.totL},{f:`SUM(B${q0}:B${q1})`,v:d.te-asEx-prv+stk,s:ST.totC},{v:'',s:ST.totL},{v:'',s:ST.totL}]);
+  tR.push([{v:'Total expenses (before depreciation)',s:ST.totL},{f:`SUM(B${q0}:B${q1})`,v:d.te-A.assets+stk,s:ST.totC},{v:'',s:ST.totL},{v:'',s:ST.totL}]);
   tsec('Your agent works these out');
   tR.push(row('Equipment bought (for depreciation)',A.assets,A.nAs?`${A.nAs} equipment purchase${A.nAs===1?'':'s'} (business portion). See the Equipment bought sheet.`:'No equipment bought this period','Your agent decides whether to write each item off or depreciate it'));
   tR.push(row('Business car kilometres',{v:`${fmtN(A.km)} km`,s:ST.num},'See the Car trips sheet','Used for the cents-per-km method'));
@@ -5375,8 +5409,18 @@ function fyList(){const ds=[...S.sales,...S.ledger,...(S.trips||[]),...(S.hours|
 
 /* stock quantity on a past date, rebuilt from each item's history */
 const TRADING=x=>x.cat!=='equip';
-function qtyAt(x,d){if(x.date&&x.date>d&&!(x.log||[]).some(h=>h.d<=d))return 0;let q=num(x.qty);for(const h of x.log||[])if(h.d>d)q-=num(h.q);return Math.max(0,+q.toFixed(4))}
-function stockAt(d){return S.stock.filter(TRADING).map(x=>({id:x.id,name:x.name,cat:x.cat,unit:x.unit||'',qty:qtyAt(x,d),cost:num(x.cost)})).filter(r=>r.qty>0).sort((a,b)=>a.cat.localeCompare(b.cat)||a.name.localeCompare(b.name))}
+/* the day a movement really happened: a sale's own date, the purchase date, or the day it was typed in */
+function moveDate(x,h){let m;
+  if(m=/^Sale (.+?)(?: deleted| undone)?$|^Returned \(invoice (.+)\)$/.exec(h.w)){const by=memo('salesByNo',[S.sales],()=>{const k=new Map(),add=(n,s)=>{n=String(n);k.has(n)?k.get(n).push(s):k.set(n,[s])};S.sales.forEach(s=>{if(s.refundOf){const o=byId('sales',s.refundOf);if(o)add('r'+o.no,s)}add(s.no,s)});return k});
+    const L=(by.get(m[2]?'r'+m[2]:m[1])||[]).filter(s=>(s.lines||[]).some(l=>l.item===x.id)&&s.date);const s=L.find(s=>s.date===h.on)||L[0];if(s)return s.date}
+  if(h.on)return h.on;
+  if(/^(Added|Imported)$/.test(h.w)&&x.date&&x.date<h.d)return x.date;
+  if(m=/^(?:Used in|Cut into) (.+)$/.exec(h.w)){const p=(memo('stockByName',[S.stock],()=>{const k=new Map();S.stock.forEach(y=>{const n=String(y.name||'');k.has(n)?k.get(n).push(y):k.set(n,[y])});return k}).get(m[1])||[]).find(y=>y.from===x.id||(y.comps||[]).some(c=>c.item===x.id));if(p?.date&&p.date<h.d)return p.date}
+  if(m=/^Bought \(order (.+)\)$/.exec(h.w)){const l=S.ledger.find(l=>l.stock===x.id&&String(l.ref)===m[1]);if(l?.date)return l.date}
+  if(OUT_R.includes(h.w)){const o=(S.stockout||[]).find(o=>o.item===x.id&&o.reason===h.w&&num(o.qty)===-num(h.q));if(o?.date)return o.date}
+  return h.d}
+function qtyAt(x,d){const L=(x.log||[]).map(h=>[moveDate(x,h),num(h.q)]);if(x.date&&x.date>d&&!L.some(h=>h[0]<=d))return 0;let q=num(x.qty);for(const h of L)if(h[0]>d)q-=h[1];return Math.max(0,+q.toFixed(4))}
+function stockAt(d){return S.stock.filter(TRADING).map(x=>({id:x.id,name:x.name,cat:x.cat,unit:x.unit||'',qty:qtyAt(x,d),cost:exCost(x)})).filter(r=>r.qty>0).sort((a,b)=>a.cat.localeCompare(b.cat)||a.name.localeCompare(b.name))}
 const countOf=k=>(S.counts||[]).find(c=>c.id==='fy'+k);
 const countVal=c=>c?(c.items||[]).reduce((a,r)=>a+num(r.qty)*num(r.cost),0):null;
 function stockFigures(k){const c=countOf(k),pc=countOf(fyPrev(k)),close=c?countVal(c):stockAt(fyEndIso(k)).reduce((a,r)=>a+r.qty*r.cost,0),open=pc?countVal(pc):stockAt(fyEndIso(fyPrev(k))).reduce((a,r)=>a+r.qty*r.cost,0);
@@ -5431,7 +5475,12 @@ function bankMatch1(lines){const pool=[],og=new Map(),jobSale=new Set(S.jobs.map
   return{res,used,pool}}
 
 /* ---- set-aside estimate ---- */
-function setAside(){const k=fyNow(),d=plData(fyRange(k)),rate=num(S.settings.taxRate??20),tax=Math.max(0,d.net)*rate/100;let gst=0;if(S.settings.gstReg){const q=plData(periodRange('bq0'));gst=Math.max(0,q.gstIn-q.gstOut)}return{tax,gst,total:tax+gst,rate,net:d.net}}
+/* a quarter's BAS is due on the 28th: Oct, Feb, Apr and Jul (the next weekday if that's a weekend). Last quarter's GST stays in until then, and last year's tax until 31 October */
+function basDue(r){const e=new Date(r[1]-1),d=new Date(e.getFullYear(),e.getMonth()+(e.getMonth()===11?2:1),28);while(d.getDay()%6===0)d.setDate(d.getDate()+1);return iso(d)}
+function setAside(){const k=fyNow(),d=plData(fyRange(k)),rate=num(S.settings.taxRate??20),owe=r=>{const q=plData(r);return Math.max(0,q.gstIn-q.gstOut)},parts=[];const now=Math.max(0,d.net)*rate/100;let tax=now,gst=0,old=0,due='';
+  if(S.settings.gstReg){gst=owe(periodRange('bq0'));const p=periodRange('bq1');due=basDue(p);if(today()<=due)old=owe(p);if(old>0.004)parts.push(`${money(old)} GST for ${p[0].toLocaleDateString('en-AU',{month:'short'})}–${new Date(p[1]-1).toLocaleDateString('en-AU',{month:'short'})}, due ${fmtD(due)}`)}
+  if(today()<=`${fyStart(k)}-10-31`){const l=Math.max(0,plData(fyRange(fyPrev(k))).net)*rate/100;if(l>0.004){tax+=l;parts.push(`${money(l)} tax for last financial year`)}}
+  return{tax,gst:gst+old,gstNow:gst,total:tax+gst+old,rate,net:d.net,parts}}
 
 /* ---- page ---- */
 let txTab='check',txFY='';
@@ -5445,7 +5494,7 @@ function renderTaxTime(){const L=fyList();if(!txFY||!L.includes(txFY))txFY=L.fin
   if(txTab==='stock'){const f=stockFigures(k),rows=f.c?f.c.items:stockAt(fyEndIso(k)),outs=outIn(r);
     B.innerHTML=`${lockNote}<div class="tiles"><div class="tile"><span>${fyDone(k)?`Stock at 30 June ${fyStart(k)+1}`:'Stock now'}</span><b>${money(f.close)}</b><small>${f.saved?`counted ${fmtD(f.c.date)}`:fyDone(k)?'estimate from your stock history':'at cost'}</small></div><div class="tile"><span>Stock at 1 July ${fyStart(k)}</span><b>${money(f.open)}</b><small>${f.openSaved?'from last year’s count':'estimate'}</small></div><div class="tile"><span>${fyDone(k)?'Change over the year':'Change so far'}</span><b class="${Math.abs(f.diff)>5000?'neg':''}">${f.diff<0?'−':'+'}${money(Math.abs(f.diff)).replace('−','')}</b><small>${Math.abs(f.diff)>5000?'more than $5,000: a stocktake is needed':'$5,000 or less'}</small></div></div>
      <div class="card"><div class="head" style="margin:0 0 6px"><div class="ht"><h3 style="margin:0">${fyDone(k)?`Stock on hand at 30 June ${fyStart(k)+1}`:'Stock on hand today'}</h3>${tipBtn('stockcount')}</div>${lock||!fyDone(k)?'':`<button type="button" class="${f.saved?'':'pri'} sm" data-act="saveCount">${f.saved?'Recount from history':'Save this count'}</button>`}</div>
-     <p class="note" style="margin:0 0 10px">${!fyDone(k)?`You can save the count once the year ends on 30 June ${fyStart(k)+1}. Until then this shows what you hold now.`:f.saved?'Saved. Tap an item to correct the quantity.':'Worked out from each item’s history. Check it against what you actually had, then save it. Tap an item to correct it after saving.'} Equipment isn’t included, because it isn’t stock for sale.</p>
+     <p class="note" style="margin:0 0 10px">${!fyDone(k)?`You can save the count once the year ends on 30 June ${fyStart(k)+1}. Until then this shows what you hold now.`:f.saved?'Saved. Tap an item to correct the quantity.':'Worked out from each item’s history. Check it against what you actually had, then save it. Tap an item to correct it after saving.'} Equipment isn’t included, because it isn’t stock for sale.${S.settings.gstReg?' Costs leave out the GST you claim back.':''}</p>
      <div class="scroll"><table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n c3">Cost each</th><th class="n">Value</th></tr></thead><tbody>${rows.length?rows.map(x=>`<tr ${f.saved&&!lock?`data-cnt="${x.id}" style="cursor:pointer"`:''}><td>${esc(x.name)}</td><td class="n">${fmtN(x.qty)} ${esc(x.unit||'')}</td><td class="n c3">${money(x.cost)}</td><td class="n">${money(num(x.qty)*num(x.cost))}</td></tr>`).join(''):'<tr><td colspan="4" class="note">No stock on hand at that date.</td></tr>'}</tbody><tfoot><tr><th>Total</th><th></th><th class="c3"></th><th class="n">${money(f.close)}</th></tr></tfoot></table></div></div>
      <div class="card"><div class="head" style="margin:0 0 6px"><div class="ht"><h3 style="margin:0">Stock kept, gifted or written off</h3>${tipBtn('stockout')}</div></div><p class="note" style="margin:0 0 10px">Record these from the stock item itself: open it and tap <b>Kept / gifted</b>.</p>
      ${outs.length?`<div class="list">${outs.map(o=>`<div class="item" data-out="${o.id}"><div><div class="t">${esc(o.name)}</div><div class="s">${esc(fmtD(o.date))} · ${esc(o.reason)} · ${fmtN(o.qty)} ${esc(o.unit||'')}</div></div><div class="r t">${money(num(o.value))}</div></div>`).join('')}</div><p class="note">Kept and gifted at cost: <b>${money(outs.filter(outPrivate).reduce((a,o)=>a+num(o.value),0))}</b> · written off: <b>${money(outs.filter(o=>!outPrivate(o)).reduce((a,o)=>a+num(o.value),0))}</b></p>`:'<p class="note">Nothing recorded this year.</p>'}</div>`;return}
@@ -5479,7 +5528,7 @@ function renderTaxTime(){const L=fyList();if(!txFY||!L.includes(txFY))txFY=L.fin
 function txChecklist(k){const r=fyRange(k),done=fyDone(k),lock=(S.settings.locked||[]).includes(k),exp=taxRows(r),gaps=exp.filter(x=>taxGaps(x).length).length,f=stockFigures(k),o=ownerFig(r),ts=tripsIn(r),hs=hoursIn(r),bl=(S.bank||[]).filter(x=>inP(x.date,r));
   const {res}=bankMatch(S.bank||[]),un=bl.filter(l=>!l.ignored&&!res.has(l.id)).length,lb=S.settings.lastBackup,bk=lb&&iso(new Date(lb))>fyEndIso(k),sa=setAside();
   const item=(st,t,d,tab)=>`<div class="item txi" ${tab?`data-go="${tab}"`:''}><div><div class="t"><span class="txs ${st}">${st==='ok'?'✓':st==='warn'?'!':'•'}</span>${t}</div><div class="s">${d}</div></div>${tab?'<div class="r s">Open ›</div>':''}</div>`;
-  return `${k===fyNow()?`<div class="card"><div class="head" style="margin:0 0 6px"><div class="ht"><h3 style="margin:0">Put aside for tax</h3>${tipBtn('setaside')}</div></div><div class="tiles" style="margin:0;grid-template-columns:1fr"><div class="tile"><span>Suggested so far</span><b>${money(sa.total)}</b><small>${sa.rate}% of ${money(Math.max(0,sa.net))} profit${S.settings.gstReg?` + ${money(sa.gst)} GST this quarter`:''}</small></div></div><label class="setrow" style="margin-top:10px"><span>Set aside this % of profit</span><input type="number" id="taxRate" inputmode="decimal" min="0" max="60" step="1" value="${esc(S.settings.taxRate??20)}" style="max-width:90px"></label></div>`:''}
+  return `${k===fyNow()?`<div class="card"><div class="head" style="margin:0 0 6px"><div class="ht"><h3 style="margin:0">Put aside for tax</h3>${tipBtn('setaside')}</div></div><div class="tiles" style="margin:0;grid-template-columns:1fr"><div class="tile"><span>Suggested so far</span><b>${money(sa.total)}</b><small>${sa.rate}% of ${money(Math.max(0,sa.net))} profit${S.settings.gstReg?` + ${money(sa.gstNow)} GST this quarter`:''}${sa.parts.map(p=>' + '+p).join('')}</small></div></div><label class="setrow" style="margin-top:10px"><span>Set aside this % of profit</span><input type="number" id="taxRate" inputmode="decimal" min="0" max="60" step="1" value="${esc(S.settings.taxRate??20)}" style="max-width:90px"></label></div>`:''}
    <div class="card"><div class="head" style="margin:0 0 6px"><div class="ht"><h3 style="margin:0">${done?'Year-end checklist':'Getting ready for 30 June'} · ${fyName(k)}</h3>${infoBtn('taxtime')}</div></div>
    <div class="list">
    ${item(gaps?'warn':exp.length?'ok':'mut','Expenses have receipts and details',exp.length?(gaps?`${gaps} of ${exp.length} expenses are missing something. Tap to fix the first`:`All ${exp.length} expenses complete`):'No expenses entered yet',gaps?'gaps':'money')}
@@ -5505,9 +5554,9 @@ function tripEdit(rec,preset){const isNew=!rec;rec=rec||{id:uid(),_new:1,...(pre
 function hoursEdit(rec,week){const isNew=!rec;rec=rec||{id:uid(),_new:1,...(week?{date:addDays(today(),-((new Date().getDay()+6)%7)),to:addDays(today(),6-((new Date().getDay()+6)%7))}:{})};
   const f=[{k:'date',l:week||rec.to?'From':'Date',t:'date',def:today()},...(week||rec.to?[{k:'to',l:'To',t:'date'}]:[]),{k:'hours',l:week||rec.to?'Total hours':'Hours',t:'number',req:1},{k:'desc',l:'What you worked on',full:1,ph:'e.g. Cutting, polishing, admin'}];
   editor({title:isNew?(week?'Add a week of hours':'Add hours'):'Edit hours',fields:f,rec,another:isNew&&!week?()=>hoursEdit():null,onDel:isNew?null:()=>del('hours',rec.id,'Hours'),save:o=>put('hours',{...rec,...o})})}
-function stockOutEdit(x){const f=[{k:'qty',l:'How many',t:'number',def:Math.min(1,num(x.qty))||num(x.qty),req:1,hint:x.unit?`(${x.unit})`:''},{k:'reason',l:'What happened',t:'select',opts:OUT_R},{k:'date',l:'Date',t:'date',def:today()},{k:'each',l:'Value each (cost)',t:'number',def:num(x.cost),help:'stockout'},{k:'notes',l:'Notes',full:1,ph:'e.g. Birthday present for Mum'}];
+function stockOutEdit(x){const f=[{k:'qty',l:'How many',t:'number',def:Math.min(1,num(x.qty))||num(x.qty),req:1,hint:x.unit?`(${x.unit})`:''},{k:'reason',l:'What happened',t:'select',opts:OUT_R},{k:'date',l:'Date',t:'date',def:today()},{k:'each',l:S.settings.gstReg?'Value each (cost, without GST)':'Value each (cost)',t:'number',def:+exCost(x).toFixed(2),help:'stockout'},{k:'notes',l:'Notes',full:1,ph:'e.g. Birthday present for Mum'}];
   editor({title:'Kept / gifted: '+x.name,fields:f,rec:{},save:async o=>{const q=Math.min(num(o.qty),num(x.qty));if(!(q>0)){toast('Enter how many');return false}
-    await put('stockout',{id:uid(),item:x.id,name:x.name,unit:x.unit||'',qty:q,cost:num(x.cost),value:+(q*num(o.each)).toFixed(2),reason:o.reason,date:o.date||today(),notes:o.notes||''});await adjustStock({[x.id]:-q},o.reason);setTimeout(()=>toast(`Recorded: ${fmtN(q)} ${x.unit||''} ${o.reason.toLowerCase()}`),60)}})}
+    await put('stockout',{id:uid(),item:x.id,name:x.name,unit:x.unit||'',qty:q,cost:exCost(x),value:+(q*num(o.each)).toFixed(2),reason:o.reason,date:o.date||today(),notes:o.notes||''});await adjustStock({[x.id]:-q},o.reason,o.date);setTimeout(()=>toast(`Recorded: ${fmtN(q)} ${x.unit||''} ${o.reason.toLowerCase()}`),60)}})}
 async function saveCount(k,items){await put('counts',{id:'fy'+k,fy:k,date:today(),asAt:fyEndIso(k),items});toast('Stock count saved')}
 function countRowEdit(k,id){const c=countOf(k),row=c.items.find(x=>x.id===id);if(!row)return;
   editor({title:row.name,fields:[{k:'qty',l:'Quantity on 30 June',t:'number',req:1},{k:'cost',l:'Cost each',t:'number'}],rec:{qty:row.qty,cost:row.cost},save:o=>saveCount(k,c.items.map(x=>x.id===id?{...x,qty:num(o.qty),cost:num(o.cost)}:x).filter(x=>x.qty>0))})}
@@ -5542,7 +5591,7 @@ $('#txBody').onclick=async e=>{const t=e.target,k=txFY,g=(sel)=>t.closest(sel),r
   const bk=g('[data-bk]');if(bk){bankAct(g('[data-bank]').dataset.bank,bk.dataset.bk);return}
   const pick=(attr,col,fn)=>{const it=g(`[data-${attr}]`);if(!it)return false;const x=byId(col,it.dataset[attr]);if(x)fn(x);return true};
   if(pick('own','owner',x=>ownerEdit(x)))return;if(pick('trip','trips',x=>tripEdit(x)))return;if(pick('hrs','hours',x=>hoursEdit(x)))return;if(pick('led','ledger',x=>ledEdit(x)))return;if(pick('eq','stock',x=>stockView(x)))return;
-  if(pick('out','stockout',o=>openDlg(o.name,`<div class="meta">${[['What happened',o.reason],['Date',fmtD(o.date)],['Quantity',fmtN(o.qty)+' '+(o.unit||'')],['Value',money(num(o.value))],['Notes',o.notes]].filter(x=>x[1]).map(x=>`<div><span>${x[0]}</span>${esc(x[1])}</div>`).join('')}</div>`,`<button type="button" class="danger" id="soDel">Delete and put back in stock</button>`)||($('#soDel').onclick=async()=>{dlg.close();await remove('stockout',o.id);await adjustStock({[o.item]:num(o.qty)},'Put back');toast('Deleted and returned to stock')})))return;
+  if(pick('out','stockout',o=>openDlg(o.name,`<div class="meta">${[['What happened',o.reason],['Date',fmtD(o.date)],['Quantity',fmtN(o.qty)+' '+(o.unit||'')],['Value',money(num(o.value))],['Notes',o.notes]].filter(x=>x[1]).map(x=>`<div><span>${x[0]}</span>${esc(x[1])}</div>`).join('')}</div>`,`<button type="button" class="danger" id="soDel">Delete and put back in stock</button>`)||($('#soDel').onclick=async()=>{dlg.close();await remove('stockout',o.id);await adjustStock({[o.item]:num(o.qty)},'Put back',o.date);toast('Deleted and returned to stock')})))return;
   const ev=g('[data-evtrip]');if(ev){const e2=byId('events',ev.dataset.evtrip);const p='Market: '+e2.name,last=[...(S.trips||[])].reverse().find(t=>t.purpose===p);tripEdit(null,{date:e2.date,purpose:p,ev:e2.id,km:last?.km??'',route:last?.route||'',ret:true});return}
   const cn=g('[data-cnt]');if(cn){countRowEdit(k,cn.dataset.cnt)}};
 
@@ -5664,7 +5713,7 @@ window.SeedlingAdapter = (function () {
     var pq = (q + 3) % 4, py = q === 0 ? y - 1 : y, last = t <= due(pq, py);
     var d = plData(periodRange(last ? 'bq1' : 'bq0')); if (last) { q = pq; y = py; }
     out.bas_quarter = NAMES[q] + ' ' + y; out.bas_due = due(q, y);
-    out.bas_sales = cents(num(d.salesGross) + num(d.oi));
+    out.bas_sales = cents(num(d.g1));
     out.bas_gst_sales = cents(num(d.gstIn)); out.bas_gst_purchases = cents(num(d.gstOut));
     out.bas_gst_owed = cents(num(d.gstIn) - num(d.gstOut));
   }
