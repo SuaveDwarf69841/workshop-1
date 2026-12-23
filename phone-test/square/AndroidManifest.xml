@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A stand-in for Square Point of Sale. Only ever installed on a test phone: it takes no payments. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.squareup" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+    <queries><package android:name="au.workshop.app" /></queries>
+    <application android:label="Stand-in Square" android:theme="@android:style/Theme.Material.Light">
+        <activity android:name="com.squareup.fake.Charge" android:exported="true">
+            <intent-filter>
+                <action android:name="com.squareup.pos.action.CHARGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name="com.squareup.fake.Pay" android:exported="false" />
+        <activity android:name="com.squareup.fake.Share" android:exported="true" />
+        <provider android:name="com.squareup.fake.Files" android:authorities="com.squareup.fake.files" android:exported="false" android:grantUriPermissions="true" />
+    </application>
+</manifest>

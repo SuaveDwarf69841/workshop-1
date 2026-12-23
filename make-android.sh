@@ -209,13 +209,23 @@ cat > "$B/app/src/main/AndroidManifest.xml" <<'EOF'
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+        <!-- MainActivity is singleTop, not singleTask, so opening the app from its icon part-way through a Square payment goes
+             back to Square's screen. singleTask closed that screen, and Square's answer was lost with it.
+             Shared files and reminders come in through Door, so there is still only ever one Workshop open. -->
+        <activity
+            android:name=".Door"
+            android:exported="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay">
             <!-- Share a receipt (PDF or picture) to Workshop to add it as an order -->
             <intent-filter android:label="Add order">
                 <action android:name="android.intent.action.SEND" />
@@ -394,8 +404,8 @@ public class Reminders extends BroadcastReceiver {
         channel(c);
         int id = in.getIntExtra("id", 0);
         String title = in.getStringExtra("title"), body = in.getStringExtra("body");
-        Intent open = new Intent(c, MainActivity.class);
-        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent open = new Intent(c, Door.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         open.putExtra("open", "calendar");
         PendingIntent tap = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, CHANNEL)
@@ -417,6 +427,45 @@ public class Reminders extends BroadcastReceiver {
                 .build();
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify(id, n);
+    }
+}
+EOF
+
+cat > "$B/app/src/main/java/au/workshop/app/Door.java" <<'EOF'
+package au.workshop.app;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.widget.Toast;
+
+/** The way in for shared receipts and tapped reminders. Hands them to the one open Workshop screen, unless a Square payment is still open on top of it. */
+public class Door extends Activity {
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        Intent in = getIntent();
+        try {
+            if (MainActivity.squareOpen) {
+                // Closing Square's screen now would lose its answer, so show the payment instead.
+                Intent back = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                if (back != null) startActivity(back);
+                boolean share = in != null && Intent.ACTION_SEND.equals(in.getAction());
+                Toast.makeText(getApplicationContext(), share ? "Finish the Square payment first, then share it again" : "Finish the Square payment first", Toast.LENGTH_LONG).show();
+            } else {
+                Intent out = in == null ? new Intent() : new Intent(in);
+                out.setPackage(null);
+                out.setClass(this, MainActivity.class);
+                // Only these flags: whatever the other app asked for doesn't apply to this app's own screen.
+                out.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(out);
+            }
+        } catch (Exception e) {
+            // e.g. the other app didn't really give permission to read the file: just open Workshop
+            Intent plain = getPackageManager().getLaunchIntentForPackage(getPackageName());
+            if (plain != null) startActivity(plain);
+        }
+        finish();
     }
 }
 EOF
@@ -468,6 +517,8 @@ public class MainActivity extends Activity {
     private static final int NOTIF_PERM = 45;
     /** Last answer from Square, kept until the page collects it (survives the screen being rebuilt). */
     private static String squareAnswer = null;
+    /** True from opening Square until it answers. Door checks it before closing anything on top of this screen. */
+    static volatile boolean squareOpen = false;
     private PermissionRequest pendingCamera;
 
     private WebView web;
@@ -476,6 +527,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // Opened from the icon while already running (some launchers start a second copy): step aside, so what was open shows, such as a Square payment.
+        Intent start = getIntent();
+        if (!isTaskRoot() && start != null && start.hasCategory(Intent.CATEGORY_LAUNCHER) && Intent.ACTION_MAIN.equals(start.getAction())) {
+            finish();
+            return;
+        }
 
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .setDomain(HOST)
@@ -654,6 +711,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == SQ_CHARGE) {
+            squareOpen = false;
             org.json.JSONObject o = new org.json.JSONObject();
             try {
                 if (data == null) {
@@ -741,6 +799,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (web != null) {
+            if (isFinishing()) squareOpen = false; // closed for good, e.g. swiped away: no answer is coming
             web.destroy();
             web = null;
         }
@@ -786,8 +845,10 @@ public class MainActivity extends Activity {
                 synchronized (MainActivity.class) { squareAnswer = null; }
                 runOnUiThread(() -> {
                     try {
+                        squareOpen = true;
                         startActivityForResult(i, SQ_CHARGE);
                     } catch (Exception e) {
+                        squareOpen = false;
                         synchronized (MainActivity.class) { squareAnswer = "{\"ok\":false,\"code\":\"UNEXPECTED\",\"meta\":" + org.json.JSONObject.quote(meta) + "}"; }
                         web.evaluateJavascript("window.squareResult&&window.squareResult()", null);
                     }
