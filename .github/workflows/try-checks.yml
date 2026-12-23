@@ -1,0 +1,33 @@
+name: Try the checks
+on:
+  push:
+    branches: [claude/project-thread-p5nenw]
+permissions:
+  contents: read
+jobs:
+  good:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check sales, stock, sync and backups
+        working-directory: checks
+        timeout-minutes: 5
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          CHECK_TIMES=1 node run.js
+      - name: Again, to see if the result is steady
+        working-directory: checks
+        run: for i in 1 2 3 4 5; do node run.js | tail -1; done
+  broken:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: sed -i "s/await put('sales',n);await adjustStock(m,'Sale '+n.no,n.date);/await put('sales',n);/" index.html && ! git diff --quiet
+      - name: Check sales, stock, sync and backups
+        working-directory: checks
+        timeout-minutes: 5
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node run.js
+      - name: Would build
+        run: echo "THIS SHOULD NOT RUN"
