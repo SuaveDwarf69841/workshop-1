@@ -22,7 +22,7 @@ const home=async()=>{sh('input keyevent KEYCODE_HOME');await wait(1500)};
 const ready=()=>until(()=>js(`!!window.__t&&window.__t('recsReady')&&!!window.squareResult`,1),60000,'page ready');
 const shot=n=>{try{fs.writeFileSync(`${OUT}/${n}.png`,execFileSync('adb',['exec-out','screencap','-p'],{maxBuffer:5e7}))}catch(e){}};
 async function fresh(apk){sh('am force-stop com.squareup');try{adb('uninstall',PKG)}catch(e){}adb('install','-r',apk);sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
-  icon();await ready();await wait(3500);
+  sh('logcat -c');icon();try{await ready()}catch(e){shot(CUR+'-start');console.log(e.message,'| pid',sh('pidof '+PKG),'| top',top());console.log(sh('logcat -d -v brief').split('\n').filter(l=>/AndroidRuntime|DEBUG|chromium|cr_|WebView|lowmemory|lmkd|au\.workshop|libc/i.test(l)).slice(-90).join('\n'));icon();await ready()}await wait(3500);
   await js(`(async()=>{if(dlg.open)dlg.close();await putSettings({sqOn:true,sqApp:'sq0idp-test',name:'Test'});await put('events',{id:'ev1',name:'Test market',date:today()});return 1})()`)}
 async function charge(desc){await js(`(async()=>{if(dlg.open)dlg.close();location.hash='market';await new Promise(r=>setTimeout(r,600));cart.length=0;cart.push({item:'',desc:${JSON.stringify(desc)},qty:1,price:25});drawCart();sqBusy=0;sqCharge();return 1})()`);
   await until(onSquare,15000,'Square opens')}

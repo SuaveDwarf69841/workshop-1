@@ -2981,14 +2981,15 @@ function sqTake(){sqBusy=0;let j='';try{j=AndroidBridge.squareTakeResult?Android
   localStorage.removeItem(SQK);
   if(r.ok){sqPay(p,{sqTx:r.server||r.client||''});return true}
   const code=String(r.code||'').replace(/^com\.squareup\.pos\./,'').replace(/^ERROR_/,'');
-  mkSide(p.solo);if(!cart.length)sqBack(p);sqShow(p);
+  mkSide(p.solo);if(!cart.length)sqBack(p);
   const msg=SQ_ERR[code]||('Square: '+(r.msg||code||'the payment didn’t go through'));
-  if(code==='TRANSACTION_CANCELED')toast(msg);else if(code==='NO_RESULT'||code==='UNEXPECTED'||!code)sqUnsure(p,msg);else toast(msg);return true}
+  if(code==='NO_RESULT'||code==='UNEXPECTED'||!code)sqUnsure(p,msg);else{sqShow(p);toast(msg)}return true}
 window.squareResult=()=>sqTake();
-function sqUnsure(p,why){openDlg('Did the Square payment go through?',`<p style="margin-top:0">${esc(why||appName()+' didn’t hear back from Square about the payment of '+money(p.tot)+'.')}</p><p class="note">Open the Square app and check its transactions. If the customer paid, record the sale here. If not, the items stay in this sale so you can try again.</p>`,'<button type="button" id="sqNo">It didn’t go through</button><span class="sp"></span><button type="button" class="pri" id="sqYes">Record the sale</button>');
+/* changing screen closes any open window, so go to the sale first and ask once it's there */
+function sqUnsure(p,why){if(location.hash!==sqAt(p)){addEventListener('hashchange',()=>sqUnsure(p,why),{once:true});location.hash=sqAt(p);return}renderMarket();openDlg('Did the Square payment go through?',`<p style="margin-top:0">${esc(why||appName()+' didn’t hear back from Square about the payment of '+money(p.tot)+'.')}</p><p class="note">Open the Square app and check its transactions. If the customer paid, record the sale here. If not, the items stay in this sale so you can try again.</p>`,'<button type="button" id="sqNo">It didn’t go through</button><span class="sp"></span><button type="button" class="pri" id="sqYes">Record the sale</button>');
   $('#sqNo').onclick=()=>{dlg.close();sqBack(p);sqShow(p)};
   $('#sqYes').onclick=()=>{dlg.close();sqPay(p)}}
-let sqBoot=false;function sqBootCheck(){if(!sqBridge())return;if(sqTake())return;const p=sqPend();if(!p)return;localStorage.removeItem(SQK);if(Date.now()-p.at>2*864e5)return;mkSide(p.solo);if(!cart.length)sqBack(p);sqShow(p);sqUnsure(p)}
+let sqBoot=false;function sqBootCheck(){if(!sqBridge())return;if(sqTake())return;const p=sqPend();if(!p)return;localStorage.removeItem(SQK);if(Date.now()-p.at>2*864e5)return;mkSide(p.solo);if(!cart.length)sqBack(p);sqUnsure(p)}
 function sqSetHTML(){if(!sqBridge())return `<p class="note">Charging cards through Square works in the Android app. In this version you can still bring in your Square sales: Sales → <b>More → Import from Square</b>.</p>`;
   let a={};try{a=JSON.parse(AndroidBridge.appSigning()||'{}')}catch(e){}
   return `<div class="card" style="margin:4px 0 8px;padding:12px"><p class="note" style="margin:0 0 8px">Square asks for these two details when you register the app (step 4 in <a href="#" id="sqHow">How to set it up</a>).</p>

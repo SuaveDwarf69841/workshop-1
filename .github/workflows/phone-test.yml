@@ -2,6 +2,9 @@ name: Try Square hand-over on a test phone (temporary)
 on:
   push:
     branches: [claude/project-thread-m30fga]
+concurrency:
+  group: phone-test
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -32,6 +35,10 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: node phone-test/run.js ${{ matrix.app }}
       - if: always()
         uses: actions/upload-artifact@v4
