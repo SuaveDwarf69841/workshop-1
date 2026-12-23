@@ -10,10 +10,11 @@ It adds about half a minute to a build. Everything uses made-up records and a pr
 - **Sales** (`sales.js`): totals, GST, profit, stock, refunds, Market mode, New sale, Square payments, reports and BAS figures.
 - **Stock** (`stock.js`): adding, buying more, making jewellery, job materials, the 30 June count, and changes made just as the app is closed.
 - **Consignment** (`consign.js`): a shop's report checked against what's at the shop, the same report added twice, pieces sent back, and deleting a shop's sale.
+- **Receipts** (`receipts.js`): items, prices and totals read from a receipt's text, however the amounts are written.
 - **Sync** (`sync.js`): a phone and a computer sharing records, both selling the same piece, working with no signal, and photos that arrive late.
 - **Backups** (`backups.js`): the phone's weekly backup and the downloaded one, restored onto an empty device and compared record by record.
 
-What they can't check: the real sync server, the real Square app, the camera, and the Android side of the app (`make-android.sh`). Try those on a phone.
+What they can't check: the real sync server, the real Square app, the camera, turning a picture into text, and the Android side of the app (`make-android.sh`). Try those on a phone.
 
 ## When a check fails
 
