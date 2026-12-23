@@ -768,6 +768,38 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
 
 .tilebtn.in:disabled{opacity:1}.tilebtn.in:disabled .mthumb{opacity:.55}
 
+/* ---- More button on page headings ---- */
+.morew{position:relative;display:inline-flex}
+.moreb{display:inline-flex;align-items:center;gap:6px}.moreb svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.moreb[aria-expanded=true] svg{transform:rotate(180deg)}
+.morem{position:absolute;top:calc(100% + 6px);right:0;z-index:30;display:grid;gap:4px;min-width:210px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px #0003}
+.morem[hidden]{display:none}
+.morem button,.morem .btn{display:flex;align-items:center;justify-content:flex-start;width:100%;border:0;background:none;box-shadow:none;text-align:left;min-height:46px;padding:10px 12px}
+.morem button:hover,.morem .btn:hover{background:var(--soft)}
+/* ---- Menu: every screen on one page (phones) ---- */
+.side nav .mnb{display:none}
+:root.phn .side nav .mnb{display:flex;position:sticky;left:0;z-index:2;flex:none;width:auto;min-height:40px;padding:8px 12px 8px 10px;gap:7px;font-size:14px;color:#fff;background:var(--side);border-radius:0;box-shadow:6px 0 6px -3px var(--side)}
+.mng{margin:0 0 14px}.mng h3{margin:0 0 8px;font-size:14px;color:var(--mut)}
+.mnl{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px}
+.mnl a,.mnset{display:flex;align-items:center;gap:10px;min-height:50px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;line-height:1.2;text-align:left}
+.mnl a.on{border-color:var(--pri);background:var(--soft)}
+.mnl svg,.mnset svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--pri);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mnset{width:100%}
+
+/* ---- More details on long forms ---- */
+.fmb{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;min-height:56px;padding:10px 14px}
+.fmb span{min-width:0}.fmb b{display:block}.fmb small{display:block;color:var(--mut);font-weight:500;line-height:1.35;margin-top:2px}
+.fmb svg,.setln .chv,.setbk svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.fmb[aria-expanded=true] svg{transform:rotate(90deg)}.fmb[hidden],#fmBox[hidden]{display:none}#fmBox{margin-top:12px}
+/* ---- Settings: a list of sections, one open at a time ---- */
+.setlist h3{margin:18px 0 8px;font-size:14px;color:var(--mut)}.setlist h3:first-child{margin-top:0}
+.setgrp>.setln{display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:10px 14px;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none;text-align:left}
+.setgrp>.setln:first-child{border-top:0}.setgrp>.setln:hover{background:var(--soft)}
+.setln>span{flex:1;min-width:0}.setln b{display:block}.setln small{display:block;color:var(--mut);font-weight:500;line-height:1.35;margin-top:2px}
+.setln .ic{width:22px;height:22px;flex:none;fill:none;stroke:var(--pri);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.setsec[hidden],.setlist[hidden]{display:none}.setsec>.seth,.setsec>.form:first-of-type .seth:first-child{margin-top:4px}
+.setbk{display:inline-flex;align-items:center;gap:4px;padding:0 12px 0 6px;margin:-4px 0 6px -6px}.setbk svg{stroke:currentColor}
+
 /* ---- guide book ---- */
 .gbook h3.gbch{margin:6px 0 2px}.gbook details.gbsec{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card)}
 .gbook details.gbsec>summary{cursor:pointer;padding:12px 14px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:10px;min-height:44px;align-items:center}
@@ -833,7 +865,7 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
 </section>
 
 <section id="v-stock">
-  <div class="head"><div class="ht"><h2 id="stockTitle">Stock</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button id="selBtn">Select</button><button id="countBtn">Stocktake</button><button id="reorderBtn">Reorder list</button><button class="pri" id="addStock">Add item</button></div></div>
+  <div class="head"><div class="ht"><h2 id="stockTitle">Stock</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button class="pri" id="addStock">Add item</button><button id="selBtn">Select</button><span class="morew"><button type="button" class="moreb" aria-expanded="false" aria-haspopup="true">More<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><span class="morem" hidden><button id="countBtn">Stocktake</button><button id="reorderBtn">Reorder list</button></span></span></div></div>
   <div class="tiles" id="stockTiles"></div>
   <div class="row" style="margin-bottom:12px">
     <input class="search" id="stockQ" type="search" placeholder="Search name, SKU, metal, shape, location">
@@ -846,14 +878,14 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
 </section>
 
 <section id="v-sales">
-  <div class="head"><div class="ht"><h2>Sales</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button id="mkBtn">Market mode</button><button id="conBtn">Consignment</button><button class="pri" id="addSale">New sale</button><label class="btn" style="display:inline-flex;align-items:center">Import from Square<input type="file" id="sqFile" accept=".csv,text/csv" hidden></label></div></div>
+  <div class="head"><div class="ht"><h2>Sales</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button class="pri" id="addSale">New sale</button><button id="mkBtn">Market mode</button><span class="morew"><button type="button" class="moreb" aria-expanded="false" aria-haspopup="true">More<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><span class="morem" hidden><button id="conBtn">Consignment</button><label class="btn">Import from Square<input type="file" id="sqFile" accept=".csv,text/csv" hidden></label></span></span></div></div>
   <div class="row" style="margin-bottom:14px"><select id="salesPeriod" class="auto" aria-label="Period"></select><input class="search" id="salesQ" type="search" placeholder="Search customer, item, invoice no."></div>
   <div class="tiles" id="salesTiles"></div>
   <div class="list" id="salesList"></div>
 </section>
 
 <section id="v-jobs">
-  <div class="head"><div class="ht"><h2 id="jobTitle">Jobs &amp; approvals</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button id="addAppr">Send on approval</button><button class="pri" id="addJob">New job</button></div></div>
+  <div class="head"><div class="ht"><h2 id="jobTitle">Jobs &amp; approvals</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button class="pri" id="addJob">New job</button><button id="addAppr">Send on approval</button></div></div>
   <div class="row" style="margin-bottom:12px"><div class="seg" id="jobSeg"><button data-v="job" class="on">Jobs</button><button data-v="appr">On approval</button></div></div>
   <div class="chips" id="jobChips" style="margin-bottom:12px"></div>
   <div class="list" id="jobList"></div>
@@ -866,7 +898,8 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
 </section>
 
 <section id="v-taxtime">
-  <div class="head"><div class="ht"><h2>Tax time</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><select id="txFY" class="auto" aria-label="Financial year"></select></div>
+  <div class="head"><div class="ht"><h2>Money</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div></div>
+  <div class="row" style="margin-bottom:14px"><div class="seg" id="txSeg"><button data-v="ledger">Ledger</button><button data-v="reports">Reports</button><button data-v="tax" class="on" aria-current="page">Tax time</button></div><select id="txFY" class="auto" aria-label="Financial year"></select></div>
   <div class="chips" id="txTabs" style="margin-bottom:14px"></div>
   <div id="txBody"></div>
   <p class="note" style="margin-top:18px">These tools help you keep tidy records for your accountant or tax agent. They aren’t tax, legal or financial advice, and tax rules change. Check anything you’re unsure of with your accountant or the ATO.</p>
@@ -889,9 +922,9 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
 </section>
 
 <section id="v-money">
-  <div class="head"><div class="ht"><h2>Money</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button id="addIn">Add income</button><button id="addOrd">Add order</button><button class="pri" id="addOut">Add expense</button></div></div>
+  <div class="head"><div class="ht"><h2>Money</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button class="pri" id="addOut">Add expense</button><button id="addIn">Add income</button><button id="addOrd">Add order</button></div></div>
   <div class="row" style="margin-bottom:14px">
-    <div class="seg" id="monSeg"><button data-v="ledger" class="on">Ledger</button><button data-v="reports">Reports</button></div>
+    <div class="seg" id="monSeg"><button data-v="ledger" class="on">Ledger</button><button data-v="reports">Reports</button><button data-v="tax">Tax time</button></div>
     <select id="monPeriod" class="auto" aria-label="Period"></select>
   </div>
   <div id="m-ledger">
@@ -923,7 +956,7 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
 </section>
 
 <section id="v-calendar">
-  <div class="head"><div class="ht"><h2>Calendar</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button id="calRem" class="calbell" aria-label="Reminders" title="Reminders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.8h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></button><button id="calIcs">Add to phone calendar</button><button class="pri" id="calAdd">Add</button></div></div>
+  <div class="head"><div class="ht"><h2>Calendar</h2><button type="button" class="info" data-help="page" aria-label="What is this?" title="What is this?"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg></button></div><div class="row"><button class="pri" id="calAdd">Add</button><button id="calRem" class="calbell" aria-label="Reminders" title="Reminders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.8h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></button><span class="morew"><button type="button" class="moreb" aria-expanded="false" aria-haspopup="true">More<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><span class="morem" hidden><button id="calIcs">Add to phone calendar</button></span></span></div></div>
   <div class="row" style="margin-bottom:12px"><div class="seg" id="calSeg"><button data-v="month" class="on">Month</button><button data-v="timeline">Job timeline</button><button data-v="list">Coming up</button></div>
    <div class="row" id="calNav" style="margin-left:auto;flex-wrap:nowrap"><button class="sm" id="calPrev" aria-label="Previous month">‹</button><b id="calTitle" style="min-width:140px;text-align:center"></b><button class="sm" id="calNext" aria-label="Next month">›</button><button class="sm ghost" id="calToday">Today</button></div></div>
   <div class="chips" id="calF" style="margin-bottom:12px"><button data-f="all" class="on">Everything</button><button data-f="markets">Markets</button><button data-f="jobs">Jobs &amp; approvals</button><button data-f="mine">Deadlines &amp; reminders</button><button data-f="bday">Birthdays</button><button data-f="svc">Services</button></div>
@@ -1230,12 +1263,24 @@ let svT;const saveSoon=()=>{clearTimeout(svT);svT=setTimeout(()=>saveLocal(true)
 let savedLen=0;function saveLocal(known){svT=0;if(!known)dirtyAll=true;if(!recsReady)return;if(idbMode){saveIDB();if(LS_MIRROR)try{localStorage.setItem('lapi',JSON.stringify(PDB.ok?{...S,photos:[]}:S))}catch(e){}return}
   try{const o=PDB.ok?{...S,photos:[]}:S,j=JSON.stringify(o);localStorage.setItem('lapi',j);savedLen=j.length;dirtyAll=false;dirtyC.clear();dirtyR.clear();dirtyDel.clear()}catch(e){toast('Storage is full. Make a backup, then remove some old photos')}}
 const clean=o=>{const b={...o};delete b.id;delete b._new;Object.keys(b).forEach(k=>b[k]===undefined&&delete b[k]);return b};
+/* what a record looked like before another device's change arrived. If a form that was opened before then is saved,
+   the boxes nobody touched take the new values, and a box changed in both places keeps the other version in Undo */
+const syncWas=new Map(),wasK=(c,r)=>`${c}|${r.id}|${num(r.updated)}`;
+function wasNote(c,r){if(!r)return;syncWas.set(wasK(c,r),r);if(syncWas.size>400)syncWas.delete(syncWas.keys().next().value)}
+function keepIn(c,cur,obj){if(num(cur.updated)===num(obj.updated))return obj;const w=syncWas.get(wasK(c,obj));if(!w)return obj;
+  const J=v=>JSON.stringify(v??''),n={...obj},both=[];
+  if(c==='stock'){const m=stockMerge(cur,obj);if(m){n.qty=m.qty;n.log=m.log}}
+  for(const k of new Set([...Object.keys(cur),...Object.keys(w),...Object.keys(obj)])){if(['id','updated','log','qty','dh','thumb'].includes(k)&&(c==='stock'||k==='id'||k==='updated'))continue;
+    if(J(cur[k])===J(w[k])||J(obj[k])===J(cur[k]))continue;if(J(obj[k])===J(w[k])){if(k in cur)n[k]=cur[k];else delete n[k]}else both.push(k)}
+  if(both.length){undoClash(c,obj.id,cur,both,true);const nm=undoRecName(c,cur);setTimeout(()=>toast(`${nm||'This record'} was also changed on another device. That version is kept`,{label:'See',fn:undoList}),1200)}
+  return n}
 async function put(c,obj){
   const undoPrev=obj.id?byId(c,obj.id):null;
   /* each new stock movement gets its own stamp, so movements made on two devices can be put together */
   if(c==='stock'&&Array.isArray(obj.log)&&obj.log.length){const pk=new Set((undoPrev?.log||[]).map(e=>e.t||JSON.stringify(e)));if(obj.log.some(e=>!e.t&&!pk.has(JSON.stringify(e))))obj={...obj,log:obj.log.map(e=>e.t||pk.has(JSON.stringify(e))?e:{...e,t:logT()})}}
   if(c==='stock'){const dh=undoPrev?.dh||[];if(undoPrev&&recDiff(c,undoPrev,obj).length)obj={...obj,dh:[...dh,Date.now()].slice(-8)};else if(dh.length)obj={...obj,dh}}
   if(!lockBypass&&LOCKC.includes(c)&&(S.settings.locked||[]).length){const old=obj.id&&byId(c,obj.id);if(isLockedDate(obj.date)||isLockedDate(old?.date)){toast('That financial year is locked. Unlock it in Tax time to make changes.');throw new Error('That financial year is locked')}}
+  if(undoPrev&&!undoBusy)obj=keepIn(c,undoPrev,obj);
   const id=obj.id||uid();const body=clean(obj);body.updated=Date.now();
   if(db){try{await db.collection(c).doc(id).set(body)}catch(e){toast(e.code==='quota_exceeded'?'Storage is full':'Could not save, please try again');throw e}}
   else{const a=S[c],i=a.findIndex(x=>x.id===id),r={id,...body};i>=0?a[i]=r:a.push(r);DV++;markR(c,id);saveSoon();renderSoon();syncMark(c,id,body.updated)}
@@ -1325,14 +1370,14 @@ async function syncApply(recs,{keepNewer=true}={}){if(!recs.length)return 0;let 
   try{for(const r of recs){try{const i=r.k.indexOf('|'),c=r.k.slice(0,i),id=r.k.slice(i+1),mine=syncDirty[r.k];
       if(c==='stock'&&!r.d){const loc=byId(c,id);if(loc){const o=await sOpen(r.x);o.id=id;
           const newer=keepNewer&&mine&&mine.u>r.u,m=newer?stockMerge(o,loc):stockMerge(loc,o);
-          if(m){const u=Math.max(Date.now(),r.u+1,mine?.u||0);m.updated=u;const a=S[c],j=a.findIndex(x=>x.id===id);a[j]=m;markR(c,id);syncDirty[r.k]={u,d:0};mergedN++;n++;syncInL.push(syncLbl(c,m));continue}}}
+          if(m){const u=Math.max(Date.now(),r.u+1,mine?.u||0);m.updated=u;const a=S[c],j=a.findIndex(x=>x.id===id);wasNote(c,a[j]);a[j]=m;markR(c,id);syncDirty[r.k]={u,d:0};mergedN++;n++;syncInL.push(syncLbl(c,m));continue}}}
       if(keepNewer&&mine&&mine.u>r.u)continue;
       if(c==='_settings'){if(r.d)continue;const o=await sOpen(r.x);syncInL.push(syncLbl(c));const keep={};SYNC_LOCAL.forEach(k=>{if(k in S.settings)keep[k]=S.settings[k]});S.settings={...o,...keep,_u:r.u};dirtyC.add('settings');n++;continue}
       if(c==='photos'){if(r.d){if(S.photos.some(p=>p.id===id)){S.photos=S.photos.filter(p=>p.id!==id);markDel('photos',id);try{if(PDB.ok)await PDB.del(id)}catch(e){}n++}continue}
         const m=await sOpen(r.x);if(!S.photos.some(p=>p.id===id)){S.photos.push(m);markR('photos',id);syncGet.push(m);n++;syncInL.push(syncLbl(c))}syncPh[id]=1;continue}
       if(!COLS.includes(c))continue;
       if(r.d){const was=byId(c,id);if(was){S[c]=S[c].filter(x=>x.id!==id);markDel(c,id);n++;syncInL.push(syncLbl(c,was,1))}continue}
-      const o=await sOpen(r.x);o.id=id;o.updated=r.u;syncInL.push(syncLbl(c,o));const a=S[c],j=a.findIndex(x=>x.id===id);j>=0?a[j]=o:a.push(o);markR(c,id);n++}
+      const o=await sOpen(r.x);o.id=id;o.updated=r.u;syncInL.push(syncLbl(c,o));const a=S[c],j=a.findIndex(x=>x.id===id);if(j>=0){wasNote(c,a[j]);a[j]=o}else a.push(o);markR(c,id);n++}
     catch(e){/* one damaged record mustn't stop the rest */bad++}}}
   finally{syncApplying=false}
   if(bad)noteErr(`Sync: ${bad} record${bad===1?'':'s'} couldn’t be read and ${bad===1?'was':'were'} skipped`,'sync',1);
@@ -1612,17 +1657,33 @@ function field(f,v){
 function readForm(fields){const o={};fields.forEach(f=>{if(f.t==='html')return;const el=$('#dform [name="'+f.k+'"]');if(!el)return;o[f.k]=f.t==='check'?el.checked:f.t==='number'?(el.value===''?'':num(el.value)):el.value.trim()});return o}
 
 /* ---- long lists: render in pages ---- */
-let LIM={};const capRows=(id,rows)=>rows.slice(0,LIM[id]||120);
-const moreBtn=(id,rows)=>{const n=LIM[id]||120;return rows.length>n?`<button type="button" class="more" data-more="${id}">Show ${Math.min(200,rows.length-n)} more <span>${rows.length-n} not shown</span></button>`:''};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-more]');if(!b)return;e.stopPropagation();LIM[b.dataset.more]=(LIM[b.dataset.more]||120)+200;render()},true);
+let LIM={};const LIM0={ledList:20},limOf=id=>LIM[id]||LIM0[id]||120,limAdd=id=>LIM0[id]?80:200;const capRows=(id,rows)=>rows.slice(0,limOf(id));
+const moreBtn=(id,rows)=>{const n=limOf(id);return rows.length>n?`<button type="button" class="more" data-more="${id}">Show ${Math.min(limAdd(id),rows.length-n)} more <span>${rows.length-n} not shown</span></button>`:''};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-more]');if(!b)return;e.stopPropagation();const id=b.dataset.more;LIM[id]=limOf(id)+limAdd(id);render()},true);
+/* ---- More details: a field with m (or m(type) true) starts under More details unless it's already filled in ---- */
+const fmOpen=new Set(),fmHead=f=>f.t==='html'&&/class="fgh"/.test(f.html),fmMore=(f,kd)=>typeof f.m==='function'?f.m(kd):!!f.m;
+const fmFull=(f,v)=>{if(v==null||v===''||f.t==='html'||f.t==='check')return false;if(f.t==='number')return num(v)!==0;if(f.t==='select'){const o=(typeof f.opts==='function'?f.opts():f.opts)[0];return String(v)!==String(f.def??(Array.isArray(o)?o[0]:o))}return true};
+function formHTML(fields,rec){const H=f=>field(f,rec?.[f.k]);if(!fields.some(f=>f.m))return`<div class="form">${fields.map(H).join('')}</div>`;
+  const kd=rec?.kind||fields.find(f=>f.k==='kind')?.opts?.[0]||'',more=f=>fmMore(f,kd)&&!fmFull(f,rec?.[f.k]);let hd='';const ex=[];
+  fields.forEach(f=>{if(fmHead(f)){hd=H(f);return}if(more(f)){ex.push(hd+H(f));hd=''}});
+  return`<div class="form">${fields.filter(f=>!fmHead(f)&&!more(f)).map(H).join('')}<button type="button" class="fmb" id="fmBtn" aria-expanded="false" aria-controls="fmBox"><span><b>More details</b><small></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div><div class="form" id="fmBox" hidden>${ex.join('')}</div>`}
+function fmBind(fields,key){const b=$('#fmBtn'),box=$('#fmBox');if(!b)return;const main=b.parentElement,inp=k=>$('#dform [name="'+k+'"]'),lab=k=>inp(k)?.closest('label'),kd=inp('kind');
+  const sum=()=>{const n=[...box.querySelectorAll('label')].filter(l=>l.style.display!=='none').map(l=>(l.querySelector('.lt')?.firstChild?.textContent||l.textContent).trim());b.hidden=!n.length;
+    b.querySelector('small').textContent=n.length>5?`${n.slice(0,4).join(', ')} and ${n.length-4} more`:n.join(', ')};
+  const set=on=>{box.hidden=!on;b.setAttribute('aria-expanded',on)};
+  b.onclick=()=>{const on=box.hidden;set(on);on?fmOpen.add(key):fmOpen.delete(key)};
+  kd?.addEventListener('change',()=>{fields.forEach((f,i)=>{if(typeof f.m!=='function')return;const l=lab(f.k);if(!l)return;const more=f.m(kd.value)&&!fmFull(f,inp(f.k).value),to=more?box:main;if(l.parentElement===to)return;
+      const nx=fields.slice(i+1).map(g=>lab(g.k)).find(x=>x&&x.parentElement===to);nx?nx.before(l):more?box.append(l):b.before(l)});sum()});
+  $('#dform').addEventListener('change',()=>{if(b.isConnected)sum()});set(fmOpen.has(key));sum();setTimeout(sum,0)}
 function editor({title,fields,rec,save,onDel,extra='',another}){
-  openDlg(title,`<div class="form">${fields.map(f=>field(f,rec?.[f.k])).join('')}</div>${extra}`,
+  openDlg(title,formHTML(fields,rec)+extra,
     `${onDel?'<button type="button" class="danger" id="dDel">Delete</button>':''}<span class="sp"></span>${another?'<button type="button" id="dAnother">Save &amp; add another</button>':''}<button type="submit" class="pri" id="dSave">Save</button>`);
   const go=async more=>{const o=readForm(fields);const miss=fields.find(f=>f.req&&(o[f.k]===''||o[f.k]==null));if(miss){toast('Please fill in '+miss.l.toLowerCase());$('#dform [name="'+miss.k+'"]')?.focus();return}
     $('#dSave').disabled=true;try{const r=await save(o);if(r===false){$('#dSave').disabled=false;return}if(more)another();else if(dlg.open&&$('#dTitle').textContent===title)dlg.close();toast('Saved')}catch(e){if(!/locked/.test(e?.message||''))console.error(e);toast('Couldn’t save: '+(e.message||e));$('#dSave').disabled=false}};
   $('#dform').onsubmit=e=>{e.preventDefault();go(false)};
   if(another)$('#dAnother').onclick=()=>go(true);
   if(onDel)$('#dDel').onclick=()=>{dlg.close();onDel()};
+  fmBind(fields,rec?.cat||title);
 }
 function custName(id){return byId('customers',id)?.name||''}
 async function resolveCust(name){name=(name||'').trim();if(!name)return'';const c=S.customers.find(x=>x.name.toLowerCase()===name.toLowerCase());if(c)return c.id;const id=uid();await put('customers',{id,name,since:today()});return id}
@@ -1679,7 +1740,9 @@ const ICON={home:'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',stoc
 Object.assign(ICON,{book:'M4 4h6a3 3 0 0 1 2 1 3 3 0 0 1 2-1h6v15h-6a2 2 0 0 0-2 2 2 2 0 0 0-2-2H4zM12 5v16',tax:'M6 3h9l4 4v14H6zM14 3v5h5M9 12h6M9 16h6M9 8h2',star:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',cal:'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5M8 14h2M12 14h2M16 14h2M8 17h2M12 17h2',pen:'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3',equip:'M15 4a5 5 0 0 0-4.6 6.9L3 18.3 5.7 21l7.4-7.4A5 5 0 0 0 20 9l-3 1-2-2 1-3z',ring:'M12 9a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM9 3h6l-3 6z',metal:'M3 18h18l-2-5H5zM6 13l1.5-4h9l1.5 4',market:'M3 9l2-5h14l2 5M3 9h18v1a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM5 12v8h14v-8'});
 const WS={lap:{l:'Lapidary',s:'Lapidary',items:[['lap','Overview','home'],['lap-stock','Rough','designs'],['lap-equip','Equipment','equip'],['lap-designs','Designs','pen'],['lap-jobs','Cutting jobs','jobs'],['lap-suppliers','Suppliers','customers'],['lap-tools','Tools','tools']]},
   silver:{l:'Silversmithing',s:'Silver',items:[['silver','Overview','home'],['silver-stock','Jewellery','ring'],['silver-metal','Metals & findings','metal'],['silver-equip','Equipment','equip'],['silver-designs','Designs','pen'],['silver-jobs','Commissions & repairs','jobs'],['silver-suppliers','Suppliers','customers'],['silver-tools','Tools','tools']]},
-  biz:{l:'Business',s:'Business',items:[['home','Overview','home'],['sales','Sales','sales'],['market','Market mode','market'],['calendar','Calendar','cal'],['jobs','Jobs & approvals','jobs'],['customers','Contacts','customers'],['money','Money','money'],['wishlist','Wish list','star'],['taxtime','Tax time','tax'],['tools','Tools','tools'],['book','Guide book','book']]}};
+  biz:{l:'Business',s:'Business',items:[['home','Overview','home'],['sales','Sales','sales'],['market','Market mode','market'],['calendar','Calendar','cal'],['jobs','Jobs & approvals','jobs'],['customers','Contacts','customers'],['money','Money','money'],['wishlist','Wish list','star'],['tools','Tools','tools']]}};
+/* screens without a line of their own in the menu: [name, the line to light up] */
+const NAVX={taxtime:['Tax time','money'],book:['Guide book','']};
 const RT={lap:['lap','lap'],'lap-stock':['lap','stock','stone'],'lap-equip':['lap','stock','equip'],'lap-designs':['lap','designs'],'lap-jobs':['lap','jobs'],'lap-tools':['lap','tools'],'lap-suppliers':['lap','guide'],
   silver:['silver','silver'],'silver-stock':['silver','stock','jewel'],'silver-metal':['silver','stock','metal'],'silver-equip':['silver','stock','equip'],'silver-designs':['silver','designs'],'silver-jobs':['silver','jobs'],'silver-tools':['silver','tools'],'silver-suppliers':['silver','guide'],'silver-stones':['silver','stock','stone'],
   home:['biz','home'],book:['biz','book'],sales:['biz','sales'],market:['biz','market'],calendar:['biz','calendar'],jobs:['biz','jobs'],customers:['biz','customers'],money:['biz','money'],wishlist:['biz','wishlist'],taxtime:['biz','taxtime'],tools:['biz','tools']};
@@ -1689,14 +1752,25 @@ const areaFor=(x,w)=>!x.area||x.area==='Both'||x.area===(w==='silver'?'Silversmi
 const lapScope=x=>x.cat==='stone'||(x.cat==='equip'&&areaFor(x,'lap')),silverScope=x=>['jewel','metal'].includes(x.cat)||(x.cat==='equip'&&areaFor(x,'silver'));
 const wsScope=()=>ws==='lap'?lapScope:ws==='silver'?silverScope:()=>true;
 const jobIn=(j,w)=>w==='biz'||(w==='lap'?(!j.type||j.type==='Stone cutting'||j.type==='Other'):(SILVT.includes(j.type)||j.type==='Other'));
-function drawNav(h){{const it=navItems().find(i=>i[0]===h);const cr=$('#crumb');if(cr)cr.innerHTML=`<span>${WS[ws].l}</span>${it&&it[1]!=='Overview'?`<i>/</i><b>${esc(it[1])}</b>`:'<i>/</i><b>Overview</b>'}`}$('#wsSeg').innerHTML=Object.entries(WS).filter(([k])=>!(k==='lap'&&noLap())).map(([k,v])=>`<a href="#${v.items[0][0]}" class="${k===ws?'on':''}">${v.s}</a>`).join('');$('#wsHead').textContent=WS[ws].l;
-  $('#tabs').innerHTML=navItems().map(([k,l,ic])=>`<a href="#${k}" class="${k===h?'on':''}"><svg class="i" viewBox="0 0 24 24"><path d="${ICON[ic]}"/></svg>${esc(l)}</a>`).join('')}
+function drawNav(h0){const h=NAVX[h0]?NAVX[h0][1]:h0;{const it=NAVX[h0]?[h0,NAVX[h0][0]]:navItems().find(i=>i[0]===h);const cr=$('#crumb');if(cr)cr.innerHTML=`<span>${WS[ws].l}</span>${it&&it[1]!=='Overview'?`<i>/</i><b>${esc(it[1])}</b>`:'<i>/</i><b>Overview</b>'}`}$('#wsSeg').innerHTML=Object.entries(WS).filter(([k])=>!(k==='lap'&&noLap())).map(([k,v])=>`<a href="#${v.items[0][0]}" class="${k===ws?'on':''}">${v.s}</a>`).join('');$('#wsHead').textContent=WS[ws].l;
+  $('#tabs').innerHTML=`<button type="button" class="mnb" id="menuBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menu</button>`+navItems().map(([k,l,ic])=>`<a href="#${k}" class="${k===h?'on':''}"><svg class="i" viewBox="0 0 24 24"><path d="${ICON[ic]}"/></svg>${esc(l)}</a>`).join('')}
 function route(){if(dlg.open&&!route.keep)dlg.close();route.keep=false;if(typeof selMode!=='undefined'&&selMode)setSel(false);LIM={};let h=(location.hash||'#home').slice(1);h={stock:'lap-stock',designs:'lap-designs'}[h]||h;if(!RT[h])h='home';
   if(noLap()&&RT[h][0]==='lap'){h=LAP2SIL[h]||'silver';history.replaceState(null,'','#'+h)}const r=RT[h];ws=r[0];tab=r[1];if(r[2])stockCat=r[2];
   $$('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+tab));$('.topbar').classList.toggle('mkoff',tab==='market');mkOpen(false);alMore={};drawNav(h);
-  document.title=(navItems().find(i=>i[0]===h)||['','Overview'])[1]+' · '+appName();render();if(tab==='tools'){toolScope();calc()}window.scrollTo(0,0);
-  if(innerWidth<900)$('#tabs a.on')?.scrollIntoView({block:'nearest',inline:'nearest'})}
+  document.title=(NAVX[h]?.[0]||(navItems().find(i=>i[0]===h)||['','Overview'])[1])+' · '+appName();render();if(tab==='tools'){toolScope();calc()}window.scrollTo(0,0);
+  if(innerWidth<900){const n=$('#tabs'),a=$('#tabs a.on');if(a)n.scrollLeft=Math.max(0,a.offsetLeft-($('#menuBtn')?.offsetWidth||0)-14)}}
 addEventListener('hashchange',route);
+/* ---- Menu (phones): every screen, grouped by side, the side you're on first ---- */
+function openMenu(){const cur=(location.hash||'#home').slice(1),at=NAVX[cur]?NAVX[cur][1]:cur,keep=ws,g=['biz','silver','lap'].filter(k=>!(k==='lap'&&noLap())).sort((a,b)=>(b===keep)-(a===keep));
+  const html=g.map(k=>{ws=k;const it=navItems();return`<div class="mng"><h3>${WS[k].l}</h3><div class="mnl">${it.map(([h,l,ic])=>`<a href="#${h}"${h===at?' class="on" aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[ic]}"/></svg>${esc(l)}</a>`).join('')}</div></div>`}).join('');ws=keep;
+  openDlg('Menu',html+`<button type="button" class="mnset" id="mnSet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h9M18 7h1M5 17h1M10 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Settings</button>`,'');
+  $$('#dBody .mnl a').forEach(a=>a.onclick=()=>dlg.close());$('#mnSet').onclick=()=>openSettings()}
+$('#tabs').addEventListener('click',e=>{if(e.target.closest('#menuBtn'))openMenu()});
+/* ---- More buttons ---- */
+const moreShut=b=>$$('.moreb[aria-expanded=true]').forEach(x=>{if(x===b)return;x.setAttribute('aria-expanded','false');x.nextElementSibling.hidden=true});
+document.addEventListener('click',e=>{const b=e.target.closest('.moreb');moreShut(b);if(!b)return;const m=b.nextElementSibling,on=m.hidden;m.hidden=!on;b.setAttribute('aria-expanded',on);if(!on)return;
+  m.style.left='auto';m.style.right='0';const r=m.getBoundingClientRect();if(r.left<8){m.style.right='auto';m.style.left=Math.max(0,8-b.getBoundingClientRect().left)+'px'}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')moreShut()});
 
 /* ================= OVERVIEW ================= */
 function spendOf(rows){return rows.filter(x=>x.type==='out').reduce((a,x)=>a+num(x.amount)-(S.settings.gstReg?num(x.gstAmt):0),0)}
@@ -1718,7 +1792,7 @@ function alerts(){const A=[],t=today(),soon=addDays(t,7);
   S.jobs.filter(j=>j.kind!=='appr'&&!['Ready','Collected','Cancelled'].includes(j.status)&&j.due).forEach(j=>{if(j.due<t)A.push(['bad',`Job <b>${esc(j.title)}</b> was due ${fmtD(j.due)}`,'Open',()=>jobView(j)]);else if(j.due<=soon)A.push(['warn',`Job <b>${esc(j.title)}</b> due ${fmtD(j.due)}`,'Open',()=>jobView(j)])});
   S.jobs.filter(j=>j.kind==='appr'&&j.status==='Out'&&j.due&&j.due<=t).forEach(j=>A.push(['bad',`Approval with <b>${esc(custName(j.customer)||j.who||'customer')}</b> due back ${fmtD(j.due)}`,'Open',()=>apprView(j)]));
   {const m=new Map();conOut().filter(k=>daysOut(k)>90).forEach(k=>m.set(k.shop,(m.get(k.shop)||0)+1));m.forEach((n,id)=>{const c=byId('customers',id);if(c)A.push(['warn',`<b>${n}</b> piece${n>1?'s have':' has'} been at <b>${esc(c.name)}</b> over 90 days`,'Check',()=>conShop(c)])})}
-  if(!db&&!idbMode&&savedLen*2>7e6)A.push(['warn',`Your records are using <b>${(savedLen*2/1048576).toFixed(1)} MB</b> of about 10 MB this app can store. Make a backup, then clear old bank statement lines in Tax time.`,'Settings',()=>openSettings()]);
+  if(!db&&!idbMode&&savedLen*2>7e6)A.push(['warn',`Your records are using <b>${(savedLen*2/1048576).toFixed(1)} MB</b> of about 10 MB this app can store. Make a backup, then clear old bank statement lines in Tax time.`,'Settings',()=>openSettings('setBack')]);
   const od=S.sales.filter(s=>!s.paid&&s.due&&s.due<t);if(od.length)A.push(['bad',`<b>${od.length}</b> invoice${od.length>1?'s are':' is'} overdue · ${money(od.reduce((a,s)=>a+saleCalc(s).due,0))}`,'Remind',()=>od.length===1?receiptMsg(od[0]):(location.hash='sales',setTimeout(()=>{$('#salesPeriod').value='all';$('#salesQ').value='unpaid';renderSales()},50))]);
   const unpaid=S.sales.filter(s=>!s.paid&&!(s.due&&s.due<t));if(unpaid.length)A.push(['warn',`<b>${unpaid.length}</b> unpaid invoice${unpaid.length>1?'s':''} · ${money(unpaid.reduce((a,s)=>a+saleCalc(s).due,0))}`,'View',()=>{location.hash='sales';$('#salesPeriod').value='all';$('#salesQ').value='unpaid';renderSales()}]);
   S.stock.filter(x=>x.cat==='equip'&&num(x.svcDays)>0).forEach(x=>{const nx=addDays(x.svcLast||x.date||t,num(x.svcDays));if(nx<=soon)A.push([nx<t?'bad':'warn',`Service <b>${esc(x.name)}</b> ${nx<t?'overdue':'due'} ${fmtD(nx)}`,'Open',()=>stockView(x)])});
@@ -1731,7 +1805,7 @@ function alerts(){const A=[],t=today(),soon=addDays(t,7);
   const lb=S.settings.lastBackup,bd=S.settings.backupDays??30;if(bd&&(!lb||Date.now()-lb>bd*864e5))A.push(['mut',lb?`Last backup ${fmtD(iso(new Date(lb)))}`:'No backup saved yet','Back up',()=>backupToDrive()]);
   return A}
 function renderHome(){
-  {const st=S.settings,steps=[['Add your business details','for invoices and labels',!!st.name,()=>openSettings()],['Add your first stock','a stone, a piece of jewellery or some metal',S.stock.length>0,()=>stockEdit(null,noLap()?'jewel':'stone')],['Save a design','a cab, faceting or jewellery design',S.designs.length>0,()=>desEdit(null,noLap()?{type:'jewel'}:undefined)],['Record a sale','or ring one up in Market mode',S.sales.length>0,()=>saleEdit()],['Make a backup','keeps your records safe',!!st.lastBackup,()=>openSettings()]],done=steps.filter(x=>x[2]).length;
+  {const st=S.settings,steps=[['Add your business details','for invoices and labels',!!st.name,()=>openSettings('setBiz')],['Add your first stock','a stone, a piece of jewellery or some metal',S.stock.length>0,()=>stockEdit(null,noLap()?'jewel':'stone')],['Save a design','a cab, faceting or jewellery design',S.designs.length>0,()=>desEdit(null,noLap()?{type:'jewel'}:undefined)],['Record a sale','or ring one up in Market mode',S.sales.length>0,()=>saleEdit()],['Make a backup','keeps your records safe',!!st.lastBackup,()=>openSettings()]],done=steps.filter(x=>x[2]).length;
    gsFns=steps.map(x=>x[3]);const demo=COLS.some(c=>S[c].some(x=>x.demo)),empty=!S.stock.length&&!S.sales.length;$('#hSetup').innerHTML=(demo?`<div class="card demo"><button type="button" class="cardx" id="demoX" aria-label="Remove sample data" title="Remove sample data">×</button><span><b>You’re exploring sample data.</b> Try anything: sell, edit, refund. Remove it when you’re ready to start for real.</span><button type="button" class="pri" id="demoOff">Remove sample data</button></div>`:'')+(empty&&!demo&&st.demoOffer!==false?`<div class="card demo"><button type="button" class="cardx" id="demoOfferX" aria-label="Hide this" title="Hide this">×</button><span><b>New here?</b> Fill the app with a small pretend business so you can see how everything works. You can remove it with one tap.</span><button type="button" class="pri" id="demoOn">Explore with sample data</button></div>`:'')+(st.gsHide||done===steps.length?'':`<div class="card gs"><div class="head" style="margin:0 0 8px"><h3 style="margin:0">Getting started <span class="note">${done} of ${steps.length} done</span></h3><button type="button" class="sm ghost" id="gsHide">Hide</button></div><div class="gsbar"><i style="width:${done/steps.length*100}%"></i></div><div class="gslist">${steps.map((x,i)=>`<button type="button" class="gsi ${x[2]?'done':''}" data-gs="${i}"><span class="gsck">${x[2]?'✓':i+1}</span><span><b>${x[0]}</b><small>${x[1]}</small></span></button>`).join('')}</div></div>`);
    if($('#gsHide'))$('#gsHide').onclick=()=>putSettings({gsHide:true});if($('#demoOn'))$('#demoOn').onclick=loadSample;if($('#demoOff'))$('#demoOff').onclick=clearSample;if($('#demoX'))$('#demoX').onclick=clearSample;if($('#demoOfferX'))$('#demoOfferX').onclick=()=>{putSettings({demoOffer:false});toast('Hidden. You can try sample data any time from Settings.')}}
   const r=periodRange('m0'),ms=S.sales.filter(s=>inP(s.date,r)).map(saleCalc);const rev=ms.reduce((a,c)=>a+c.net,0),pr=ms.reduce((a,c)=>a+c.profit,0);
@@ -1784,49 +1858,55 @@ function stockFields(cat,rec){
   {k:'_jh1',t:'html',full:1,html:'<h3 class="fgh">The piece</h3>'},
   {k:'kind',l:'Type of piece',t:'select',opts:KINDS.jewel},{k:'style',l:'Style',list:'jstyleDL',ph:'e.g. Studs, hoops, signet'},
   {k:'name',l:'Name',full:1,req:1,ph:'e.g. Boulder opal pendant, sterling bezel',hintHTML:'<button type="button" class="linkbtn" id="nameSug">Suggest a name</button>'},
-  {k:'coll',l:'Collection',ph:'e.g. Coastal, Bush walk',list:'collDL'},{k:'finish',l:'Finish',t:'select',opts:[['','—'],...JFIN.map(m=>[m,m])]},
+  {k:'coll',l:'Collection',m:1,ph:'e.g. Coastal, Bush walk',list:'collDL'},{k:'finish',l:'Finish',m:1,t:'select',opts:[['','—'],...JFIN.map(m=>[m,m])]},
   {k:'_jh2',t:'html',full:1,html:'<h3 class="fgh">Metal and enamel</h3>'},
-  {k:'material',l:'Metal',t:'select',opts:metalNames},{k:'metal2',l:'Second metal',t:'select',opts:[['','None'],...metalNames.map(m=>[m,m])],hint:'(mixed metals)'},
-  {k:'stamp',l:'Stamp',ph:'e.g. 925'},{k:'enamel',l:'Enamel',t:'select',opts:JENAMEL,help:'enamel'},{k:'enCol',l:'Enamel colours',ph:'e.g. Turquoise and white',full:1},
+  {k:'material',l:'Metal',t:'select',opts:metalNames},{k:'metal2',l:'Second metal',m:1,t:'select',opts:[['','None'],...metalNames.map(m=>[m,m])],hint:'(mixed metals)'},
+  {k:'stamp',l:'Stamp',m:1,ph:'e.g. 925'},{k:'enamel',l:'Enamel',t:'select',opts:JENAMEL,help:'enamel'},{k:'enCol',l:'Enamel colours',ph:'e.g. Turquoise and white',full:1},
   {k:'_jh3',t:'html',full:1,html:'<h3 class="fgh">Shape and size</h3>'},
-  {k:'shape',l:'Shape',t:'select',opts:[['','—'],...JSHAPE.map(m=>[m,m])]},{k:'setting',l:'Stone setting',t:'select',opts:[['','—'],...JSET.map(m=>[m,m])]},
-  {k:'size',l:'Ring size / length',ph:'e.g. N½, or 45 cm chain'},{k:'dims',l:'Size (mm)',ph:'e.g. 30 × 18'},{k:'weight',l:'Weight (g)',t:'number'},
+  {k:'shape',l:'Shape',m:1,t:'select',opts:[['','—'],...JSHAPE.map(m=>[m,m])]},{k:'setting',l:'Stone setting',m:1,t:'select',opts:[['','—'],...JSET.map(m=>[m,m])]},
+  {k:'size',l:'Ring size / length',m:1,ph:'e.g. N½, or 45 cm chain'},{k:'dims',l:'Size (mm)',m:1,ph:'e.g. 30 × 18'},{k:'weight',l:'Weight (g)',m:1,t:'number'},
   {k:'_jh4',t:'html',full:1,html:'<h3 class="fgh">Stock and price</h3>'},
-  {k:'qty',l:'Quantity',t:'number',def:1},{k:'unit',l:'Unit',t:'select',opts:['pcs','pairs','sets']},
+  {k:'qty',l:'Quantity',t:'number',def:1,hintHTML:'<small id="qtyU"></small>'},{k:'unit',l:'Unit',m:1,t:'select',opts:['pcs','pairs','sets']},
   {k:'price',l:'Asking price (each)',t:'number'},{k:'cost',l:'Cost per piece',t:'number',hint:'(worked out for you)'},
-  {k:'other',l:'Other costs',t:'number',hint:'(casting, plating, box)'},{k:'labour',l:'Labour hours',t:'number',hint:'(filled in from your time log)'},
+  {k:'other',l:'Other costs',m:1,t:'number',hint:'(casting, plating, box)'},{k:'labour',l:'Labour hours',t:'number',hint:'(filled in from your time log)'},
   {k:'_jh5',t:'html',full:1,html:'<h3 class="fgh">Making</h3>'},
-  {k:'design',l:'Made from design',t:'select',opts:()=>[['','—'],...S.designs.filter(d=>d.type==='jewel').map(d=>[d.id,d.name])]},
-  {k:'loc',l:'Storage location'},{k:'date',l:'Date made',t:'date',def:today()},
+  {k:'design',l:'Made from design',m:1,t:'select',opts:()=>[['','—'],...S.designs.filter(d=>d.type==='jewel').map(d=>[d.id,d.name])]},
+  {k:'loc',l:'Storage location',m:1},{k:'date',l:'Date made',m:1,t:'date',def:today()},
   {k:'autoCost',l:'Work out cost from materials used, other costs and labour',t:'check',def:true,full:1},
-  {k:'notes',l:'Notes',t:'area',full:1}];
+  {k:'notes',l:'Notes',m:1,t:'area',full:1}];
   if(cat==='metal')return[
   {k:'name',l:'Name',full:1,req:1,ph:'e.g. Sterling bezel wire 4 × 0.3 mm'},
   {k:'kind',l:'Type',t:'select',opts:KINDS.metal},{k:'material',l:'Metal',t:'select',opts:metalNames},
   {k:'size',l:'Size / gauge',ph:'e.g. 0.8 mm sheet, 18 ga round'},
   {k:'qty',l:'Quantity',t:'number',def:1},{k:'unit',l:'Unit',t:'select',opts:['g','cm','m','pcs','pairs']},
-  {k:'cost',l:'Cost per unit',t:'number'},{k:'min',l:'Warn when below',t:'number',hint:'(optional)'},
-  {k:'loc',l:'Storage location'},{k:'supplier',l:'Supplier',list:'supDL'},{k:'date',l:'Date bought',t:'date',def:today()},
-  {k:'notes',l:'Notes',t:'area',full:1}];
-  const st=cat==='stone';return[
+  {k:'cost',l:'Cost per unit',t:'number'},{k:'min',l:'Warn when below',m:1,t:'number',hint:'(optional)'},
+  {k:'loc',l:'Storage location',m:1},{k:'supplier',l:'Supplier',list:'supDL'},{k:'date',l:'Date bought',t:'date',def:today()},
+  {k:'notes',l:'Notes',m:1,t:'area',full:1}];
+  /* stones: what a finished stone needs (price, natural or not, treatment, what it was cut from) shows for finished stones, and moves under More details for rough */
+  const st=cat==='stone',fin=k=>!FIN.includes(k),cons=k=>!['Consumable','Polish / compound'].includes(k),opal={k:'opal',l:'Opal type',t:'select',opts:[['','Not opal'],['Solid','Solid'],['Doublet','Doublet'],['Triplet','Triplet']]};return[
   {k:'name',l:'Name',full:1,req:1,ph:st?'e.g. Boulder opal rough, Winton':'e.g. 1200 grit diamond lap'},
   {k:'kind',l:'Type',t:'select',opts:KINDS[cat]},
-  {k:'material',l:st?'Material / species':'Brand / model',ph:st?'e.g. Opal':''},
-  {k:'qty',l:'Quantity',t:'number',def:1},{k:'unit',l:'Unit',t:'select',opts:st?['ct','g','kg','pcs']:['pcs','sets','ml','g','kg']},
+  {k:'material',l:st?'Material / species':'Brand / model',ph:st?'e.g. Opal':''},...(st?[opal]:[]),
+  {k:'qty',l:'Quantity',t:'number',def:1},{k:'unit',l:'Unit',m:!st,t:'select',opts:st?['ct','g','kg','pcs']:['pcs','sets','ml','g','kg']},
   {k:'cost',l:'Cost per unit',t:'number',hint:st?'(worked out for you if cut from your rough)':''},
-  ...(st?[{k:'price',l:'Asking price (each)',t:'number',hint:'(optional)'}]:[]),
-  {k:'min',l:'Warn when below',t:'number',hint:'(optional)'},
-  {k:'origin',l:st?'Origin / locality':'Serial no. / condition'},
-  ...(st?[{k:'cert',l:'Certificate / report no.'},{k:'dims',l:'Size (mm)',ph:'e.g. 10 × 8'},{k:'shape',l:'Shape',t:'select',opts:[['','—'],...JSHAPE.map(m=>[m,m])]},{k:'design',l:'Cut to design',t:'select',opts:()=>[['','—'],...S.designs.filter(d=>d.type!=='jewel').map(d=>[d.id,d.name])]},{k:'nature',l:'Natural or synthetic',t:'select',opts:NATURE},{k:'treat',l:'Treatment',t:'select',opts:TREAT,hint:'(printed on invoices and labels)'},{k:'opal',l:'Opal type',t:'select',opts:[['','Not opal'],['Solid','Solid'],['Doublet','Doublet'],['Triplet','Triplet']]}]:[]),
-  {k:'loc',l:'Storage location',ph:'e.g. Drawer 3'},{k:'supplier',l:'Supplier',list:'supDL'},{k:'date',l:'Date bought / made',t:'date',def:today()},
-  ...(st?[{k:'from',l:'Cut from',t:'select',opts:()=>roughOpts(rec?.id),full:1},{k:'used',l:'Rough used',t:'number',hintHTML:'<small id="usedU">(same unit as that rough)</small>'},{k:'labour',l:'Labour hours',t:'number',hint:'(filled in from your time log)'},{k:'autoCost',l:'Work out cost per unit from the rough used and labour',t:'check',def:true,full:1}]
-     :[{k:'area',l:'Used for',t:'select',opts:['Lapidary','Silversmithing','Both'],def:ws==='silver'?'Silversmithing':'Lapidary'},{k:'life',l:'Useful life (years)',t:'number',hint:'(for depreciation)'},{k:'svcDays',l:'Service every (days)',t:'number'},{k:'svcLast',l:'Last serviced',t:'date'},
-      {k:'disp',l:'Status',t:'select',opts:[['','In use'],['Sold','Sold'],['Scrapped','Scrapped or thrown out'],['Given away','Given away'],['Lost or stolen','Lost or stolen']],help:'disp'},{k:'dispDate',l:'Date it went',t:'date'},{k:'dispPrice',l:'Sold for',t:'number',hint:'(if sold)'}]),
-  {k:'notes',l:'Notes',t:'area',full:1}]}
+  ...(st?[{k:'price',l:'Asking price (each)',m:fin,t:'number',hint:'(optional)'}]:[]),
+  {k:'min',l:'Warn when below',m:st?1:cons,t:'number',hint:'(optional)'},
+  {k:'origin',l:st?'Origin / locality':'Serial no. / condition',m:1},
+  ...(st?[{k:'cert',l:'Certificate / report no.',m:1},{k:'dims',l:'Size (mm)',m:1,ph:'e.g. 10 × 8'},{k:'shape',l:'Shape',m:1,t:'select',opts:[['','—'],...JSHAPE.map(m=>[m,m])]},{k:'design',l:'Cut to design',m:1,t:'select',opts:()=>[['','—'],...S.designs.filter(d=>d.type!=='jewel').map(d=>[d.id,d.name])]},{k:'nature',l:'Natural or synthetic',m:fin,t:'select',opts:NATURE},{k:'treat',l:'Treatment',m:fin,t:'select',opts:TREAT,hint:'(printed on invoices and labels)'}]:[]),
+  {k:'loc',l:'Storage location',m:1,ph:'e.g. Drawer 3'},{k:'supplier',l:'Supplier',list:'supDL'},{k:'date',l:'Date bought / made',t:'date',def:today()},
+  ...(st?[{k:'from',l:'Cut from',m:fin,t:'select',opts:()=>roughOpts(rec?.id),full:1},{k:'used',l:'Rough used',m:k=>fin(k)&&!rec?.from,t:'number',hintHTML:'<small id="usedU">(same unit as that rough)</small>'},{k:'labour',l:'Labour hours',m:k=>fin(k)&&!rec?.from,t:'number',hint:'(filled in from your time log)'},{k:'autoCost',l:'Work out cost per unit from the rough used and labour',m:k=>fin(k)&&!rec?.from,t:'check',def:true,full:1}]
+     :[{k:'area',l:'Used for',t:'select',opts:['Lapidary','Silversmithing','Both'],def:ws==='silver'?'Silversmithing':'Lapidary'},{k:'life',l:'Useful life (years)',m:1,t:'number',hint:'(for depreciation)'},{k:'svcDays',l:'Service every (days)',m:1,t:'number'},{k:'svcLast',l:'Last serviced',m:1,t:'date'},
+      ...(!rec||rec._new?[]:[{k:'disp',l:'Status',t:'select',opts:[['','In use'],['Sold','Sold'],['Scrapped','Scrapped or thrown out'],['Given away','Given away'],['Lost or stolen','Lost or stolen']],help:'disp'},{k:'dispDate',l:'Date it went',t:'date'},{k:'dispPrice',l:'Sold for',t:'number'}])]),
+  {k:'notes',l:'Notes',m:1,t:'area',full:1}]}
+/* boxes that only matter sometimes: opal type for opal, when and for how much for equipment that's gone, pairs or sets beside the quantity */
+function stockFormTidy(){const F=k=>$('#dform [name='+k+']'),show=(k,on)=>{const l=F(k)?.closest('label');if(l)l.style.display=on?'':'none'};
+  const op=F('opal');if(op){const f=()=>show('opal',!!op.value||/opal/i.test(F('material').value+' '+F('name').value));f();['material','name'].forEach(k=>F(k).addEventListener('input',f))}
+  const dp=F('disp');if(dp){const f=()=>{show('dispDate',!!dp.value);show('dispPrice',dp.value==='Sold')};f();dp.addEventListener('change',()=>{if(dp.value&&!F('dispDate').value)F('dispDate').value=today();f()})}
+  const u=F('unit'),q=$('#qtyU');if(u&&q){const f=()=>q.textContent=u.value&&u.value!=='pcs'?`(${u.value})`:'';f();u.addEventListener('change',f);F('kind')?.addEventListener('change',()=>setTimeout(f,0))}}
 const compSrc=()=>S.stock.filter(x=>x.cat==='stone'||x.cat==='metal');
 function compOpts(sel){const g=(c,l)=>{const xs=compSrc().filter(x=>x.cat===c&&(num(x.qty)>0||x.id===sel)).sort((a,b)=>a.name.localeCompare(b.name));return xs.length?`<optgroup label="${l}">${xs.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(x.name)} (${fmtN(x.qty)} ${esc(x.unit||'')} left)</option>`).join('')}</optgroup>`:''};return `<option value="">Choose…</option>${g('stone','Stones')}${g('metal','Metals & findings')}`}
 function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;rec=rec||{...(preset||{}),id:uid(),_new:1,cat};
-  const jw=cat==='jewel',buyF=isNew&&!jw?[{k:'buy',l:'Record this purchase in Money (for tax)',t:'check',def:!preset?.from,full:1,help:'buy'},{k:'shipIn',l:'Postage / delivery',t:'number',ph:'0.00',help:'shipstock'},{k:'abn',l:'Supplier ABN',ph:'From the tax invoice',help:'abn'},{k:'pay',l:'Paid by',t:'select',opts:PAYM,help:'pay'},{k:'gstIn',l:'Price includes GST',t:'check',def:true,help:'gst'}]:[],fields=[...stockFields(cat,rec),...buyF];let comps=JSON.parse(JSON.stringify(rec.comps||[])),readComps=()=>{};
+  const jw=cat==='jewel',buyF=isNew&&!jw?[{k:'buy',l:'Record this purchase in Money (for tax)',t:'check',def:!preset?.from,full:1,help:'buy'},{k:'shipIn',l:'Postage / delivery',m:1,t:'number',ph:'0.00',help:'shipstock'},{k:'abn',l:'Supplier ABN',m:1,ph:'From the tax invoice',help:'abn'},{k:'pay',l:'Paid by',t:'select',opts:PAYM,help:'pay'},{k:'gstIn',l:'Price includes GST',t:'check',def:true,help:'gst'}]:[],fields=[...stockFields(cat,rec),...buyF];let comps=JSON.parse(JSON.stringify(rec.comps||[])),readComps=()=>{};
   const TT={stone:preset&&FIN.includes(preset.kind)?'Add stone':preset?.kind==='Rough'?'Add rough':'Add stone or rough',jewel:'Add jewellery piece',metal:'Add metal or findings',equip:'Add equipment or supply'};
   const compBlock=jw?`<h3 style="margin:18px 0 4px">Materials used</h3><p class="note" style="margin:0 0 6px">Stones, metal and findings from your stock. They come out of stock when you save.</p><div class="lines" id="comps"></div><button type="button" class="sm" id="addComp">+ Add material</button><div class="out" id="compTot"></div>`:'';
   editor({title:isNew?TT[cat]:'Edit '+rec.name,fields,rec,
@@ -1871,6 +1951,7 @@ function stockEdit(rec,cat,preset){cat=rec?.cat||cat||stockCat;const isNew=!rec;
       let n=parts.join(' ');n=n[0].toUpperCase()+n.slice(1);n+=metal?`, ${metal}${v('metal2')?' and '+v('metal2').replace(/ \d+$/,'').toLowerCase():''}`:'';if(v('enamel'))n+=`, ${v('enCol')?v('enCol').toLowerCase()+' ':''}enamel`;
       nm.value=n.replace(/\s+/g,' ');nm.focus();nm.dispatchEvent(new Event('input'))})}
   {const b=$('#dform [name=buy]'),fr=$('#dform [name=from]');if(b){const sh=()=>{const on=b.checked&&!fr?.value;b.closest('label').style.display=fr?.value?'none':'';['shipIn','abn','pay','gstIn'].forEach(k=>{const el=$('#dform [name='+k+']')?.closest('label');if(el)el.style.display=on?'':'none'})};sh();b.addEventListener('change',sh);fr?.addEventListener('change',sh)}}
+  stockFormTidy();
   {const fs=$('#dBody [name=from]');if(fs){const upd=()=>{const p=byId('stock',fs.value),u=$('#usedU');if(u)u.textContent=p?`(in ${p.unit||'the rough’s unit'} · ${fmtN(num(p.qty))} left)`:'(same unit as that rough)'};fs.addEventListener('change',upd);upd()}}
   const f=$('#dform [name=from]');if(f){const tog=()=>{const on=!!f.value;['used','labour','autoCost'].forEach(k=>{const el=$('#dform [name='+k+']')?.closest('label');if(el)el.style.display=on?'':'none'})};tog();f.onchange=tog}
   if(jw){const g=n=>$('#dform [name='+n+']');
@@ -2898,7 +2979,9 @@ function renderMoney(){$('#m-ledger').style.display=monMode==='ledger'?'':'none'
   else renderReports(r)}
 $('#ledList').onclick=e=>{const it=e.target.closest('.item');if(!it)return;if(it.dataset.src==='sale')saleView(byId('sales',it.dataset.id));else if(it.dataset.src==='event')eventEdit(byId('events',it.dataset.id));else if(it.dataset.src==='ord')orderEdit(it.dataset.id);else{const x=byId('ledger',it.dataset.id);if(x)ledEdit(x)}};
 $('#taxChk').onclick=e=>{const g=e.target.closest('[data-gap]');if(g){const r=periodRange($('#monPeriod').value);curGapRange=r;fixGap(firstGap(r,g.dataset.gap),g.dataset.gap);return}const it=e.target.closest('.item');if(!it)return;const x=byId('ledger',it.dataset.id);if(x)(x.grp?orderEdit(x.grp):ledEdit(x))};
-$('#monSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;monMode=b.dataset.v;$$('#monSeg button').forEach(x=>x.classList.toggle('on',x===b));renderMoney()};
+const monSet=v=>{monMode=v;$$('#monSeg button').forEach(x=>x.classList.toggle('on',x.dataset.v===v))};
+$('#monSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.v==='tax'){location.hash='taxtime';return}monSet(b.dataset.v);renderMoney()};
+$('#txSeg').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.v==='tax')return;monSet(b.dataset.v);location.hash='money'};
 $('#monPeriod').oninput=renderMoney;$('#addIn').onclick=()=>ledEdit(null,'in');$('#addOut').onclick=()=>ledEdit(null,'out');$('#addOrd').onclick=()=>orderEdit();
 function tbl(head,rows,empty){return rows.length?`<table><thead><tr>${head.map((h,i)=>`<th class="${i?'n':''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td class="${i?'n':''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`:`<p class="note">${empty}</p>`}
 function spark(pts){if(pts.length<2)return'';const mn=Math.min(...pts),mx=Math.max(...pts),W=120,H=32,sx=W/(pts.length-1),y=v=>mx===mn?H/2:H-3-(v-mn)/(mx-mn)*(H-6);return `<svg class="spark" viewBox="0 0 ${W} ${H}"><polyline fill="none" stroke="currentColor" stroke-width="2" points="${pts.map((v,i)=>`${i*sx},${y(v)}`).join(' ')}"/></svg>`}
@@ -3051,20 +3134,34 @@ $('#impBtn').onclick=()=>{openDlg('Import stock from a spreadsheet',`<p>Save you
   $('#impGo').onclick=async()=>{$('#impGo').disabled=true;let n=0;for(const r of rows){const sku=nextSku();await put('stock',{...r,id:uid(),sku,log:[{d:today(),q:r.qty,w:'Imported'}]});n++}dlg.close();toast(`Imported ${n} item${n>1?'s':''}`)}};
 
 /* ================= SETTINGS ================= */
-function openSettings(){const H=(id,t)=>({k:'_'+id,t:'html',full:1,html:`<h3 class="seth" id="${id}">${t}</h3>`});const f=[{k:'_prefs',t:'html',full:1,html:prefsHTML()},H('setBiz','Business details'),{k:'_logo',t:'html',full:1,html:'<div class="logoset" id="logoSet"></div>'},{k:'name',l:'Business name',full:1,ph:'e.g. Opal & Silver Studio'},{k:'appName',l:'App name',full:1,ph:'Workshop',help:'appname'},{k:'abn',l:'ABN'},{k:'phone',l:'Phone'},{k:'email',l:'Email',full:1},{k:'addr',l:'Address',t:'area',full:1},
+const SETL=[['Your business',[['setBiz','Business details','Name, logo, ABN and contact details','M4 10l1.5-5h13L20 10M4 10v10h16V10M4 10h16M10 20v-5h4v5'],['setTax','Tax & pricing','GST, hourly rate, markups, payment terms','M7 17L17 7M7.5 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM16.5 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z'],['setFees','Fees & metals','Card fee, silver and gold prices','M5 8a7 3 0 1 0 14 0 7 3 0 1 0-14 0zM5 8v8c0 1.7 3 3 7 3s7-1.3 7-3V8M5 12c0 1.7 3 3 7 3s7-1.3 7-3'],['setSq','Square','Card payments in Market mode','M3 6h18v12H3zM3 10h18M7 15h4'],['setInv','Invoices & labels','Payment details, footer, SKU prefix, sales channels','M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6']]],
+  ['This app',[['setFeat','Features','Lapidary, sales buddy, goal, start screen, sample data','M5 7h9M18 7h1M5 17h1M10 17h9M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],['setLook','Appearance','Colours, light or dark, text size','M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2-.6-1.300.2-2.500 1.500-2.500H18a3 3 0 0 0 3-3c0-6-4-10.500-9-10.500zM7.500 11.500v.1M11 7.500v.1M16 9v.1'],['setLock','App lock','Ask for a PIN or fingerprint','M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'],['setSync','Sync with your other devices','Keep your phones and computer the same','M4 12a8 8 0 0 1 14-5l2 2M20 5v4h-4M20 12a8 8 0 0 1-14 5l-2-2M4 19v-4h4']]],
+  ['Your records',[['setBack','Backup','Save a copy, or restore one','M12 4v11M8 11l4 4 4-4M5 19h14'],['setUndo','Undo','Put back deleted or changed records','M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2']]],
+  ['Help',[['setGuide','Guide book','How everything in the app works','M4 5c3-1.500 5.500-1.500 8 .5 2.500-2 5-2 8-.5v14c-3-1.500-5.500-1.500-8 .5-2.500-2-5-2-8-.5zM12 5.500v14'],['setAbout','About & privacy','Version, what’s new, error report','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8v.1']]]];
+const SETSV=['setBiz','setTax','setFees','setSq','setInv'];let setDirty=false;
+function setOpen(id){const L=$('#setList');if(!L)return;L.hidden=!!id;$$('#dBody .setsec').forEach(s=>s.hidden=s.dataset.sec!==id);$('#dFoot').style.display=SETSV.includes(id)||setDirty?'':'none';$('#dBody').scrollTop=0;dlg.scrollTop=0}
+/* the whole form is still there behind the list, so changes in more than one section are saved together */
+function setSplit(start){const Bd=$('#dBody'),fm=Bd.querySelector(':scope>.form'),secs=[];let cur=null;setDirty=false;
+  const add=(n,where)=>{if(n.matches('h3.seth')){const id=n.id;cur=document.createElement('div');cur.className='setsec';cur.dataset.sec=id;cur.hidden=true;cur.innerHTML='<button type="button" class="ghost setbk" data-setall><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>All settings</button>';secs.push(cur);cur.append(n);return}if(!cur)return;
+    if(where){let g=cur.querySelector(':scope>.form');if(!g){g=document.createElement('div');g.className='form';if(where==='pref')g.innerHTML='<div class="full"></div>';cur.append(g)}(where==='pref'?g.firstChild:g).append(n)}else cur.append(n)};
+  const rest=[...Bd.children].filter(n=>n!==fm);[...fm.children].forEach(c=>{const h=c.querySelector(':scope>h3.seth');if(!h)add(c,'field');else if(c.children.length===1)add(h);else[...c.children].forEach(n=>add(n,'pref'))});rest.forEach(n=>add(n));
+  Bd.innerHTML=`<div class="setlist" id="setList">${SETL.map(([t,xs])=>{const r=xs.filter(x=>secs.some(s=>s.dataset.sec===x[0]));return r.length?`<h3>${t}</h3><div class="setgrp">${r.map(([id,l,s,p])=>`<button type="button" class="setln" data-set="${id}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg><span><b>${esc(l)}</b><small>${esc(s)}</small></span><svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`).join('')}</div>`:''}).join('')}</div>`;Bd.append(...secs);
+  secs.forEach(s=>{if(SETSV.includes(s.dataset.sec))['input','change'].forEach(ev=>s.addEventListener(ev,()=>{setDirty=true}))});setOpen(start&&secs.some(s=>s.dataset.sec===start)?start:null)}
+const setBack1=()=>{if(!$('#setList')||!$('#setList').hidden)return false;setOpen(null);return true};
+function openSettings(sec){const H=(id,t)=>({k:'_'+id,t:'html',full:1,html:`<h3 class="seth" id="${id}">${t}</h3>`});const f=[{k:'_prefs',t:'html',full:1,html:prefsHTML()},H('setBiz','Business details'),{k:'_logo',t:'html',full:1,html:'<div class="logoset" id="logoSet"></div>'},{k:'name',l:'Business name',full:1,ph:'e.g. Opal & Silver Studio'},{k:'appName',l:'App name',full:1,ph:'Workshop',help:'appname'},{k:'abn',l:'ABN'},{k:'phone',l:'Phone'},{k:'email',l:'Email',full:1},{k:'addr',l:'Address',t:'area',full:1},
   H('setTax','Tax & pricing'),{k:'gstReg',l:'Registered for GST (shows GST on invoices and the ledger)',t:'check',full:1},{k:'gst',l:'GST rate %',t:'number'},{k:'cur',l:'Currency symbol'},
   {k:'rate',l:'Hourly rate',t:'number'},{k:'invStart',l:'First invoice number',t:'number'},{k:'terms',l:'Payment terms (days)',t:'number',hint:'(due date for unpaid invoices)'},{k:'markup',l:'Retail markup %',t:'number'},{k:'wmarkup',l:'Wholesale markup %',t:'number'},H('setFees','Fees & metals'),{k:'cardFee',l:'Card reader fee %',t:'number',hint:'(used in Market mode)'},{k:'spotAg',l:'Fine silver price per gram',t:'number',hint:'(type in today’s price)'},{k:'spotAu',l:'Fine gold price per gram',t:'number',hint:'(type in today’s price)'},{k:'wUnit',l:'Show rough weights in reports as',t:'select',opts:[['g','grams'],['ct','carats']]},{k:'feeGst',l:'Selling and card fees include GST',t:'check'},{k:'shipGst',l:'Postage costs include GST',t:'check'},
   H('setSq','Square'),{k:'sqOn',l:'Take card payments through Square in Market mode',t:'check',full:1},{k:'sqApp',l:'Square Application ID',full:1,ph:'sq0idp-…',help:'sqapp'},{k:'_sq',t:'html',full:1,html:'<div id="sqSet"></div>'},
   H('setInv','Invoices & labels'),{k:'sku',l:'SKU prefix',ph:'LW'},{k:'channels',l:'Sales channels',hint:'one per line: Name | fee % | fixed fee',t:'area',full:1},
   {k:'bank',l:'Payment details on invoices',t:'area',full:1,ph:'BSB 000-000  Account 0000 0000'},{k:'footer',l:'Invoice footer',full:1}];
-  editor({title:'Settings',fields:f,rec:S.settings,save:o=>{const id=String(o.sqApp||'').trim();if(o.sqOn&&!/^sq0idp-/.test(id))setTimeout(()=>toast('Square: paste the production Application ID, which starts with sq0idp-'),700);return putSettings({...o,sqApp:id})},extra:`<h3 class="seth" id="setLock">App lock ${tipBtn('applock')}</h3><div id="lockSet"></div>${db?'':`<h3 class="seth" id="setSync">Sync with your other devices</h3><p class="note" id="syncState">${syncLine()}</p><div class="row">${syncOn()?`<button type="button" class="pri" id="sySync">Sync now</button>${syncCfg.code?'<button type="button" id="syAdd">Add another device</button>':''}<button type="button" id="syMore">Activity and options</button>`:'<button type="button" class="pri" id="sySet">Turn on sync</button>'}</div>`}
+  let was={};editor({title:'Settings',fields:f,rec:S.settings,save:o=>{const id=String(o.sqApp||'').trim();if(o.sqOn&&!/^sq0idp-/.test(id))setTimeout(()=>toast('Square: paste the production Application ID, which starts with sq0idp-'),700);o={...o,sqApp:id};const ch={};for(const k in o)if(o[k]!==was[k])ch[k]=o[k];return putSettings(ch)},extra:`<h3 class="seth" id="setLock">App lock ${tipBtn('applock')}</h3><div id="lockSet"></div>${db?'':`<h3 class="seth" id="setSync">Sync with your other devices</h3><p class="note" id="syncState">${syncLine()}</p><div class="row">${syncOn()?`<button type="button" class="pri" id="sySync">Sync now</button>${syncCfg.code?'<button type="button" id="syAdd">Add another device</button>':''}<button type="button" id="syMore">Activity and options</button>`:'<button type="button" class="pri" id="sySet">Turn on sync</button>'}</div>`}
    <h3 class="seth" id="setUndo">Undo</h3><p class="note">Deleted something by mistake, or a big change went wrong? Anything deleted, and bigger changes made in one go, can be put back for ${UNDO_DAYS} days.</p><div class="row"><button type="button" id="undoOpen">Recently deleted or changed${(()=>{undoSave();return undoJ.length?` (${undoJ.length})`:''})()}</button></div>
    <h3 class="seth" id="setBack">Backup</h3><p class="note">Keep a copy of all your records and photos somewhere safe, or restore one. <span id="bSize"></span></p>
    <div class="row"><button type="button" class="pri" id="bDrive">Back up to Google Drive</button><button type="button" id="bDl">Download backup</button><button type="button" id="bCopy">Copy records only</button><label class="btn" style="display:inline-flex;align-items:center">Restore from file<input type="file" id="bFile" accept=".json,application/json" hidden></label></div>
    ${autoBkOK()?`<label class="check" style="margin-top:12px"><input type="checkbox" id="bAuto" ${S.settings.autoBk===false?'':'checked'}> Save a backup on this phone every week</label><p class="note" style="margin:4px 0 0" id="bAutoNote">${autoBkNote()}</p>`:''}
    <h3 class="seth" id="setGuide">Guide book</h3><p class="note">How everything in the app works, chapter by chapter, with a search.</p><div class="row"><button type="button" id="gbSet">Open the guide book</button></div>
    <h3 class="seth" id="setAbout">About &amp; privacy</h3><div id="aboutSet"></div>`});if($('#gbSet'))$('#gbSet').onclick=()=>{dlg.close();gbGo(null)};
-  bindPrefs();bindLogo();bindLock();bindSq();bindAbout();const data=backupJSON;
+  was=readForm(f);setSplit(typeof sec==='string'?sec:null);bindPrefs();bindLogo();bindLock();bindSq();bindAbout();const data=backupJSON;
   if(!db){const n=S.photos.length,mb=S.photos.reduce((a,p)=>a+(p.size||(p.data||'').length)*.75,0)/1048576;const rec=((localStorage.getItem('lapi')||'').length*2)/1048576;$('#bSize').textContent=(n?`You have ${n} photo${n===1?'':'s'} using ${mb<0.1?'under 0.1':mb.toFixed(1)} MB. `:'')+(idbMode?'Your records are kept in the app’s own database, with room for many years.':PDB.ok?`Your records use ${rec<0.1?'under 0.1':rec.toFixed(1)} MB of about 10 MB available${rec>7?'. That’s getting full: back up, then delete old bank statement lines you no longer need':''}.`:'')}
   const mark=()=>putSettings({lastBackup:Date.now()});
   $('#bDrive').onclick=()=>backupToDrive();$('#undoOpen').onclick=()=>undoList();if($('#sySet'))$('#sySet').onclick=()=>syncSetup();if($('#sySync'))$('#sySync').onclick=()=>syncNow(true);if($('#syMore'))$('#syMore').onclick=()=>syncDetails();if($('#syAdd'))$('#syAdd').onclick=()=>syncShowCode();if($('#bAuto'))$('#bAuto').onchange=async e=>{await putSettings({autoBk:e.target.checked});if(e.target.checked){await autoBackup(true)}$('#bAutoNote').textContent=autoBkNote()};$('#bDl').onclick=async()=>{toast('Preparing backup…');const nm=`${appName()} backup ${today()}.json`;try{if(window.AndroidBridge&&AndroidBridge.fileStart){const where=await bridgeWrite(nm,'application/json','',w=>backupWrite(true,w));if(where==='error'){toast('Could not save the backup');return}toast('Saved to '+where);mark();return}
@@ -4230,8 +4327,7 @@ let zqKey='';function zqApply(){const R=document.documentElement,zs=R.style.getP
 const LAP2SIL={lap:'silver','lap-stock':'silver-stones','lap-equip':'silver-equip','lap-designs':'silver-designs','lap-jobs':'silver-jobs','lap-tools':'silver-tools','lap-suppliers':'silver-suppliers'};
 function prefsHTML(){const st=S.settings,sk=st.skin||'amethyst',seg=(k,opts,cur)=>`<div class="seg" data-pseg="${k}">${opts.map(([v,l])=>`<button type="button" data-v="${v}" class="${v===cur?'on':''}">${l}</button>`).join('')}</div>`,
   sw=(k,l,sub,on)=>`<label class="switch"><span><b>${l}</b>${sub?`<small>${sub}</small>`:''}</span><input type="checkbox" data-pref="${k}" ${on?'checked':''}><i></i></label>`;
-  return `<div class="setnav chips">${[['setFeat','Features'],['setLook','Appearance'],['setBiz','Business'],['setTax','Tax & pricing'],['setFees','Fees & metals'],['setSq','Square'],['setInv','Invoices'],['setLock','Lock'],['setBack','Backup'],['setAbout','About']].map(([i,l])=>`<button type="button" data-jump="${i}">${l}</button>`).join('')}</div>
-  <h3 class="seth" id="setFeat">Features ${infoBtn('settings')}</h3><p class="note">These change straight away.</p>
+  return `<h3 class="seth" id="setFeat">Features ${infoBtn('settings')}</h3><p class="note">These change straight away.</p>
   <div class="setgrp">${sw('lapOn','Lapidary features','Stones, rough, cutting jobs, cutting designs and lapidary tools. Turn off to keep just silversmithing and business.',!noLap())}
   ${sw('mascot','Sales buddy','A little gem friend in the corner with sales updates and reminders. Tap it to see what’s new.',st.mascot!==false)}
   <label class="setrow"><span><b>Buddy’s name</b></span><input type="text" data-prefin="palName" value="${esc(st.palName||'Pip')}" maxlength="20" style="width:auto;min-width:190px"></label>
@@ -4255,7 +4351,7 @@ function bindPrefs(){const B=$('#dBody'),set=o=>{putSettings(o);};
   B.onclick=e=>{const sk=e.target.closest('button[data-skin]');if(sk){B.querySelectorAll('button[data-skin]').forEach(b=>{b.classList.toggle('on',b===sk);b.setAttribute('aria-pressed',b===sk)});set({skin:sk.dataset.skin});return}
    const sg=e.target.closest('[data-pseg] button');if(sg){const p=sg.parentElement;p.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===sg));set({[p.dataset.pseg]:sg.dataset.v});return}
    if(e.target.id==='demoSet'){const on=COLS.some(c=>S[c].some(x=>x.demo));dlg.close();(on?clearSample():loadSample()).then(()=>{if(!on)location.hash='home'});return}
-   const j=e.target.closest('[data-jump]');if(j){document.getElementById(j.dataset.jump)?.scrollIntoView({block:'start',behavior:'smooth'})}}}
+   if(e.target.closest('[data-setall]')){setOpen(null);return}const j=e.target.closest('[data-set]');if(j)j.dataset.set==='setGuide'?$('#gbSet').click():setOpen(j.dataset.set)}}
 
 const navItems=()=>ws==='silver'?[...WS.silver.items.slice(0,2),['silver-stones','Stones','designs'],...WS.silver.items.slice(2)]:WS[ws].items;
 /* ================= SALES MASCOT ================= */
@@ -4816,9 +4912,9 @@ async function shareIn(){let info='';try{info=window.AndroidBridge&&AndroidBridg
 window.onShared=()=>shareIn();
 
 /* the phone's Back button: 2 = locked (leave the app), 1 = handled here, 0 = go back a screen */
-window.appBack=()=>{if($('#lockDlg')?.open)return 2;if(dlg.open){if(dlgMayClose())dlg.close();return 1}if(tab==='market'&&document.documentElement.classList.contains('phn')&&$('#mkSale').classList.contains('open')){mkOpen(false);return 1}
+window.appBack=()=>{if($('#lockDlg')?.open)return 2;if(dlg.open){if(setBack1())return 1;if(dlgMayClose())dlg.close();return 1}if(tab==='market'&&document.documentElement.classList.contains('phn')&&$('#mkSale').classList.contains('open')){mkOpen(false);return 1}
   const od=[...document.querySelectorAll('dialog[open]')].find(d=>d.id!=='lockDlg');if(od){od.close();return 1}
-  if(typeof palShown!=='undefined'&&palShown){palHide();return 1}const gr=$('#gres');if(gr&&!gr.hidden){gr.hidden=true;return 1}return 0};
+  if($('.moreb[aria-expanded=true]')){moreShut();return 1}if(typeof palShown!=='undefined'&&palShown){palHide();return 1}const gr=$('#gres');if(gr&&!gr.hidden){gr.hidden=true;return 1}return 0};
 
 /* until a text size is chosen in Settings, follow the phone's own text size */
 let phoneTS=null;const phoneTextSize=()=>{if(phoneTS)return phoneTS;let f=1;try{f=window.AndroidBridge&&AndroidBridge.fontScale?+AndroidBridge.fontScale()||1:1}catch(e){}return phoneTS=f<0.95?'s':f<1.08?'m':f<1.2?'l':'xl'};
