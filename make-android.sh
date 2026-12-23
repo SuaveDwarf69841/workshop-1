@@ -835,6 +835,16 @@ public class MainActivity extends Activity {
             return o.toString();
         }
 
+        /** A light tap you can feel: "tick", "ok" or "no". It's the phone's own touch feedback, so it follows the phone's vibration settings and needs no permission. */
+        @JavascriptInterface
+        public void haptic(String kind) {
+            final int c;
+            if ("ok".equals(kind)) c = Build.VERSION.SDK_INT >= 30 ? android.view.HapticFeedbackConstants.CONFIRM : android.view.HapticFeedbackConstants.VIRTUAL_KEY;
+            else if ("no".equals(kind)) c = Build.VERSION.SDK_INT >= 30 ? android.view.HapticFeedbackConstants.REJECT : android.view.HapticFeedbackConstants.LONG_PRESS;
+            else c = android.view.HapticFeedbackConstants.CLOCK_TICK;
+            runOnUiThread(() -> { if (web != null) web.performHapticFeedback(c); });
+        }
+
         /** "yes" if the phone can unlock the app with a fingerprint or face. */
         @JavascriptInterface
         public String canBiometric() {

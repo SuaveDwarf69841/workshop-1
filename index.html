@@ -748,6 +748,34 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
 .gbook .gbtip{border-left:3px solid var(--pri);background:color-mix(in srgb,var(--pri) 7%,transparent);padding:8px 10px;border-radius:0 8px 8px 0;margin:8px 0}
 .gbook .gbhit>small{display:block;margin:12px 2px -4px;opacity:.7}.gbook .list button.item{display:flex;align-items:center;gap:12px;width:100%;text-align:left}.gbook .list .item .r{font-size:1.4em;opacity:.5;flex:none}.gbook .list .item small{opacity:.75}
 #v-book #bkQ{flex:1;min-width:0;width:100%;max-width:640px}.gbook .list .item .grow{flex:1;min-width:0}
+/* ---- touch feel: buttons sink under your finger, windows slide up from the bottom edge and can be pulled back down, pages move the way you're going ---- */
+:root{--spring:linear(0,.2 7%,.62 18%,.92 29%,1.05 40%,1.07 48%,1.03 62%,1 78%,1)}
+button,a,label,summary,.item,.cday{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:where(main,dialog,.selbar) :where(button,.btn):where(:not(.ghost,.info,.item,.more,.linkbtn,.gapbtn,.cchip,.ctlname,.ctlbar,.scanbtn,.cardx,.skin,.gi,.gall,.lknext,.lkforgot,:disabled)):where(:not(.seg *,.chips *,.lkpad *,.ph *)){box-shadow:0 2px 0 color-mix(in srgb,var(--line) 88%,var(--ink))}
+button.pri:not(:disabled),button.pri:hover:not(:disabled){box-shadow:0 2px 0 color-mix(in srgb,var(--pri) 58%,#000),0 6px 14px -7px color-mix(in srgb,var(--pri) 70%,transparent),inset 0 1px 0 #ffffff38}
+.press{scale:.96}
+button.press:not(.item,.gtile,.tilebtn){translate:0 2px}
+button.press.pri:not(:disabled),:is(main,dialog,.selbar) button.press:not(.ghost,.info,.item,.seg *,.chips *):not(:disabled){box-shadow:0 0 0 transparent}
+.item.press,.gtile.press,.cday.press,summary.press,.df .press,button.big.press,button.more.press{scale:.98}
+.item.press{border-color:color-mix(in srgb,var(--pri) 55%,var(--line));background:color-mix(in srgb,var(--pri) 5%,var(--card));box-shadow:none}
+.unpress{animation:unpress .3s var(--spring)}@keyframes unpress{from{scale:.965}}
+.switch i::after{transition:transform .28s var(--spring),width .15s}.switch.press{scale:none}.switch.press i::after{width:27px}.switch.press input:checked+i::after{margin-left:-5px}
+.bump{display:inline-block;animation:bump .34s var(--spring)}@keyframes bump{from{scale:1.35;color:var(--pri)}}
+.toast{transition:opacity .2s,transform .4s var(--spring)}.toast:not(.on){transform:translate(-50%,18px)}
+main[data-go]{overflow-x:clip}main[data-go=next] section.on{animation-name:goNext}main[data-go=prev] section.on{animation-name:goPrev}main[data-go] section.on{animation-duration:.22s;animation-timing-function:var(--ease)}
+@keyframes goNext{from{opacity:.3;transform:translateX(26px)}}@keyframes goPrev{from{opacity:.3;transform:translateX(-26px)}}
+.cgrid{touch-action:pan-y pinch-zoom}.cdays.next{animation:calNext .26s var(--ease)}.cdays.prev{animation:calPrev .26s var(--ease)}
+@keyframes calNext{from{opacity:.2;transform:translateX(38%)}}@keyframes calPrev{from{opacity:.2;transform:translateX(-38%)}}
+@media(max-width:600px){
+ #dlg{width:calc(100vw / var(--z));max-width:none;overscroll-behavior:contain;transform:translateY(100%);transition:transform .3s cubic-bezier(.25,.8,.25,1),overlay .3s allow-discrete,display .3s allow-discrete}
+ #dlg[open]{animation:none;transform:none}@starting-style{#dlg[open]{transform:translateY(100%)}}
+ #dlg::backdrop{opacity:0;transition:opacity .3s,overlay .3s allow-discrete,display .3s allow-discrete}
+ #dlg[open]::backdrop{animation:none;opacity:1}@starting-style{#dlg[open]::backdrop{opacity:0}}
+ #dlg:not([open]),#dlg:not([open])::backdrop{pointer-events:none}
+ #dlg.pulling{transition:none}
+ #dlg .dh{touch-action:none;padding-top:17px;padding-bottom:10px}#dlg .dh::before{content:"";position:absolute;top:7px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:color-mix(in srgb,var(--ink) 24%,transparent)}
+}
+@media(prefers-reduced-motion:reduce){.press{scale:none}.unpress,.bump,.cdays{animation:none!important}#dlg,#dlg::backdrop{transition:none}}
 </style>
 </head>
 <body>
@@ -1073,7 +1101,7 @@ const memo=(key,deps,fn)=>{const e=memo[key];if(e&&e.v===DV&&e.d.length===deps.l
 let tt;
 function toast(m,act){const t=$('#toast'),dg=document.getElementById('dlg'),host=dg&&dg.open?dg:document.body;if(t.parentNode!==host)host.append(t);t.classList.toggle('indlg',host!==document.body);if(host!==document.body){const f=document.getElementById('dFoot'),fr=f?.getBoundingClientRect(),dr=host.getBoundingClientRect();t.style.bottom=fr&&fr.height?Math.max(12,Math.round(dr.bottom-fr.top)+10)+'px':''}else{const sb=document.getElementById('selBar');t.style.bottom=sb&&!sb.hidden&&sb.offsetHeight?Math.round(innerHeight-sb.getBoundingClientRect().top+10)+'px':''}$('#toastMsg').textContent=m;t.querySelector('button')?.remove();
   if(act){const b=document.createElement('button');b.type='button';b.textContent=act.label;b.onclick=()=>{t.classList.remove('on');act.fn()};t.append(b)}
-  t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),act?6000:2400)}
+  feelToast(m);t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),act?6000:2400)}
 function banner(m,keep){const b=$('#banner');if(b.dataset.other&&!keep)return;b.innerHTML=m||'';b.classList.toggle('on',!!m)}
 /* the "back up now and then" note: only when there's no recent backup of any kind, with the button right there */
 let bkOn=false;
@@ -1225,7 +1253,7 @@ async function adjustStock(map,why){for(const[id,d]of Object.entries(map)){if(!d
    running in the owner's free Cloudflare account, with a D1 database. Records are encrypted here with
    a key made from the owner's passphrase, so the worker only stores scrambled data.
    A record changed on two devices before they sync: the later change wins. */
-const SYNC_LOCAL=['rem','lastAuto','lastAutoSig','autoBk','lastBackup','lock','textSize','density','mode','motion','demoOffer','demoOn','sqOn','sqApp','_u'];
+const SYNC_LOCAL=['rem','lastAuto','lastAutoSig','autoBk','lastBackup','lock','textSize','density','mode','motion','buzz','demoOffer','demoOn','sqOn','sqApp','_u'];
 const SYNCK='wsSync',SYNCD='wsSyncDirty',SYNCP='wsSyncPh';
 const syncJ=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??d}catch(e){return d}};
 const syncW=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -4138,6 +4166,7 @@ function prefsHTML(){const st=S.settings,sk=st.skin||'amethyst',seg=(k,opts,cur)
   <label class="setrow"><span><b>Monthly sales goal</b><small class="note" style="display:block">Your buddy tracks progress towards it. Leave blank for none.</small></span><input type="number" min="0" step="50" data-prefin="goal" value="${esc(st.goal||'')}" placeholder="e.g. 2000" style="width:auto;min-width:190px"></label>
   ${sw('help','Info buttons','Show the <span class="ii">i</span> buttons that explain each feature.',st.help!==false)}
   ${sw('motion','Animations','Windows slide and fade in. Turn off for a calmer, faster feel.',st.motion!==false)}
+  ${canFeel()?sw('buzz','Vibration','A light tap you can feel when you switch, save or scan something.',st.buzz!==false):''}
   <div class="setrow"><span><b>Sample data</b><small class="note" style="display:block">${COLS.some(c=>S[c].some(x=>x.demo))?'Sample records are in the app now. Remove them in one tap; your own records stay.':'Fill the app with a small pretend business to try everything. It’s marked as sample and removes in one tap, without touching your own records.'}</small></span><button type="button" id="demoSet">${COLS.some(c=>S[c].some(x=>x.demo))?'Remove sample data':'Try sample data'}</button></div>
   <label class="setrow"><span><b>Open the app on</b></span><select data-prefsel="start">${START.filter(o=>!(noLap()&&o[0]==='lap')).map(([v,l])=>`<option value="${v}" ${v===(st.start||'home')?'selected':''}>${l}</option>`).join('')}</select></label>
   <label class="setrow"><span><b>Backup reminder</b></span><select data-prefsel="backupDays">${[['7','Every week'],['14','Every 2 weeks'],['30','Every month'],['0','Never']].map(([v,l])=>`<option value="${v}" ${v===String(st.backupDays??30)?'selected':''}>${l}</option>`).join('')}</select></label></div>
@@ -4343,8 +4372,8 @@ async function scanCode(onFound,keep,raw){
   openDlg(raw?raw.title:keep?'Scan labels':'Scan a label',`${md?'<div class="scanbox"><video id="scV" playsinline muted></video><i></i></div>':''}<p class="note" id="scMsg">${raw?esc(raw.msg):md?(keep?'Point the camera at each tag in turn (QR code or barcode). Each piece is added to the sale.':'Point the camera at the code on one of your tags or labels.'):'This phone can’t use the camera here. Type the code instead.'}</p>${keep?'<div class="hist" id="scList" style="margin:6px 0"></div>':''}<div class="form" style="margin-top:10px"><label class="full">${raw?esc(raw.label):'Or type the SKU'}<input id="scT" placeholder="${raw?'':'e.g. LW-0012'}" autocomplete="off"></label></div>`,`<span class="sp"></span>${keep?'<button type="button" id="scDone" class="pri">Done</button><button type="submit">Add</button>':'<button type="submit" class="pri">Find</button>'}`);
   let stream=null,stop=false;const end=()=>{stop=true;stream?.getTracks().forEach(t=>t.stop())};dlg.addEventListener('close',end,{once:true});dlgCleanup=end;
   const seen=new Map(),msg=t=>{const m=$('#scMsg');if(m)m.textContent=t};
-  const hit=code=>{const now=Date.now();if(now-(seen.get(code)||0)<2500)return;seen.set(code,now);if(raw){end();navigator.vibrate?.(60);onFound(code);return}const x=findCode(code);
-    if(!x){msg(`No item with code “${code}”.`);toast('No item with that code');return}navigator.vibrate?.(60);
+  const hit=code=>{const now=Date.now();if(now-(seen.get(code)||0)<2500)return;seen.set(code,now);if(raw){end();feel('ok',1);onFound(code);return}const x=findCode(code);
+    if(!x){msg(`No item with code “${code}”.`);toast('No item with that code');return}feel('ok',1);
     if(!keep){end();dlg.close();onFound(x);return}const r=onFound(x);if(r!==false){$('#scList')?.insertAdjacentHTML('afterbegin',`<div><span>${esc(x.name)}</span><b>${x.price?money(x.price):''}</b></div>`);msg(`Added ${x.name}. Scan the next one, or tap Done.`)}};
   $('#dform').onsubmit=e=>{e.preventDefault();const el=$('#scT');if(!el)return;const v=el.value.trim();if(v){el.value='';seen.delete(v);hit(v)}};
   if($('#scDone'))$('#scDone').onclick=()=>dlg.close();
@@ -4745,7 +4774,7 @@ function lockShow(mode,msg,done){lockMode=mode;pinBuf='';lockDone=done||null;con
   drawDots();if(!d.open)d.showModal();d.focus();
   if(mode==='unlock'&&LK().bio&&canBio())setTimeout(bioTry,250)}
 function drawDots(){const n=lockMode==='unlock'||lockMode==='check'?(LK().n||4):lockMode==='confirm'?newPin.length:Math.min(8,Math.max(4,pinBuf.length+1));$('#lkDots').innerHTML=Array.from({length:n},(_,i)=>`<i class="${i<pinBuf.length?'on':''}"></i>`).join('')}
-function lkMsg(t,bad){const m=$('#lkMsg');m.innerHTML=t;m.classList.toggle('bad',!!bad);if(bad){const dd=$('#lkDots');dd.classList.remove('shake');void dd.offsetWidth;dd.classList.add('shake')}}
+function lkMsg(t,bad){const m=$('#lkMsg');m.innerHTML=t;m.classList.toggle('bad',!!bad);if(bad){feel('no');const dd=$('#lkDots');dd.classList.remove('shake');void dd.offsetWidth;dd.classList.add('shake')}}
 function bioTry(){if(!canBio())return;lockGrace=Date.now();window.bioResult=r=>{if(r==='ok')unlockNow()};try{AndroidBridge.biometric('Unlock '+appName())}catch(e){}}
 function lockNow(){if(!lockOn()||locked)return;locked=true;document.documentElement.classList.add('locked');lockShow('unlock',LK().bio&&canBio()?'Use your fingerprint or enter your PIN':'Enter your PIN')}
 function unlockNow(){locked=false;lockFails=0;document.documentElement.classList.remove('locked');const d=LD();if(d.open)d.close();d.innerHTML=''}
@@ -5370,6 +5399,56 @@ let palT;
   document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.tagName==='INPUT'&&t.type==='number'){if(!t.hasAttribute('inputmode'))t.setAttribute('inputmode','decimal');setTimeout(()=>{try{if(document.activeElement===t)t.select()}catch(err){}},0)}});
   document.addEventListener('wheel',e=>{const t=document.activeElement;if(t&&t.type==='number'&&e.target===t)t.blur()},{passive:true});
   const gq=$('#gq'),ph=()=>{if(gq)gq.placeholder=innerWidth<=600?gq.dataset.short:'Search stock, SKU, contacts, invoices'};ph();addEventListener('resize',ph);
+})();
+/* ---- touch feel: light vibration, buttons that sink, windows you can pull down, a calendar you can swipe ---- */
+/* tick = switched or picked something, ok = it worked, no = it didn't. The phone app uses the phone's own touch feedback */
+let touchAt=0;
+const canFeel=()=>{try{return matchMedia('(pointer:coarse)').matches&&!!(window.AndroidBridge?AndroidBridge.haptic:navigator.vibrate)}catch(e){return false}};
+function feel(k,always){if(S.settings.buzz===false||!canFeel()||!always&&Date.now()-touchAt>8000)return;
+  try{if(window.AndroidBridge)AndroidBridge.haptic(k);else navigator.vibrate({ok:[12,70,24],no:[34,70,34]}[k]||9)}catch(e){}}
+function feelToast(m){if(/^(Couldn|Could not|Please |That |Type |Enter |Choose |Pick |Paste |Tick at|Add at|No item|Nothing|Every item|Something didn|Storage is full)/.test(m))feel('no');
+  else if(/^(Saved|Sale |Done|Marked|Recorded|Ticked|Sent |Return|Refund|Deleted|Removed|Restored|Put back|Prices |Order saved|Stock count|Session saved|Start time|Finish time|Photo added)/.test(m))feel('ok')}
+(()=>{const calm=()=>S.settings.motion===false||matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const PRESS='button,label.btn,label.switch,summary,.item,.cday,.side a',TICK='.seg button,.chips button,.side a,.qty button,.cday,.lkpad button,#mkGrid [data-add],.skin';
+  let el=null,x0=0,y0=0,t=0;
+  const lift=e=>{e.classList.remove('press');e.classList.add('unpress');setTimeout(()=>e.classList.remove('unpress'),320)};
+  const drop=()=>{clearTimeout(t);const e=el;el=null;if(e&&e.classList.contains('press'))lift(e)};
+  document.addEventListener('pointerdown',e=>{touchAt=Date.now();if(e.button||!e.isPrimary)return;drop();const b=e.target.closest(PRESS);if(!b||b.disabled)return;
+    el=b;x0=e.clientX;y0=e.clientY;/* rows wait a moment, so scrolling a list doesn't press them */t=setTimeout(()=>b.classList.add('press'),b.matches('.item,.cday,summary')?70:0)},{capture:true,passive:true});
+  document.addEventListener('pointermove',e=>{if(el&&Math.hypot(e.clientX-x0,e.clientY-y0)>10)drop()},{capture:true,passive:true});
+  document.addEventListener('pointerup',()=>{const b=el;if(!b)return;if(b.classList.contains('press'))drop();else{clearTimeout(t);el=null;b.classList.add('press');setTimeout(()=>lift(b),80)}},{capture:true,passive:true});
+  document.addEventListener('pointercancel',drop,{capture:true,passive:true});
+  document.addEventListener('change',e=>{if(e.target.matches('input[type=checkbox],input[type=radio]'))feel('tick')},true);
+  document.addEventListener('click',e=>{const b=e.target.closest(TICK);if(!b||b.disabled)return;feel('tick');
+    /* the count gives a little jump when + or − changes it */
+    const it=b.matches('.qty button')&&b.closest('[data-id]');if(it){const id=it.dataset.id,n=it.querySelector('.qty b')?.textContent;let k=0;const look=()=>{const q=document.querySelector(`section.on [data-id="${CSS.escape(id)}"] .qty b`);if(q&&q.textContent!==n)q.classList.add('bump');else if(++k<12)setTimeout(look,30)};setTimeout(look,20)}},true);
+
+  /* on a touch screen a tapped button otherwise keeps its mouse-over colour until you tap somewhere else, so it looks stuck */
+  const unhover=r=>{for(let i=r.cssRules.length-1;i>=0;i--){const c=r.cssRules[i],q=c.selectorText;if(q&&q.includes(':hover')){const k=q.split(/,(?![^(]*\))/).filter(x=>!x.includes(':hover'));if(k.length)c.selectorText=k.join(',');else r.deleteRule(i)}else if(!q&&c.cssRules)unhover(c)}};
+  if(matchMedia('(pointer:coarse)').matches)try{unhover(document.querySelector('style').sheet)}catch(e){}
+
+  /* going to a screen further along the menu slides in from the right, going back slides in from the left */
+  const spot=()=>Object.keys(WS).indexOf(ws)*100+navItems().findIndex(i=>i[0]===location.hash.slice(1));let was=spot();
+  addEventListener('hashchange',()=>{const n=spot();if(n!==was)$('main').dataset.go=n>was?'next':'prev';was=n});
+
+  /* pull a window down by its title bar to close it. It asks first if there's something unsaved, the same as Close */
+  const head=dlg.querySelector('.dh');let py=0,pt=0,on=false,far=false;
+  const pull=v=>{dlg.style.transform=v>0?`translateY(${v/(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z'))||1)}px)`:''};
+  head.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||innerWidth>600||e.target.closest('button'))return;on=true;far=false;py=e.clientY;pt=Date.now();head.setPointerCapture(e.pointerId);dlg.classList.add('pulling')});
+  head.addEventListener('pointermove',e=>{if(!on)return;const d=e.clientY-py;pull(d);const f=d>110;if(f!==far){far=f;feel('tick')}});
+  const let_go=e=>{if(!on)return;on=false;const d=e.clientY-py,quick=d>40&&d/(Date.now()-pt)>.6;dlg.classList.remove('pulling');
+    if(e.type==='pointerup'&&(d>110||quick)&&dlgMayClose())dlg.close();pull(0)};
+  head.addEventListener('pointerup',let_go);head.addEventListener('pointercancel',let_go);
+
+  /* swipe the month sideways to change it */
+  const cb=$('#calBody');let cx=null,cd=0,ct=0,days=null;
+  const turn=n=>{$(n>0?'#calNext':'#calPrev').click()};
+  [['#calNext','next'],['#calPrev','prev']].forEach(([b,c])=>$(b).addEventListener('click',()=>{const d=$('#calBody .cdays');if(d)d.classList.add(c);feel('tick')}));
+  cb.addEventListener('pointerdown',e=>{days=e.pointerType==='mouse'?null:e.target.closest('.cdays');if(!days)return;cx=e.clientX;cd=0;ct=Date.now()});
+  cb.addEventListener('pointermove',e=>{if(cx==null||!days)return;cd=e.clientX-cx;if(Math.abs(cd)>8&&!calm()){days.style.transform=`translateX(${cd*.6}px)`;days.style.opacity=1-Math.min(.5,Math.abs(cd)/500)}});
+  const end=e=>{if(cx==null)return;const d=cd,g=days,fast=Math.abs(d)>30&&Math.abs(d)/(Date.now()-ct)>.4;cx=null;days=null;if(e.type==='pointerup'&&(Math.abs(d)>70||fast)){turn(d<0?1:-1);return}
+    if(g&&g.style.transform){g.style.transition='transform .3s var(--spring),opacity .2s';g.style.transform='';g.style.opacity='';setTimeout(()=>{g.style.transition=''},320)}};
+  cb.addEventListener('pointerup',end);cb.addEventListener('pointercancel',end);
 })();
 let rt;const renderSoon=()=>{clearTimeout(rt);rt=setTimeout(render,30)};
 route();
