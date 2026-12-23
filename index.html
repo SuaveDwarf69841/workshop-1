@@ -800,6 +800,9 @@ section.on{animation:secin .16s ease-out}@keyframes secin{from{opacity:.4;transf
 .setsec[hidden],.setlist[hidden]{display:none}.setsec>.seth,.setsec>.form:first-of-type .seth:first-child{margin-top:4px}
 .setbk{display:inline-flex;align-items:center;gap:4px;padding:0 12px 0 6px;margin:-4px 0 6px -6px}.setbk svg{stroke:currentColor}
 
+.setgrp>.setln,.fmb{white-space:normal;line-height:1.3}
+.form [hidden]{display:none!important}
+
 /* ---- guide book ---- */
 .gbook h3.gbch{margin:6px 0 2px}.gbook details.gbsec{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card)}
 .gbook details.gbsec>summary{cursor:pointer;padding:12px 14px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:10px;min-height:44px;align-items:center}
@@ -1911,7 +1914,7 @@ function stockFields(cat,rec){
   {k:'loc',l:'Storage location',m:1},{k:'supplier',l:'Supplier',list:'supDL'},{k:'date',l:'Date bought',t:'date',def:today()},
   {k:'notes',l:'Notes',m:1,t:'area',full:1}];
   /* stones: what a finished stone needs (price, natural or not, treatment, what it was cut from) shows for finished stones, and moves under More details for rough */
-  const st=cat==='stone',fin=k=>!FIN.includes(k),cons=k=>!['Consumable','Polish / compound'].includes(k),opal={k:'opal',l:'Opal type',t:'select',opts:[['','Not opal'],['Solid','Solid'],['Doublet','Doublet'],['Triplet','Triplet']]};return[
+  const st=cat==='stone',fin=k=>!FIN.includes(k),cons=k=>!['Consumable','Polish / compound'].includes(k),opal={k:'opal',l:'Opal type',t:'select',opts:[['','Not recorded'],['Solid','Solid'],['Doublet','Doublet'],['Triplet','Triplet']]};return[
   {k:'name',l:'Name',full:1,req:1,ph:st?'e.g. Boulder opal rough, Winton':'e.g. 1200 grit diamond lap'},
   {k:'kind',l:'Type',t:'select',opts:KINDS[cat]},
   {k:'material',l:st?'Material / species':'Brand / model',ph:st?'e.g. Opal':''},...(st?[opal]:[]),
