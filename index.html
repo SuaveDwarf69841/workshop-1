@@ -1931,18 +1931,20 @@ async function fillPhotos(el){if(!el)return;const ref=el.dataset.ref,kinds=el.da
 }
 /* ---- take photos without leaving the app: press the round button as many times as you like ---- */
 const camOK=()=>{try{return !!navigator.mediaDevices?.getUserMedia&&matchMedia('(pointer:coarse)').matches}catch(e){return false}};
-async function camOpen(kind,add,pick,done,errText){let stream=null,stop=false,n=0,busy=0;
+async function camOpen(kind,add,pick,done,errText){let stream=null,stop=false,n=0,saving=Promise.resolve();
   ovOpen(kind==='Photo'?'Take a photo':`Photo of the ${kind.toLowerCase()}`,`<div class="scanbox cam" id="cmBox"><video id="cmV" playsinline muted></video></div><p class="note" id="cmMsg" style="text-align:center;margin:10px 0 0">Starting the camera…</p>
    <div class="cambar"><button type="button" id="cmPick">From your phone</button><button type="button" class="shut" id="cmSnap" aria-label="Take the photo" disabled></button><button type="button" id="cmDone">Done</button></div><div class="camgot" id="cmGot"></div>`,'',
-   ()=>{stop=true;stream?.getTracks().forEach(t=>t.stop());if(n)done()});
+   ()=>{stop=true;stream?.getTracks().forEach(t=>t.stop());saving.then(()=>{if(n)done()})});
   const msg=t=>{const m=$('#cmMsg');if(m)m.textContent=t};
   $('#cmDone').onclick=()=>dlg2.close();$('#cmPick').onclick=()=>{dlg2.close();pick()};
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1440}}});if(stop){stream.getTracks().forEach(t=>t.stop());return}
     const v=$('#cmV');v.srcObject=stream;await v.play();if(stop)return;msg('Press the round button. You can take more than one.');$('#cmSnap').disabled=false;
     const tr=stream.getVideoTracks()[0];if(tr.getCapabilities?.().torch){let on=false;$('#cmBox').insertAdjacentHTML('beforeend','<button type="button" class="camlight" id="cmLight" aria-pressed="false">Light</button>');$('#cmLight').onclick=async()=>{on=!on;try{await tr.applyConstraints({advanced:[{torch:on}]});$('#cmLight').setAttribute('aria-pressed',on);$('#cmLight').textContent=on?'Light off':'Light'}catch(e){}}}
-    $('#cmSnap').onclick=async()=>{const w=v.videoWidth,h=v.videoHeight;if(busy||!w)return;busy=1;const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);
+    /* each press takes its picture straight away; they're saved one after another, so quick presses and an early Done lose nothing */
+    $('#cmSnap').onclick=()=>{const w=v.videoWidth,h=v.videoHeight;if(!w)return;const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);
       const bx=$('#cmBox');bx.classList.remove('snap');void bx.offsetWidth;bx.classList.add('snap');if(typeof feel==='function')feel('ok',1);else navigator.vibrate?.(30);
-      try{const b=await new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(new Error('no picture')),'image/jpeg',.95)),d=await add(b);n++;$('#cmGot')?.insertAdjacentHTML('afterbegin',`<img src="${d}" alt="">`);msg(n>1?`${n} photos added`:'Photo added')}catch(e){msg(errText(e))}busy=0}}
+      const pic=new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(new Error('no picture')),'image/jpeg',.95));pic.catch(()=>{});
+      saving=saving.then(async()=>{try{const d=await add(await pic);n++;$('#cmGot')?.insertAdjacentHTML('afterbegin',`<img src="${d}" alt="">`);msg(n>1?`${n} photos added`:'Photo added')}catch(e){if(stop)toast(errText(e));else msg(errText(e))}})}}
   catch(e){if(stop)return;$('#cmBox')?.remove();$('#cmSnap')?.remove();msg('The camera isn’t available. Allow camera access for this app in your phone’s settings, or choose a photo from your phone.')}}
 let tlogOpen='';function timeHTML(r){const t=r.time||[],open=t.find(x=>!x.e),T=totH(r);
   return `<div id="timeBox" class="tbox">${open?`<button type="button" class="pri tbig" data-t="end">Stop timer<small>started ${open.s.slice(0,10)===today()?fmtT(open.s):fmtDT(open.s)}</small></button>`:`<button type="button" class="tbig" data-t="start">Start timer<small>· ${T?fmtN(T)+' h so far':'no time recorded yet'}</small></button>`}
