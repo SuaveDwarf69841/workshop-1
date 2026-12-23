@@ -1221,21 +1221,30 @@ public class MainActivity extends Activity {
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
         }
 
-        /** Automatic backups go in their own folder; only the newest few are kept. */
+        /** Weekly backups, and the phone's copy of a Google Drive backup, go in their own folder.
+            Full ones: the newest from each of the last two days that have one. Small ones without photos: the last eight. */
         private static final String AUTO_DIR = "/Workshop/Automatic backups";
-        private static final int AUTO_KEEP = 4;
+        private static final int AUTO_KEEP = 2;
+        private static final int RECORDS_KEEP = 8;
 
         private void pruneAuto() {
+            pruneAuto("%backup %", AUTO_KEEP);
+            pruneAuto("%auto-records %", RECORDS_KEEP);
+        }
+
+        private void pruneAuto(String like, int keep) {
             if (Build.VERSION.SDK_INT < 29) return;
             String rel = Environment.DIRECTORY_DOWNLOADS + AUTO_DIR + "/";
             try (android.database.Cursor c = getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                    new String[]{MediaStore.Downloads._ID},
+                    new String[]{MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME},
                     MediaStore.Downloads.RELATIVE_PATH + "=? AND " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ?",
-                    new String[]{rel, "%auto-backup%"}, MediaStore.Downloads.DATE_ADDED + " DESC")) {
+                    new String[]{rel, like}, MediaStore.Downloads.DATE_ADDED + " DESC, " + MediaStore.Downloads._ID + " DESC")) {
                 if (c == null) return;
-                int n = 0;
+                java.util.Set<String> days = new java.util.HashSet<>();
                 while (c.moveToNext()) {
-                    if (++n <= AUTO_KEEP) continue;
+                    // two backups made on one day count once, so tapping Back up twice can't push out last week's
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d{4}-\\d{2}-\\d{2}").matcher(String.valueOf(c.getString(1)));
+                    if (days.size() < keep && days.add(m.find() ? m.group() : "id" + c.getLong(0))) continue;
                     Uri old = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0));
                     try { getContentResolver().delete(old, null, null); } catch (Exception e) { /* not ours any more: leave it */ }
                 }
@@ -1245,27 +1254,28 @@ public class MainActivity extends Activity {
         }
 
         /** Finishes a file sent in pieces: saves it to Downloads/Workshop, and for "drive" or "share" also opens Google Drive or the share menu.
-            "auto" saves an automatic backup to Downloads/Workshop/Automatic backups and keeps the newest few. */
+            "auto" and "drive" save to Downloads/Workshop/Automatic backups, where only the newest few are kept. */
         @JavascriptInterface
         public String fileFinish(String mime, String target) {
             if (bigFile == null || !bigFile.exists()) return "error";
             String safe = bigFile.getName();
-            boolean auto = "auto".equals(target);
+            boolean auto = "auto".equals(target), kept = auto || "drive".equals(target);
             String where;
             try {
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.Downloads.DISPLAY_NAME, safe);
                     v.put(MediaStore.Downloads.MIME_TYPE, mime);
-                    v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + (auto ? AUTO_DIR : "/Workshop"));
+                    v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + (kept ? AUTO_DIR : "/Workshop"));
                     Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                     if (uri == null) return "error";
                     try (OutputStream o = getContentResolver().openOutputStream(uri); InputStream in = new FileInputStream(bigFile)) {
                         if (o == null) return "error";
                         copyStream(in, o);
                     }
-                    where = auto ? "Downloads" + AUTO_DIR : "Downloads/Workshop";
-                    if (auto) { pruneAuto(); bigFile.delete(); return where; }
+                    where = kept ? "Downloads" + AUTO_DIR : "Downloads/Workshop";
+                    if (kept) pruneAuto();
+                    if (auto) { bigFile.delete(); return where; }
                 } else {
                     File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                     if (dir == null) return "error";
