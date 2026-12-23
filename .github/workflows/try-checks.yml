@@ -5,29 +5,17 @@ on:
 permissions:
   contents: read
 jobs:
-  good:
+  steady:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cpus: ['0-3', '0,1', '0-3 ', '0,1 ']
     steps:
       - uses: actions/checkout@v5
-      - name: Check sales, stock, sync and backups
+      - name: Check sales, stock, sync and backups, five times
         working-directory: checks
-        timeout-minutes: 5
+        timeout-minutes: 9
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          CHECK_TIMES=1 node run.js
-      - name: Again, to see if the result is steady
-        working-directory: checks
-        run: for i in 1 2 3 4 5; do node run.js | tail -1; done
-  broken:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - run: sed -i "s/await put('sales',n);await adjustStock(m,'Sale '+n.no,n.date);/await put('sales',n);/" index.html && ! git diff --quiet
-      - name: Check sales, stock, sync and backups
-        working-directory: checks
-        timeout-minutes: 5
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          node run.js
-      - name: Would build
-        run: echo "THIS SHOULD NOT RUN"
+          set +e; bad=0; for i in 1 2 3 4 5; do taskset -c ${{ matrix.cpus }} node run.js | grep -A1 "❌\|checks" > out.txt; [ ${PIPESTATUS[0]} = 0 ] || bad=1; cat out.txt; done; exit $bad

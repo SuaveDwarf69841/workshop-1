@@ -108,6 +108,8 @@ module.exports = {
     const d = await t.phone({ settings: { sqOn: true, sqApp: 'sq0idp-made-up' } });
     await add(d, 'stock', { ...ring, price: 33.35 });
     await market(d);
+    // just after opening, the app looks for a payment left unfinished last time. Let that go by, or it finds this one
+    await d.app(() => new Promise(done => setTimeout(done, 1300)));
     for (let i = 0; i < 3; i++) await d.tap('#mkGrid [data-add=ring]');
     await d.tap('#mkTog');
     const answer = r => d.page.evaluate(r => { const c = phone.charges.at(-1); phone.square = JSON.stringify({ ...r, meta: c.meta }); window.squareResult(); window.squareResult(); }, r);

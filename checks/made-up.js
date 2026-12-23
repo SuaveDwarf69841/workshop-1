@@ -11,5 +11,10 @@ exports.fillUp = device => device.app(async () => {
   const refs = S.stock.slice(0, 20).map(x => x.id);
   for (let i = 0; i < 45; i++) await photoSave({ id: 'made-photo-' + i, ref: refs[i % refs.length], kind: i % 3 ? 'Photo' : 'Receipt', data: pic(i, i ? 1500 : 900000), date: '2026-11-0' + (1 + (i % 9)) });
   await putSettings({ bank: 'BSB 000-000, account 12345678', abn: '51 824 753 556', footer: 'Thanks “so” much – café ☕ 💎' });
+  // jobs the app does by itself a second or two after opening: do them now, so nothing changes halfway through a check
+  areaFixed = false;
+  await fixAreas();
+  repT = 0;
+  await runRepeats();
   return n;
 });

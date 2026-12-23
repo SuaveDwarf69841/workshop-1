@@ -26,6 +26,12 @@ async function browser() {
 
 const show = v => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s && s.length > 400 ? s.slice(0, 400) + '…' : String(s); };
 
+/* the browser's error messages, in plainer words */
+const plain = m => {
+  const el = /Timeout \d+ms exceeded/.test(m) && m.match(/waiting for (?:locator\((['"])(.+?)\1\)|(.+))/);
+  return el ? `Couldn't find or tap ${el[2] || el[3]} on the screen` : m.split('\n')[0].replace(/^page\.\w+: /, 'The app hit an error: ').trim();
+};
+
 /* what each check is given to work with */
 function tools(b, html) {
   const server = new SyncServer(), devices = [], offset = Date.parse(NOW) - Date.now(); // every device keeps the same time
@@ -59,7 +65,7 @@ function tools(b, html) {
       if (errs.length) throw new Error('The app reported an error: ' + [...new Set(errs)].slice(0, 3).join(' | '));
     } catch (e) {
       const errs = t.devices.flatMap(d => d.errors);
-      c.fail = e.message.split('\nCall log')[0].trim() + (errs.length && !e.message.includes(errs[0]) ? ' (the app also reported: ' + [...new Set(errs)].slice(0, 2).join(' | ') + ')' : '');
+      c.fail = plain(e.message) + (errs.length && !e.message.includes(errs[0]) ? ' (the app also reported: ' + [...new Set(errs)].slice(0, 2).join(' | ') + ')' : '');
       c.where = (e.stack || '').split('\n').find(l => l.includes(__dirname) && !/run\.js|device\.js/.test(l))?.trim() || '';
     }
     clearTimeout(timer);
