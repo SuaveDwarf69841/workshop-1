@@ -1211,7 +1211,7 @@ let fullT=0;function saveIDB(opt){if(!recsReady&&!(opt&&opt.migrate))return Prom
   dirtyAll=false;dirtyC.clear();dirtyR.clear();dirtyDel.clear();if(all)cols.add('photos');
   if(!cols.size&&!setts&&!recs.length&&!dels.length&&!(opt&&opt.migrate))return Promise.resolve();
   const jr={},jc={};if(!(opt&&opt.migrate)){cols.forEach(c=>{if(c in pend.c)jc[c]=pend.c[c]});recs.forEach(([c,id])=>{const k=c+'|'+id;if(!cols.has(c))jr[k]=k in pend.r?pend.r[k]:byIdFast(c,id)||null});dels.forEach(k=>{jr[k]=null})}
-  const jS=S.settings;
+  const jS=S.settings,jp={};if(cols.size)Object.keys(pend.r).forEach(k=>{if(cols.has(k.slice(0,k.indexOf('|'))))jp[k]=pend.r[k]});
   const back=()=>{if(all)dirtyAll=true;cols.forEach(c=>dirtyC.add(c));if(setts)dirtyC.add('settings');recs.forEach(([c,id])=>markR(c,id));dels.forEach(k=>{if(!dirtyR.has(k))dirtyDel.add(k)})};
   stBusy=RDB.tx(['kv','recs'],'readwrite',t=>{const rs=t.objectStore('recs'),kv=t.objectStore('kv');
       cols.forEach(c=>{rs.delete(IDBKeyRange.bound(c+'|',c+'|￿'));(S[c]||[]).forEach((r,i)=>{if(!r||r.id==null)return;const k=c+'|'+r.id;ordOf.set(k,i);rs.put({o:i,r},k)});if((S[c]||[]).length>ordMax)ordMax=S[c].length});
@@ -1220,10 +1220,21 @@ let fullT=0;function saveIDB(opt){if(!recsReady&&!(opt&&opt.migrate))return Prom
       dels.forEach(k=>{if(!cols.has(k.slice(0,k.indexOf('|'))))rs.delete(k);ordOf.delete(k)});
       if(setts)kv.put(S.settings,'settings');
       if(opt&&opt.migrate){kv.put(2,'fmt');[...COLS,'photos'].forEach(c=>kv.delete(c))}})
-    .then(()=>{/* written: drop these from the journal unless they've changed again since */if(opt&&opt.migrate)return;Object.keys(jr).forEach(k=>{if(pend.r[k]===jr[k])delete pend.r[k]});Object.keys(jc).forEach(c=>{if(pend.c[c]===jc[c])delete pend.c[c]});if(setts&&pend.s===jS)pend.s=null;pendWrite()})
+    .then(()=>{/* written: drop these from the journal unless they've changed again since */if(opt&&opt.migrate)return;[jr,jp].forEach(o=>Object.keys(o).forEach(k=>{if(pend.r[k]===o[k])delete pend.r[k]}));Object.keys(jc).forEach(c=>{if(pend.c[c]===jc[c])delete pend.c[c]});if(setts&&pend.s===jS)pend.s=null;pendWrite();winSay([...cols],[...recs.map(x=>x[0]+'|'+x[1]),...dels],setts)})
     .catch(e=>{back();if(opt&&opt.migrate)throw e;const full=isFull(e);noteErr('Saving records: '+(e&&e.message||e),'store',1);if(!full||Date.now()-fullT>60000){fullT=Date.now();toast(full?'Your phone is out of space, so your latest changes are waiting to be saved. Free up some space and they’ll save by themselves.':'Couldn’t save just now. It will try again in a moment.')}setTimeout(()=>saveLocal(true),full?20000:5000)})
     .finally(()=>{stBusy=null;if(stAgain){stAgain=false;saveIDB()}});
   return stBusy}
+/* Two windows of the app open on one computer: each tells the other what it has just saved, so neither works from old records. */
+const winBC=(()=>{try{return !ONDEV&&window.BroadcastChannel?new BroadcastChannel('workshop-records'):null}catch(e){return null}})();
+const winSay=(cols,ks,s)=>{try{if(winBC&&(cols.length||ks.length||s))winBC.postMessage({cols,ks,s})}catch(e){}};
+if(winBC)winBC.onmessage=async e=>{const{cols=[],ks=[],s}=e.data||{};if(!recsReady||!idbMode)return;
+  try{const g=await RDB.tx(['kv','recs'],'readonly',t=>{const rs=t.objectStore('recs'),all=cols.map(c=>[c,rs.getAll(IDBKeyRange.bound(c+'|',c+'|￿'))]),one=ks.filter(k=>!cols.includes(k.slice(0,k.indexOf('|')))).map(k=>[k,rs.get(k)]),st=s?t.objectStore('kv').get('settings'):null;
+      return()=>({all:all.map(([c,q])=>[c,q.result]),one:one.map(([k,q])=>[k,q.result]),st:st&&st.result})});
+    const mineToo=k=>dirtyR.has(k)||dirtyDel.has(k)||k in pend.r;
+    g.all.forEach(([c,L])=>{if(dirtyAll||dirtyC.has(c))return;const keep=(S[c]||[]).filter(x=>mineToo(c+'|'+x.id)),ids=new Set(keep.map(x=>x.id));L.sort((x,y)=>x.o-y.o).forEach(v=>{const k=c+'|'+v.r.id;ordOf.set(k,v.o);if(v.o>ordMax)ordMax=v.o});S[c]=[...L.map(v=>v.r).filter(x=>!ids.has(x.id)&&!mineToo(c+'|'+x.id)),...keep]});
+    g.one.forEach(([k,v])=>{if(mineToo(k))return;const i=k.indexOf('|'),c=k.slice(0,i),id=k.slice(i+1),a=S[c];if(!a)return;const j=a.findIndex(x=>x.id===id);
+      if(v){if(j>=0){wasNote(c,a[j]);a[j]=v.r}else a.push(v.r);ordOf.set(k,v.o);if(v.o>ordMax)ordMax=v.o}else if(j>=0)S[c]=a.filter(x=>x.id!==id)});
+    if(g.st&&!dirtyC.has('settings')&&!pend.s)S.settings=g.st;DV++;renderSoon()}catch(err){}};
 /* first start with this version: copies the records into IndexedDB, then leaves only a marker in localStorage */
 async function toIDB(){dirtyAll=true;try{await saveIDB({migrate:true});if(!LS_MIRROR)localStorage.setItem('lapi',JSON.stringify({__idb:2}));idbMode=true;savedLen=0;
     try{if(!ONDEV&&navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}}
@@ -1236,7 +1247,9 @@ async function loadStore(){for(let i=0;i<3;i++){try{return await loadStore1()}ca
 async function loadStore1(){try{const r=await loadIDB();
     if(r==='old'){await toIDB();if(!idbMode)throw new Error('could not move')}
     else if(r&&pendReplay()){recsReady=true;idbMode=true;await saveIDB()}
-    else if(!r){/* the marker says IndexedDB, but it's empty: it was cleared by the system */if(pendReplay()){recsReady=true;idbMode=true;dirtyAll=true;await saveIDB({migrate:true})}$('#banner').dataset.other='1';banner('Your records couldn’t be found on this device. If you have a backup, open Settings → Backup → Restore.',1)}
+    else if(!r){/* the marker says IndexedDB, but it's empty: it was cleared by the system */if(pendReplay()){recsReady=true;idbMode=true;dirtyAll=true;await saveIDB({migrate:true})}$('#banner').dataset.other='1';
+      if(syncOn()){/* nothing here to send: anything still listed would go out as a deletion */syncLost=true;syncCfg.since=0;syncW(SYNCK,syncCfg);Object.keys(syncDirty).forEach(k=>{const i=k.indexOf('|');if(!syncDirty[k].d&&!(S[k.slice(0,i)]||[]).some(x=>x.id===k.slice(i+1)))delete syncDirty[k]});syncW(SYNCD,syncDirty);banner('Your records couldn’t be found on this device, so they’re being fetched from sync. Keep the app open for a moment.',1)}
+      else banner('Your records couldn’t be found on this device. If you have a backup, open Settings → Backup → Restore.',1)}
     idbMode=true}
   catch(e){noteErr('Loading records: '+(e&&e.message||e),'store',1);toast('Couldn’t open your records. Close the app and open it again.');throw e}
   recsReady=true;DV++}
@@ -1262,7 +1275,8 @@ async function loadPhotosLocal(){try{const keys=await PDB.keys();PDB.ok=true;con
   if(legacy.length){const have=new Set(keys);const add=legacy.filter(p=>!have.has(p.id));if(add.length)await PDB.putMany(add);S.photos=S.photos.map(p=>p.data?pMeta(p):p);add.forEach(p=>keys.push(p.id));dirtyC.add('photos');saveLocal(true)}
   const known=new Set(S.photos.map(p=>p.id)),miss=keys.filter(k=>!known.has(k));
   if(miss.length){for(let i=0;i<miss.length;i+=50){const ms=await PDB.metasOf(miss.slice(i,i+50));S.photos.push(...ms);ms.forEach(m=>markR('photos',m.id))}saveLocal(true)}}
-  catch(e){PDB.ok=false}}
+  catch(e){PDB.ok=false}
+  if(syncOn())try{await photoGaps()}catch(e){}}
 const isFull=e=>/Quota|NoSpace|disk|space|full/i.test(String(e&&(e.name+' '+e.message)||e));
 const FULL_MSG='Your phone is out of space, so that wasn’t saved. Free up some space (old photos or videos, unused apps) and try again.';
 async function photoSave(p){if(PDB.ok){try{await PDB.put(p);S.photos.push(pMeta(p));markR('photos',p.id);saveSoon();syncMark('photos',p.id);return}catch(e){if(isFull(e))throw e;PDB.ok=false}}S.photos.push(p);saveLocal();syncMark('photos',p.id)}
@@ -1282,14 +1296,15 @@ function keepIn(c,cur,obj){if(num(cur.updated)===num(obj.updated))return obj;con
     if(J(cur[k])===J(w[k])||J(obj[k])===J(cur[k]))continue;if(J(obj[k])===J(w[k])){if(k in cur)n[k]=cur[k];else delete n[k]}else both.push(k)}
   if(both.length){undoClash(c,obj.id,cur,both,true);const nm=undoRecName(c,cur);setTimeout(()=>toast(`${nm||'This record'} was also changed on another device. That version is kept`,{label:'See',fn:undoList}),1200)}
   return n}
-async function put(c,obj){
+async function put(c,obj,{u,raw}={}){
   const undoPrev=obj.id?byId(c,obj.id):null;
   /* each new stock movement gets its own stamp, so movements made on two devices can be put together */
   if(c==='stock'&&Array.isArray(obj.log)&&obj.log.length){const pk=new Set((undoPrev?.log||[]).map(e=>e.t||JSON.stringify(e)));if(obj.log.some(e=>!e.t&&!pk.has(JSON.stringify(e))))obj={...obj,log:obj.log.map(e=>e.t||pk.has(JSON.stringify(e))?e:{...e,t:logT()})}}
   if(c==='stock'){const dh=undoPrev?.dh||[];if(undoPrev&&recDiff(c,undoPrev,obj).length)obj={...obj,dh:[...dh,Date.now()].slice(-8)};else if(dh.length)obj={...obj,dh}}
   if(!lockBypass&&LOCKC.includes(c)&&(S.settings.locked||[]).length){const old=obj.id&&byId(c,obj.id);if((isLockedDate(obj.date)||isLockedDate(old?.date))&&!(c==='sales'&&old&&!old.paid&&obj.paid&&obj.date===old.date&&!isLockedDate(obj.paidOn||obj.date)&&recDiff(c,old,obj).every(k=>['paid','paidOn','pay'].includes(k)))){toast('That financial year is locked. Unlock it in Tax time to make changes.');throw new Error('That financial year is locked')}}
-  if(undoPrev&&!undoBusy)obj=keepIn(c,undoPrev,obj);
-  const id=obj.id||uid();const body=clean(obj);body.updated=Date.now();
+  if(undoPrev&&!undoBusy&&!raw)obj=keepIn(c,undoPrev,obj);
+  /* always later than the version it replaces, even if that came from a device whose clock is ahead */
+  const id=obj.id||uid();const body=clean(obj);body.updated=u||Math.max(Date.now(),num(undoPrev?.updated)+1);
   if(db){try{await db.collection(c).doc(id).set(body)}catch(e){toast(e.code==='quota_exceeded'?'Storage is full':'Could not save, please try again');throw e}}
   else{const a=S[c],i=a.findIndex(x=>x.id===id),r={id,...body};i>=0?a[i]=r:a.push(r);DV++;markR(c,id);saveSoon();renderSoon();syncMark(c,id,body.updated)}
   undoNote(c,id,undoPrev,true);
@@ -1299,12 +1314,18 @@ async function remove(c,id){
   if(!lockBypass&&LOCKC.includes(c)&&isLockedDate(byId(c,id)?.date)){toast('That financial year is locked. Unlock it in Tax time to make changes.');return false}
   undoNote(c,id,byId(c,id),false);
   if(db){try{await db.collection(c).doc(id).delete()}catch(e){toast('Could not delete')}}
-  else{const was=byId(c,id);S[c]=S[c].filter(x=>x.id!==id);DV++;markDel(c,id);saveSoon();renderSoon();if(!syncIsDemo(c,was))syncMark(c,id,Date.now(),true)}
+  else{const was=byId(c,id);S[c]=S[c].filter(x=>x.id!==id);DV++;markDel(c,id);saveSoon();renderSoon();if(!syncIsDemo(c,was))syncMark(c,id,Math.max(Date.now(),num(was?.updated)+1),true)}
 }
 async function del(c,id,label,after){const rec=byId(c,id);if(await remove(c,id)===false)return;if(after)await after(rec);
   toast((label||'Item')+' deleted',{label:'Undo',fn:async()=>{await put(c,rec);if(after&&after.undo)await after.undo(rec);toast('Restored')}})}
-async function putSettings(o){S.settings={...S.settings,...o};DV++;if(!db&&Object.keys(o).some(k=>!SYNC_LOCAL.includes(k))){S.settings._u=Date.now();syncMark('_settings','main',S.settings._u)}
+/* each shared setting remembers when it was last changed (_k), so changes made on two devices can be put together */
+async function putSettings(o){const was=S.settings,ch=Object.keys(o).filter(k=>!SYNC_LOCAL.includes(k)&&k!=='_k'&&(o[k]&&typeof o[k]==='object'&&o[k]===was[k]||JSON.stringify(o[k]??'')!==JSON.stringify(was[k]??'')));
+  S.settings={...was,...o};DV++;if(!db&&ch.length){const t=Date.now(),kk={...(was._k||{})};ch.forEach(k=>{kk[k]=Math.max(t,num(kk[k])+1)});S.settings._k=kk;S.settings._u=Math.max(t,num(was._u)+1);syncMark('_settings','main',S.settings._u)}
   if(db){try{await db.doc('settings/main').set(S.settings)}catch(e){toast('Could not save settings')}}else{dirtyC.add('settings');saveLocal(true)}render();calc()}
+/* puts a stock item back as it was by adding an opposite movement. Taking the old movement out of the log instead
+   would let another device add it again at the next sync. on is the day the movement being cancelled happened. */
+const stockBack=(cur,b,qty,on)=>{const q=Math.max(0,+num(qty).toFixed(4)),d=+(q-num(cur.qty)).toFixed(4),e={d:today(),q:d,w:'Put back'};if(on&&on!==e.d)e.on=on;
+  return{...b,thumb:b.thumb||cur.thumb||'',qty:q,log:d?[e,...(cur.log||[])].slice(0,80):cur.log||[]}};
 /* on: the day the stock really moved (the sale or purchase date), kept when it isn't today. The log holds what really came off, so it always adds up to the quantity */
 const logE=(q,w,on)=>({d:today(),q,w,...(on&&on!==today()?{on}:{})});
 async function adjustStock(map,why,on){for(const[id,d]of Object.entries(map)){if(!d)continue;const r=byId('stock',id);if(!r)continue;
@@ -1322,7 +1343,9 @@ let syncCfg=syncJ(SYNCK,null),syncDirty=syncJ(SYNCD,{}),syncPh=syncJ(SYNCP,{}),s
 const syncOld=()=>!!(syncCfg&&syncCfg.on&&/script\.google/.test(syncCfg.url||''));
 const syncOn=()=>!db&&!!(syncCfg&&syncCfg.on&&syncCfg.url&&syncCfg.key)&&!syncOld();
 const syncIsDemo=(c,x)=>!!x&&(x.demo||String(x.id||'').startsWith('demo-'));
-function syncMark(c,id,u,del){if(!syncOn()||syncApplying||!id)return;if(!del&&c!=='_settings'&&c!=='photos'&&syncIsDemo(c,byId(c,id)))return;if(String(id).startsWith('demo-'))return;
+/* sync turned off here but not left: changes are still noted, so it can carry on where it stopped */
+const syncPaused=()=>!db&&!!(syncCfg&&!syncCfg.on&&syncCfg.code&&syncCfg.url&&syncCfg.key);
+function syncMark(c,id,u,del){if(!syncOn()&&!syncPaused()||!id)return;if(!del&&c!=='_settings'&&c!=='photos'&&syncIsDemo(c,byId(c,id)))return;if(String(id).startsWith('demo-'))return;
   syncDirty[c+'|'+id]={u:u||Date.now(),d:del?1:0};syncW(SYNCD,syncDirty);syncSoon(6000)}
 let syncNetFails=0;function syncSoon(ms){if(!syncOn())return;clearTimeout(syncT);syncT=setTimeout(()=>syncNow(),ms??6000)}
 /* ---- encryption ---- */
@@ -1375,14 +1398,20 @@ function stockMerge(mine,other){const M=(mine.log||[]).filter(e=>e.t),O=other.lo
   const extra=M.filter(e=>!ok.has(e.t)&&parseFloat(e.t)>floor);if(!extra.length)return null;
   const qty=Math.max(0,+(num(other.qty)+extra.reduce((a,e)=>a+num(e.q),0)).toFixed(4)),log=[...extra,...O].map((e,i)=>[e,i]).sort((a,b)=>(parseFloat(b[0].t)||0)-(parseFloat(a[0].t)||0)||a[1]-b[1]).map(x=>x[0]).slice(0,80);
   return{...other,qty,log,thumb:other.thumb||mine.thumb||''}}
+/* shared settings from another device: for each one, the later change wins. diff: this device has some the other copy lacks */
+function settMerge(o,mineNewer){const a=S.settings,ak=a._k||{},ok=o._k||{},out={},_k={};let diff=false;
+  for(const k of new Set([...Object.keys(a),...Object.keys(o)])){if(k==='_k'||SYNC_LOCAL.includes(k))continue;const x=num(ak[k]),y=num(ok[k]),own=!(k in o)||k in a&&(x>y||x===y&&!!mineNewer);
+    out[k]=own?a[k]:o[k];if(x||y)_k[k]=Math.max(x,y);if(own&&(x>y||mineNewer)&&JSON.stringify(a[k]??'')!==JSON.stringify(o[k]??''))diff=true}
+  return{o:{...out,_k},diff}}
 async function syncApply(recs,{keepNewer=true}={}){if(!recs.length)return 0;let n=0,mergedN=0;syncApplying=true;
   let bad=0;
   try{for(const r of recs){try{const i=r.k.indexOf('|'),c=r.k.slice(0,i),id=r.k.slice(i+1),mine=syncDirty[r.k];
       if(c==='stock'&&!r.d){const loc=byId(c,id);if(loc){const o=await sOpen(r.x);o.id=id;
           const newer=keepNewer&&mine&&mine.u>r.u,m=newer?stockMerge(o,loc):stockMerge(loc,o);
           if(m){const u=Math.max(Date.now(),r.u+1,mine?.u||0);m.updated=u;const a=S[c],j=a.findIndex(x=>x.id===id);wasNote(c,a[j]);a[j]=m;markR(c,id);syncDirty[r.k]={u,d:0};mergedN++;n++;syncInL.push(syncLbl(c,m));continue}}}
+      if(c==='_settings'){if(r.d)continue;const o=await sOpen(r.x),M=keepNewer?settMerge(o,mine&&mine.u>r.u):{o,diff:false},keep={};syncInL.push(syncLbl(c));SYNC_LOCAL.forEach(k=>{if(k in S.settings)keep[k]=S.settings[k]});
+        const u=M.diff?Math.max(Date.now(),r.u+1,mine?.u||0):r.u;S.settings={...M.o,...keep,_u:u};dirtyC.add('settings');n++;if(M.diff){syncDirty[r.k]={u,d:0};mergedN++}continue}
       if(keepNewer&&mine&&mine.u>r.u)continue;
-      if(c==='_settings'){if(r.d)continue;const o=await sOpen(r.x);syncInL.push(syncLbl(c));const keep={};SYNC_LOCAL.forEach(k=>{if(k in S.settings)keep[k]=S.settings[k]});S.settings={...o,...keep,_u:r.u};dirtyC.add('settings');n++;continue}
       if(c==='photos'){if(r.d){if(S.photos.some(p=>p.id===id)){S.photos=S.photos.filter(p=>p.id!==id);markDel('photos',id);try{if(PDB.ok)await PDB.del(id)}catch(e){}n++}continue}
         const m=await sOpen(r.x);if(!S.photos.some(p=>p.id===id)){S.photos.push(m);markR('photos',id);syncGet.push(m);n++;syncInL.push(syncLbl(c))}syncPh[id]=1;continue}
       if(!COLS.includes(c))continue;
@@ -1393,10 +1422,18 @@ async function syncApply(recs,{keepNewer=true}={}){if(!recs.length)return 0;let 
   if(bad)noteErr(`Sync: ${bad} record${bad===1?'':'s'} couldn’t be read and ${bad===1?'was':'were'} skipped`,'sync',1);
   if(mergedN){syncW(SYNCD,syncDirty);syncSoon(1500)}
   if(n){DV++;saveLocal(true);syncW(SYNCP,syncPh);render();calc?.()}return n}
-async function syncPhotos(){while(syncGet.length&&syncOn()){const m=syncGet[0];
-    try{const j=await syncCall({op:'getPhoto',token:syncCfg.token,id:m.id});const d=await sOpen(j.x);const p={...m,data:d.data};
-      if(PDB.ok)await PDB.put(p);else{const k=S.photos.findIndex(x=>x.id===m.id);if(k>=0)S.photos[k]=p;saveLocal()}}
-    catch(e){if(!/missing/.test(e.message))break}syncGet.shift()}}
+/* Photos whose picture hasn't reached this device (the app was closed while they were arriving, say) go back on the list to
+   fetch. Until the picture is here there's nothing to send, so they come off the list of changes to send. */
+async function photoGaps(){if(db||!PDB.ok)return 0;const have=new Set(await PDB.keys()),q=new Set(syncGet.map(m=>m.id));let n=0,off=0;
+  for(const p of S.photos){if(p.data||have.has(p.id)||String(p.id).startsWith('demo-'))continue;n++;if(!q.has(p.id))syncGet.push(p);const e=syncDirty['photos|'+p.id];if(e&&!e.d){delete syncDirty['photos|'+p.id];off++}}
+  if(off)syncW(SYNCD,syncDirty);return n}
+let phBusy=false;async function syncPhotos(){if(phBusy)return;phBusy=true;let got=0,bad=0;const still=m=>S.photos.some(p=>p.id===m.id);
+  try{while(syncGet.length&&syncOn()){const m=syncGet[0];
+    if(still(m))try{const j=await syncCall({op:'getPhoto',token:syncCfg.token,id:m.id});const d=await sOpen(j.x);const p={...m,data:d.data};
+      if(still(m)){if(PDB.ok)await PDB.put(p);else{const k=S.photos.findIndex(x=>x.id===m.id);if(k>=0)S.photos[k]=p;saveLocal()}thumbNo.delete(m.ref);got++;bad=0}}
+    catch(e){/* no connection, or no room: try again later. One bad picture mustn't hold up the rest */if(isFull(e)||!phRefused(e)||!/missing/.test(e.message)&&++bad>2)break}
+    syncGet.shift()}}
+  finally{phBusy=false;if(got){DV++;renderSoon()}if(syncOn())syncSet(syncStatus)}}
 /* ---- sending and fetching in manageable pieces ---- */
 /* Records go first, so a sale reaches the other devices even if a photo can't (a weak signal, or no room left online).
    A photo the server turns down stays on this device and is tried again an hour later, or when someone taps Sync now. */
@@ -1443,7 +1480,7 @@ async function syncClash(){const ks=Object.keys(syncDirty).filter(k=>!CLASH_SKIP
   const p=await syncPullAll(num(syncCfg.since)),pend=syncCfg.pend||{};let n=0,nm='';
   for(const r of p.recs){const e=syncDirty[r.k];if(!e||!ks.includes(r.k)||r.u===e.u||(pend[r.k]||[]).includes(r.u))continue;
     try{const i=r.k.indexOf('|'),c=r.k.slice(0,i),id=r.k.slice(i+1),loc=e.d?null:byId(c,id),oth=r.d?null:await sOpen(r.x),mineWins=e.u>r.u,lost=mineWins?oth:loc,kept=mineWins?loc:oth;
-      if(!lost||(c==='stock'&&kept&&(!lost.dh||(kept.dh||[]).includes(lost.dh[lost.dh.length-1]))))continue;const d=kept?recDiff(c,lost,kept):[];if(kept&&!d.length)continue;
+      if(!lost||repAuto(lost)||(c==='stock'&&kept&&(!lost.dh||(kept.dh||[]).includes(lost.dh[lost.dh.length-1]))))continue;const d=kept?recDiff(c,lost,kept):[];if(kept&&!d.length)continue;
       undoClash(c,id,lost,kept?d:null,mineWins);n++;nm=undoRecName(c,lost)}catch(err){}}
   if(n){DV++;renderSoon();toast(n===1?`${nm||'A record'} was changed on two devices. The older version is kept`:`${n} records were changed on two devices. The older versions are kept`,{label:'See',fn:undoList})}}
 /* ---- one round: send what changed here, take what changed elsewhere ---- */
@@ -1478,11 +1515,11 @@ async function syncCheck(manual){if(!syncOn()||syncBusy)return;syncBusy=true;if(
       if(r.d){if(u!=null&&!r.k.startsWith('_settings|')&&(simple||u<=r.u))take.push(r)}
       else if(u==null||(!simple&&u<r.u))take.push(r)}
     for(const[k,u]of mine){if(syncDirty[k])continue;const r=srv[k];if(!r||(!k.startsWith('photos|')&&!k.startsWith('_settings|')&&!r.d&&r.u<u)){syncDirty[k]={u,d:0};fixed++}}
-    syncW(SYNCD,syncDirty);syncInL=[];fixed+=await syncApply(take,{keepNewer:true});
+    syncW(SYNCD,syncDirty);syncInL=[];fixed+=await syncApply(take,{keepNewer:true});const gaps=await photoGaps();
     if(syncInL.length)syncLog.unshift({t:Date.now(),o:0,i:syncInL.length,il:syncInL.slice(0,5),ol:[],chk:1});
     syncCfg.checked=Date.now();syncCfg.checkFixed=fixed;syncLog.unshift({t:Date.now(),chk:1,fixed,n:mine.size});syncLog=syncLog.slice(0,40);syncW(SYNCL,syncLog);syncW(SYNCK,syncCfg);
     if(syncGet.length)syncPhotos();
-    if(manual||fixed)toast(fixed?`Sync check: fixed ${fixed} difference${fixed===1?'':'s'}`:`Sync check: everything matches (${mine.size} records)`)}
+    if(manual||fixed||gaps)toast(gaps?`Sync check: ${gaps} photo${gaps===1?' is':'s are'} missing here, fetching ${gaps===1?'it':'them'} now`:fixed?`Sync check: fixed ${fixed} difference${fixed===1?'':'s'}`:`Sync check: everything matches (${mine.size} records)`)}
   catch(e){if(manual)toast('Couldn’t check just now: '+(/fetch|network|abort/i.test(e.message)?'no internet':e.message))}
   finally{syncBusy=false}if(Object.keys(syncDirty).length)syncSoon(1000)}
 function syncDetails(){const L=syncLog;
@@ -1498,7 +1535,7 @@ function syncDetails(){const L=syncLog;
    <div class="row" style="margin-top:14px">${syncCfg.code?'<button type="button" id="sdCode">Add another device</button>':''}<button type="button" id="sdOff">Turn off on this device</button></div>`,'');
   $('#sdRoom').onclick=()=>syncRoomInfo();$('#sdNow').onclick=async()=>{await syncNow(true);syncDetails()};$('#sdChk').onclick=async()=>{await syncCheck(true);syncDetails()};if($('#sdPlain'))$('#sdPlain').onclick=async()=>{await devPlain();toast('This device now uses plain numbers. Your other device takes the letter');syncDetails()};
   if($('#sdCode'))$('#sdCode').onclick=()=>syncShowCode();$('#sdOff').onclick=()=>{syncOff();dlg.close()}}
-function syncSet(s){syncStatus=s;const el=$('#syncState');if(el)el.innerHTML=syncLine();syncChipShow()}
+let syncLost=false;function syncSet(s){syncStatus=s;if(s==='ok'&&syncLost){syncLost=false;delete $('#banner').dataset.other;banner('');toast('Your records are back')}const el=$('#syncState');if(el)el.innerHTML=syncLine();syncChipShow()}
 /* a small sync light in the header, so it's always clear whether the devices are in step */
 function syncChipShow(){const c=$('#syncChip');if(!c)return;if(!syncOn()){c.hidden=true;return}c.hidden=false;
   const k=syncStatus==='busy'?'busy':syncCfg.err==='pass'||(syncCfg.err&&syncCfg.err!=='net')?'bad':syncCfg.err==='net'||syncStatus==='offline'||navigator.onLine===false?'off':'ok';
@@ -1507,7 +1544,7 @@ function syncChipShow(){const c=$('#syncChip');if(!c)return;if(!syncOn()){c.hidd
   c.title=t+(syncCfg.last?' · last synced '+undoAgo(syncCfg.last):'');c.setAttribute('aria-label',c.title)}
 function syncLine(){if(syncOld())return'<b>Sync works differently now</b>, with nothing to set up. Tap <b>Turn on sync</b> to switch over. Your records stay on this device meanwhile.';if(!syncOn())return'Off. Your records are only on this device.';
   const ago=syncCfg.last?(()=>{const m=Math.round((Date.now()-syncCfg.last)/60000);return m<1?'just now':m<60?m+' min ago':fmtD(iso(new Date(syncCfg.last)))})():'not yet';
-  return syncStatus==='busy'?'Syncing…':syncCfg.err==='pass'?(syncCfg.code?'<b>Stopped:</b> sync was restarted with a new code on another device. Tap Turn on sync, then Join with a code.':'<b>Stopped:</b> the passphrase doesn’t match your other devices.'):syncCfg.err==='closed'?'<b>Stopped:</b> the sync server isn’t accepting new businesses right now.':syncCfg.err==='net'||syncStatus==='offline'?`Waiting for the internet. Last synced ${ago}.`:syncCfg.err?`<b>Problem:</b> ${esc(syncCfg.err)}. Last synced ${ago}.`:`On. Last synced ${ago}.`+((n,h)=>(n>0?` ${n} change${n===1?'':'s'} to send.`:'')+(h?` ${h} photo${h===1?'':'s'} waiting.`:''))(Object.keys(syncDirty).length-(syncHeld?.n||0),syncHeld?.n||0)}
+  return syncStatus==='busy'?'Syncing…':syncCfg.err==='pass'?(syncCfg.code?'<b>Stopped:</b> sync was restarted with a new code on another device. Tap Turn on sync, then Join with a code.':'<b>Stopped:</b> the passphrase doesn’t match your other devices.'):syncCfg.err==='closed'?'<b>Stopped:</b> the sync server isn’t accepting new businesses right now.':syncCfg.err==='net'||syncStatus==='offline'?`Waiting for the internet. Last synced ${ago}.`:syncCfg.err?`<b>Problem:</b> ${esc(syncCfg.err)}. Last synced ${ago}.`:`On. Last synced ${ago}.`+((n,h)=>(n>0?` ${n} change${n===1?'':'s'} to send.`:'')+(h?` ${h} photo${h===1?'':'s'} waiting.`:'')+(syncGet.length?` ${syncGet.length} photo${syncGet.length===1?'':'s'} still arriving.`:''))(Object.keys(syncDirty).length-(syncHeld?.n||0),syncHeld?.n||0)}
 /* keep in step: when the app opens, when it comes back to the front, and every couple of minutes while it's open */
 addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncSoon(800);else if(Object.keys(syncDirty).length)syncNow()});
 addEventListener('online',()=>syncSoon(1500));
@@ -1537,14 +1574,16 @@ async function syncConnectCode(code,hint){const url=await syncServerAddr(hint);i
   return{h,cfg:{on:true,url,acct:d.acct,key:d.key,token:d.token,code,since:0,last:0,err:''}}}
 const SYNC_NOSERVER='<p class="note">This copy of the app doesn’t know where the sync server is yet. Whoever looks after the app needs to add it (see the setup guide). If another device already syncs, choose <b>Join with a code</b> and scan its code: that brings the server address with it.</p>';
 function syncSetup(){openDlg('Sync with your other devices',`<p>Keep your phone and computer in step. Changes on one show up on the other, and each still works without the internet.</p>
-  <div class="list" style="margin-top:10px"><button type="button" class="item" id="syStart"><div class="grow"><b>Start sync on this device</b><br><small>Do this on the device that has your records. You’ll get a code to add your other devices.</small></div></button>
+  <div class="list" style="margin-top:10px">${syncPaused()?'<button type="button" class="item" id="syAgain"><div class="grow"><b>Turn sync back on</b><br><small>Carries on with the same code as before, so this device and your others stay together.</small></div></button>':''}<button type="button" class="item" id="syStart"><div class="grow"><b>${syncPaused()?'Start again with a new code':'Start sync on this device'}</b><br><small>${syncPaused()?'Devices using the old code won’t get changes from this one until they join with the new code.':'Only do this on one device, the one that has your records. You’ll get a code to add the others.'}</small></div></button>
   <button type="button" class="item" id="syJoin"><div class="grow"><b>Join with a code</b><br><small>Do this on your other devices. Scan the code shown on the device where sync is on.</small></div></button></div>
   <p class="note" id="syMsg" style="margin-top:10px"></p>`,'');
   const msg=t=>{const m=$('#syMsg');if(m)m.innerHTML=t};
+  if($('#syAgain'))$('#syAgain').onclick=async()=>{msg('Turning on…');syncCfg={...syncCfg,on:true,err:''};syncKeyP=null;syncHello=false;syncW(SYNCK,syncCfg);await syncNow();
+    if(syncCfg.err){msg(syncLine());return}await syncCheck();dlg.close();toast('Sync is back on')};
   $('#syStart').onclick=async()=>{if(syncOn()&&!confirm('Sync is already on. Start a new sync code? Your other devices will need to join again with the new code.'))return;
     $('#syStart').disabled=$('#syJoin').disabled=true;msg('Starting…');
     try{const code=syncNewCode();const{h,cfg}=await syncConnectCode(code);if(h.started)throw new Error('Please try again.');
-      syncCfg=cfg;syncKeyP=null;syncHello=true;syncDirty={};syncPh={};syncW(SYNCP,syncPh);syncLocalKeys().forEach(([k,u])=>syncDirty[k]={u,d:0});syncW(SYNCD,syncDirty);syncW(SYNCK,syncCfg);
+      syncCfg=cfg;syncKeyP=null;syncHello=true;syncDirty={};syncPh={};syncW(SYNCP,syncPh);syncLocalKeys().forEach(([k,u])=>syncDirty[k]={u,d:0});syncW(SYNCD,syncDirty);syncW(SYNCK,syncCfg);await photoGaps();
       msg('Sending your records…');await syncNow();if(syncCfg.err)throw new Error(syncCfg.err==='net'?'Sync started, but sending your records didn’t finish. It will keep trying.':syncCfg.err==='closed'?'The sync server isn’t accepting new businesses right now.':syncCfg.err);
       syncShowCode(true)}
     catch(e){if(e.message==='noserver')msg(SYNC_NOSERVER);else msg(esc(e.message));$('#syStart').disabled=$('#syJoin').disabled=false}};
@@ -1584,22 +1623,24 @@ function syncOff(){if(!confirm('Turn off sync on this device? Your records stay 
    For 7 days the app keeps a copy of anything deleted, and of bigger changes made in one go (a stocktake, an order,
    a restore): everything changed within a couple of seconds counts as one action. Settings → Recently deleted or
    changed lists them, with Put back. Small single edits aren't kept, so the list stays short. */
-const UNDOK='wsUndo',UNDO_DAYS=7,UNDO_MAX=600000;
+const UNDOK='wsUndo',UNDO_DAYS=7,UNDO_MAX=1000000;
 let undoJ=(()=>{try{return JSON.parse(localStorage.getItem(UNDOK)||'[]')}catch(e){return[]}})(),undoG=null,undoT=0,undoBusy=false;
 const UNDO_NAMES={stock:['stock item','stock items'],sales:['sale','sales'],ledger:['money entry','money entries'],customers:['contact','contacts'],jobs:['job','jobs'],designs:['design','designs'],events:['market','markets'],cal:['calendar entry','calendar entries'],suppliers:['supplier','suppliers'],prices:['price','prices'],wants:['wish list item','wish list items'],counts:['stock count','stock counts'],consign:['consignment','consignments'],trips:['trip','trips'],hours:['time entry','time entries'],bank:['bank line','bank lines']};
 const undoName=(c,n)=>(UNDO_NAMES[c]||['record','records'])[n===1?0:1];
 const undoRecName=(c,x)=>!x?'':c==='sales'?(x.no?'Sale '+x.no:'a sale')+(x.customer?' – '+x.customer:''):c==='ledger'?(x.supplier&&x.grp?'order from '+x.supplier:x.desc||''):String(x.name||x.title||x.desc||x.customer||x.supplier||'').slice(0,60);
 function undoNote(c,id,before,after){if(undoBusy||(typeof syncApplying!=='undefined'&&syncApplying)||!id||String(id).startsWith('demo-'))return;
   if(!undoG)undoG={t:Date.now(),items:[]};const it=undoG.items.find(x=>x.c===c&&x.id===id);
-  if(it)it.a=after?1:0;else undoG.items.push({c,id,b:before?JSON.parse(JSON.stringify(before)):null,a:after?1:0});
+  if(it)it.a=after?1:0;else undoG.items.push({c,id,b:before?JSON.parse(JSON.stringify({...before,thumb:undefined})):null,a:after?1:0});/* the little stock pictures are made again from the photos, so they needn't take up room here */
   clearTimeout(undoT);undoT=setTimeout(undoClose,2500)}
 function undoClose(){const g=undoG;undoG=null;if(!g)return;g.items=g.items.filter(x=>x.b||x.a);
+  g.items.forEach(x=>{const y=x.c==='stock'&&x.b&&x.a&&byId('stock',x.id);if(!y)return;x.q=num(y.qty);const old=new Set((x.b.log||[]).map(e=>e.t)),e=(y.log||[]).find(e=>e.t&&!old.has(e.t)&&num(e.q));if(e)x.on=e.on||e.d});
   const del=g.items.filter(x=>x.b&&!x.a);if(!del.length&&g.items.length<3)return;
   const add=g.items.filter(x=>!x.b),chg=g.items.filter(x=>x.b&&x.a),grp=del.length?del:add.length>=chg.length?add:chg;
   const by={};grp.forEach(x=>by[x.c]=(by[x.c]||0)+1);
   const what=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`${n} ${undoName(c,n)}`).join(', ');
   const first=grp.map(x=>undoRecName(x.c,x.b||byId(x.c,x.id))).find(Boolean)||'';
   g.label=`${del.length?'Deleted':add.length>=chg.length?'Added':'Changed'} ${what}`;g.sub=first;g.kind=del.length?'del':add.length>=chg.length?'add':'chg';
+  if(JSON.stringify(g).length>UNDO_MAX){toast('That was too big a change to keep in Undo');return}
   undoJ.unshift(g);undoSave()}
 function undoSave(){const cut=Date.now()-UNDO_DAYS*864e5;undoJ=undoJ.filter(g=>g.t>cut);
   let s=JSON.stringify(undoJ);while(s.length>UNDO_MAX&&undoJ.length>1){undoJ.pop();s=JSON.stringify(undoJ)}
@@ -1615,7 +1656,7 @@ async function undoDo(i){const g=undoJ[i];if(!g)return;if(g.kind==='clash')retur
   const later=g.items.filter(x=>{const cur=byId(x.c,x.id);return cur&&num(cur.updated)>g.t+5000});
   if(later.length&&!confirm(`${later.length} of these ${later.length===1?'has':'have'} been changed since. Putting this back will undo those later changes too. Go ahead?`))return;
   undoBusy=true;let n=0;
-  try{for(const x of [...g.items].reverse()){try{if(x.b){await put(x.c,x.b);n++}else if(byId(x.c,x.id)){await remove(x.c,x.id);n++}}catch(e){}}}
+  try{for(const x of [...g.items].reverse()){try{const cur=x.b&&x.c==='stock'&&byId('stock',x.id);if(x.b){await put(x.c,cur?stockBack(cur,x.b,x.q==null?x.b.qty:num(cur.qty)+num(x.b.qty)-x.q,x.on):x.b);n++}else if(byId(x.c,x.id)){await remove(x.c,x.id);n++}}catch(e){}}}
   finally{undoBusy=false}
   undoJ.splice(i,1);undoSave();toast(n?(g.kind==='add'?'Removed again':'Put back'):'Nothing to put back');return n}
 const undoAgo=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':fmtD(iso(new Date(t)))};
@@ -1679,7 +1720,7 @@ function dlgPhotoRefs(){return[...document.querySelectorAll('#dBody .photos[data
 function dropOrphans(refs){if(!refs.length)return;setTimeout(async()=>{for(const r of refs){if(refUsed(r)||dlg.open&&document.querySelector(`#dBody .photos[data-ref="${CSS.escape(r)}"]`))continue;
   for(const ph of S.photos.filter(x=>x.ref===r&&x.date===today()))try{await photoDel(ph.id)}catch(e){}}},4000)}
 dlg.addEventListener('close',()=>{dropOrphans(dlgPhotoRefs());const t=$('#toast');if(t.parentNode===dlg){document.body.append(t);t.classList.remove('indlg')}});
-let dlgCleanup=null;function openDlg(title,body,foot){if(dlg.open)dropOrphans(dlgPhotoRefs());dlgDirty=false;if(dlgCleanup){const f=dlgCleanup;dlgCleanup=null;f()}$('#dTitle').textContent=title;$('#dBody').innerHTML=body;$('#dFoot').innerHTML=foot||'';$('#dform').onsubmit=e=>e.preventDefault();$('#dBody').oninput=null;$('#dBody').onchange=null;$('#dBody').onclick=null;if(!dlg.open){dlg.showModal();dlg.focus()}$('#dBody').scrollTop=0;dlg.scrollTop=0;$$('#dBody .photos').forEach(fillPhotos)}
+let dlgCleanup=null;function openDlg(title,body,foot){if(dlg.open)dropOrphans(dlgPhotoRefs());dlgDirty=false;if(dlgCleanup){const f=dlgCleanup;dlgCleanup=null;f()}$('#dTitle').textContent=title;$('#dBody').innerHTML=body;$('#dFoot').innerHTML=foot||'';$('#dFoot').style.display='';$('#dform').onsubmit=e=>e.preventDefault();$('#dBody').oninput=null;$('#dBody').onchange=null;$('#dBody').onclick=null;if(!dlg.open){dlg.showModal();dlg.focus()}$('#dBody').scrollTop=0;dlg.scrollTop=0;$$('#dBody .photos').forEach(fillPhotos)}
 const opt=(list,val)=>list.map(o=>{const[a,b]=Array.isArray(o)?o:[o,o];return `<option value="${esc(a)}" ${String(a)===String(val??'')?'selected':''}>${esc(b)}</option>`}).join('');
 function field(f,v){
   const val=v??f.def??'';const cls=`${f.full?'full':''}`;const only=f.only?` data-only="${f.only}"`:'';const hint=f.hintHTML?' '+f.hintHTML:f.hint?` <small>${esc(f.hint)}</small>`:'';
@@ -1747,7 +1788,7 @@ function saleCalc(s){const sub=(s.lines||[]).reduce((a,l)=>a+num(l.qty)*num(l.pr
    letters travels with the shared settings. If two devices claim one at once, the one that loses out takes the next free letter. */
 const DEVABC='BCDFGHJKLMNPQRSTUVWXYZ',lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 let devId=lsGet('wsDev')||'';if(!devId){devId=uid();lsSet('wsDev',devId);if(lsGet('wsDev')!==devId)devId=''}
-const devL=()=>{if(!syncOn())return'';const d=S.settings.devs||{};return devId in d?String(d[devId]||''):lsGet('wsDevL')||''};
+const devL=()=>{if(!syncOn()&&!syncPaused())return'';const d=S.settings.devs||{};return devId in d?String(d[devId]||''):lsGet('wsDevL')||''};
 function devCheck(){if(!syncOn()||!devId)return;const d=S.settings.devs||{};if(devId in d){lsSet('wsDevL',d[devId]||'');return}
   const used=new Set(Object.values(d)),was=lsGet('wsDevL');let l=was!=null&&!used.has(was)?was:!used.has('')?'':[...DEVABC].find(x=>!used.has(x))||'Z'+used.size;
   lsSet('wsDevL',l);return putSettings({devs:{...d,[devId]:l}})}
@@ -3302,14 +3343,39 @@ function openSettings(sec){const H=(id,t)=>({k:'_'+id,t:'html',full:1,html:`<h3 
   if(!db){const n=S.photos.length,mb=S.photos.reduce((a,p)=>a+(p.size||(p.data||'').length)*.75,0)/1048576;const rec=((localStorage.getItem('lapi')||'').length*2)/1048576;$('#bSize').textContent=(n?`You have ${n} photo${n===1?'':'s'} using ${mb<0.1?'under 0.1':mb.toFixed(1)} MB. `:'')+(idbMode?'Your records are kept in the app’s own database, with room for many years.':PDB.ok?`Your records use ${rec<0.1?'under 0.1':rec.toFixed(1)} MB of about 10 MB available${rec>7?'. That’s getting full: back up, then delete old bank statement lines you no longer need':''}.`:'')}
   const mark=()=>putSettings({lastBackup:Date.now()});
   $('#bDrive').onclick=()=>backupToDrive();$('#undoOpen').onclick=()=>undoList();if($('#sySet'))$('#sySet').onclick=()=>syncSetup();if($('#sySync'))$('#sySync').onclick=()=>syncNow(true);if($('#syMore'))$('#syMore').onclick=()=>syncDetails();if($('#syAdd'))$('#syAdd').onclick=()=>syncShowCode();if($('#bAuto'))$('#bAuto').onchange=async e=>{await putSettings({autoBk:e.target.checked});if(e.target.checked){await autoBackup(true)}$('#bAutoNote').textContent=autoBkNote()};$('#bDl').onclick=async()=>{toast('Preparing backup…');const nm=`${appName()} backup ${today()}.json`;try{if(window.AndroidBridge&&AndroidBridge.fileStart){const where=await bridgeWrite(nm,'application/json','',w=>backupWrite(true,w));if(where==='error'){toast('Could not save the backup');return}toast('Saved to '+where);mark();return}
-      if(await saveFile(nm,window.claude?.use?await data():await backupBlob()))mark()}catch(e){toast('Couldn’t prepare the backup')}};$('#bCopy').onclick=async()=>{if(await copyText(await data(false))){mark();setTimeout(()=>toast('Copied (records only: photos are too big to copy)'),1200)}};
-  $('#bFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;toast('Restoring…');let have=null;
-    const addPh=async ph=>{if(db){for(const p of ph){const{id,...b}=p;try{await db.collection('photos').doc(id||uid()).set(b)}catch(e){}}return}
-      have=have||new Set(S.photos.map(p=>p.id));const add=ph.filter(p=>p.id&&!have.has(p.id));add.forEach(p=>{have.add(p.id);syncMark('photos',p.id)});if(!add.length)return;
-      if(PDB.ok){try{await PDB.putMany(add);S.photos.push(...add.map(pMeta));markR('photos',add[0].id);add.forEach(p=>markR('photos',p.id));saveSoon();return}catch(e){}}S.photos.push(...add);saveLocal()};
-    let j;try{j=await readBackup(f,addPh)}catch(err){toast('That file is not a backup');return}
-    for(const c of COLS)for(const r of (j[c]||[]))await put(c,r);
-    if(j.settings)await putSettings(j.settings);dlg.close();toast(`Backup restored${j._phN?` with ${j._phN} photo${j._phN===1?'':'s'}`:''}`)}}
+      if(await saveFile(nm,window.claude?.use?await data():await backupBlob()))mark()}catch(e){toast('Couldn’t prepare the backup')}};$('#bCopy').onclick=async()=>{if(await copyText(await data(false))){setTimeout(()=>toast('Copied, without photos. For a proper backup, use Back up to Google Drive'),1200)}};
+  $('#bFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;toast('Reading the backup…');let have=null,ask=null,np=0;
+    const start=async(j,ph)=>{if(!j||!COLS.some(c=>Array.isArray(j[c])))throw new Error('not a backup');if(!ask)ask=await restoreAsk(j,ph);if(!ask.go)throw new Error('cancelled')};
+    const addPh=async(ph,j)=>{await start(j,true);if(db){for(const p of ph){const{id,...b}=p;try{await db.collection('photos').doc(id||uid()).set(b)}catch(e){}}return}
+      have=have||new Set(PDB.ok?await PDB.keys():S.photos.map(p=>p.id));const add=ph.filter(p=>p.id&&p.data&&!have.has(p.id));if(!add.length)return;np+=add.length;const known=new Set(S.photos.map(p=>p.id)),fresh=add.filter(p=>!known.has(p.id));
+      if(PDB.ok)await PDB.putMany(add);S.photos.push(...fresh.map(p=>PDB.ok?pMeta(p):p));add.forEach(p=>{have.add(p.id);thumbNo.delete(p.ref)});fresh.forEach(p=>{delete syncPh[p.id];markR('photos',p.id);syncMark('photos',p.id)});DV++;PDB.ok?saveSoon():saveLocal()};
+    let j;try{j=await readBackup(f,addPh);await start(j,false)}catch(err){const m=String(err&&err.message||err);if(ask&&ask.go)noteErr('Restore: '+m,'backup',1);toast(m==='cancelled'?'Nothing was changed':isFull(err)?FULL_MSG:ask&&ask.go?'The backup couldn’t be read to the end, so it wasn’t fully restored':'That file is not a backup');if(dlg.open&&ask)dlg.close();return}
+    const n=await restoreRun(j,ask.old);dlg.close();const l=[n.add?`${fmtN(n.add)} added back`:'',n.upd?`${fmtN(n.upd)} updated`:'',np?`${fmtN(np)} photo${np===1?'':'s'}`:''].filter(Boolean).join(', ');
+    toast(n.bad?`Restored, but ${fmtN(n.bad)} record${n.bad===1?'':'s'} couldn’t be saved`:l?`Backup restored: ${l}`:'Everything in that backup was already here')}}
+/* ---- restoring a backup ----
+   Shows what's in it and asks first. Missing records come back, and anything changed here since the backup is left alone
+   unless the box is ticked. */
+const bkRecs=j=>COLS.flatMap(c=>(Array.isArray(j[c])?j[c]:[]).filter(r=>r&&r.id!=null).map(r=>[c,r]));
+function restoreAsk(j,ph){return new Promise(ok=>{const R=bkRecs(j),me=(S.settings.name||'').trim(),it=(j.settings?.name||'').trim(),mix=me&&it&&me.toLowerCase()!==it.toLowerCase();let add=0,chg=0;
+  R.forEach(([c,r])=>{const x=byId(c,r.id);if(!x)add++;else if(num(x.updated)>num(r.updated))chg++});const pl=(n,w)=>`<b>${fmtN(n)}</b> ${w}${n===1?'':'s'}`;
+  openDlg('Restore this backup?',`<p style="margin-top:0">${it?`<b>${esc(it)}</b>, `:''}${j.date?`saved ${fmtD(j.date)}, `:''}${pl(R.length,'record')}${ph?' with photos':', no photos'}.</p>
+   ${mix?`<div class="card" style="margin:0 0 12px;padding:12px;border-color:var(--bad)"><b>This looks like another business’s backup.</b> This device is set up for ${esc(me)}. Restoring would mix the two together.</div>`:''}
+   <p>${add?`${pl(add,'record')} not on this device will be added, including anything you’ve deleted since.`:'All of its records are already on this device.'}</p>
+   ${chg?`<p>${pl(chg,'record')} changed here since then will stay as ${chg===1?'it is':'they are'} now.</p><label class="check"><input type="checkbox" id="rsOld"> <span>Change ${chg===1?'it':'them'} back to the backup’s version too</span></label>`:''}
+   ${syncOn()?'<p class="note">Sync is on, so your other devices will get this too.</p>':''}`,
+   '<button type="button" id="rsNo">Cancel</button><span class="sp"></span><button type="button" class="pri" id="rsGo">Restore</button>');
+  $('#toast').classList.remove('on');let done=false;const end=v=>{if(done)return;done=true;dlg.removeEventListener('close',shut);ok(v)},shut=()=>end({go:false});dlg.addEventListener('close',shut);
+  $('#rsNo').onclick=()=>dlg.close();$('#rsGo').onclick=()=>{const old=!!$('#rsOld')?.checked;$('#rsGo').disabled=$('#rsNo').disabled=true;toast('Restoring…');end({go:true,old})}})}
+async function restoreRun(j,old){let add=0,upd=0,bad=0;const linked=syncOn()||syncPaused(),fresh=!S.settings.name&&!COLS.some(c=>(S[c]||[]).some(x=>!syncIsDemo(c,x)));lockBypass=true;
+  try{for(const[c,r]of bkRecs(j)){const cur=byId(c,r.id),ru=num(r.updated),cu=num(cur?.updated);
+      try{if(!cur){/* synced: stamped now, or the deletion on the server would win. Not synced: keeps its own date, so an old backup can't beat newer records if sync is joined later */await put(c,r,{raw:1,u:linked?0:ru});add++}
+        else if(ru>cu){await put(c,c==='stock'&&stockMerge(cur,r)||r,{raw:1,u:ru});upd++}
+        else if(old&&ru<cu){await put(c,c==='stock'?stockBack(cur,r,r.qty):r,{raw:1});upd++}}catch(e){bad++}}}
+  finally{lockBypass=false}
+  const js=j.settings||{},jk=js._k||{},ck=S.settings._k||{},skip=['lock','lastAuto','lastAutoSig','lastBackup','demoOffer','demoOn','_u','_k','devs',...(fresh?[]:SYNC_LOCAL)],o={};
+  Object.keys(js).forEach(k=>{if(!skip.includes(k)&&(fresh||old||num(jk[k])>num(ck[k])||S.settings[k]==null||S.settings[k]===''))o[k]=js[k]});
+  if(Object.keys(o).length){await putSettings(o);if(fresh&&!linked){S.settings._k={...ck,...jk};S.settings._u=num(js._u)||1;dirtyC.add('settings');saveLocal(true)}}
+  return{add,upd,bad}}
 $('#setBtn').onclick=openSettings;$('#setBtn2').onclick=openSettings;
 {let t;$('#bkQ').addEventListener('input',e=>{clearTimeout(t);t=setTimeout(()=>{gbQ=e.target.value;if(!gbQ.trim())gbOpen=gbOpen||null;renderBook()},150)})}
 
@@ -3769,10 +3835,14 @@ function aboutHTML(){const where=ONDEV?'on this phone':'on this device';
    <button type="button" class="danger" id="eraseAll">Delete all my records…</button>${errLog().length?`<h3 style="margin:16px 0 4px">Problems noticed</h3><p class="note" style="margin:0 0 8px">${errLog().length} recent error${errLog().length===1?'':'s'}, most recently ${fmtD(errLog()[0].t.slice(0,10))}. If something keeps going wrong, copy these details to whoever helps you with the app.</p><div class="row"><button type="button" class="sm" id="errCopy">Copy error details</button><button type="button" class="sm ghost" id="errClear">Clear</button></div>`:''}`}
 function bindAbout(){const b=$('#aboutSet');if(!b)return;b.innerHTML=aboutHTML();$('#wnShow').onclick=e=>{e.preventDefault();whatsNew(null)};$('#eraseAll').onclick=eraseAsk;if($('#errCopy'))$('#errCopy').onclick=()=>copyText(`${appName()} ${APP_VER} · build ${BUILD} · ${ONDEV?'Android app':'web'} · ${navigator.userAgent}\n`+errLog().map(x=>`${x.t} ${x.p} ${x.m} (${x.s})`).join('\n'));if($('#errClear'))$('#errClear').onclick=()=>{try{localStorage.removeItem(ERRK)}catch(e){}bindAbout();toast('Cleared')}}
 function eraseAsk(){const n=COLS.reduce((a,c)=>a+(S[c]||[]).length,0),np=S.photos.length;
-  openDlg('Delete all my records?',`<p style="margin-top:0">This deletes <b>${fmtN(n)} record${n===1?'':'s'}</b>${np?` and <b>${fmtN(np)} photo${np===1?'':'s'}</b>`:''}: stock, sales, customers, jobs, money, tax records, everything. Settings are kept.</p><p><b>It can’t be undone.</b> If you might want them later, back up first.</p><label class="full" style="display:block;margin-top:10px">Type <b>DELETE</b> to confirm<input id="erTxt" autocomplete="off" autocapitalize="characters" style="margin-top:6px"></label>`,
+  openDlg('Delete all my records?',`<p style="margin-top:0">This deletes <b>${fmtN(n)} record${n===1?'':'s'}</b>${np?` and <b>${fmtN(np)} photo${np===1?'':'s'}</b>`:''}: stock, sales, customers, jobs, money, tax records, everything. Settings are kept.</p>${syncOn()?`<div style="display:grid;gap:10px;margin:0 0 12px"><label class="check"><input type="radio" name="erW" value="here" checked> <span><b>Only on this device</b><br><small>Your other devices keep everything. Sync turns off here.</small></span></label><label class="check"><input type="radio" name="erW" value="all"> <span><b>On every synced device</b><br><small>Everyone using your sync code loses these records too.</small></span></label></div>`:syncPaused()?'<p>Only this device is cleared. Your other devices keep their records.</p>':''}<p><b>It can’t be undone.</b> If you might want them later, back up first.</p><label class="full" style="display:block;margin-top:10px">Type <b>DELETE</b> to confirm<input id="erTxt" autocomplete="off" autocapitalize="characters" style="margin-top:6px"></label>`,
    '<button type="button" id="erBack">Back up first</button><span class="sp"></span><button type="submit" class="danger" id="erGo" disabled>Delete everything</button>');
   $('#erTxt').oninput=e=>{$('#erGo').disabled=e.target.value.trim().toUpperCase()!=='DELETE'};$('#erBack').onclick=()=>{dlg.close();backupToDrive()};
-  $('#dform').onsubmit=async e=>{e.preventDefault();if($('#erTxt').value.trim().toUpperCase()!=='DELETE')return;dlg.close();await eraseAll()}}
+  $('#dform').onsubmit=async e=>{e.preventDefault();if($('#erTxt').value.trim().toUpperCase()!=='DELETE')return;const all=$('#dform [name=erW][value=all]')?.checked,here=!all&&(syncOn()||syncPaused());dlg.close();if(here&&!await syncLeave())return;if(here)undoBusy=true;try{await eraseAll()}finally{if(here)undoBusy=false}}}
+/* clears this device's link to sync, so deleting here can't reach the others. Sends anything still waiting first. */
+async function syncLeave(){if(syncOn()){toast('Checking that your other devices have everything…');if(navigator.onLine!==false&&!syncBusy)await syncNow();for(let i=0;i<300&&syncBusy;i++)await new Promise(r=>setTimeout(r,100));if(syncBusy){toast('Sync is still busy. Try again in a moment');return false}}
+  const n=Object.keys(syncDirty).length;if(n&&!confirm(`${fmtN(n)} change${n===1?'':'s'} on this device ${n===1?'hasn’t':'haven’t'} reached your other devices yet, and will be lost. Delete anyway?`))return false;
+  clearTimeout(syncT);syncCfg=null;syncKeyP=null;syncHello=false;syncDirty={};syncPh={};syncGet=[];syncHeld=null;[SYNCK,SYNCD,SYNCP,SYNCH,SYNCL].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});syncLog=[];clearTimeout(undoT);undoG=null;undoJ=[];undoSave();syncSet('');return true}
 async function eraseAll(){let n=0;lockBypass=true;const q=COLS.flatMap(c=>[...(S[c]||[])].map(r=>[c,r.id]));toast(`Deleting ${fmtN(q.length)} records…`);
   try{const run=async()=>{while(q.length){const[c,id]=q.shift();try{await remove(c,id)}catch(e){}n++;if(n%50===0)toast(`Deleting… ${fmtN(n)} done`)}};await Promise.all(Array.from({length:db?8:1},run))}finally{lockBypass=false}
   try{if(db){const ps=await db.collection('photos').get();for(const d of ps.docs)await db.collection('photos').doc(d.id).delete()}else for(const p of [...S.photos])await photoDel(p.id)}catch(e){}
@@ -3899,15 +3969,15 @@ const GB=(()=>{const ol=a=>`<ol>${a.map(x=>`<li>${x}</li>`).join('')}</ol>`,ul=a
 
   {id:'records',t:'Your records: safe, synced and private',d:'Backups, undo, sync between devices, the app lock and Pip.',s:[
     S_('where','Where your records are kept',()=>ul(['Everything is kept in the app’s own database on each device, one entry per record, with room for many years. Photos are kept the same way.','Nothing leaves the device unless you back up, share a file, or turn on sync.','No accounts, ads or tracking.'])),
-    S_('backup','Backups',()=>ul(['<b>Settings → Backup → Back up to Google Drive</b> saves a full backup (records and photos) to Drive, or anywhere you choose.','<b>Download backup</b> saves the file to the device. <b>Copy records only</b> copies them without photos.','<b>Android app</b>: tick <b>Save a backup on this phone every week</b>. Backups go to <b>Downloads → Workshop → Automatic backups</b>. The newest 2 full ones are kept, and 8 weeks of small ones without photos.','A reminder shows when there’s been no backup for a while. Choose how often in <b>Settings → Features → Backup reminder</b>.','<b>Restore from file</b> loads a backup. Records with the same ID are updated; nothing else is removed.'])+p('Back up before changing phones, and keep a copy somewhere other than the phone.')),
+    S_('backup','Backups',()=>ul(['<b>Settings → Backup → Back up to Google Drive</b> saves a full backup (records and photos) to Drive, or anywhere you choose.','<b>Download backup</b> saves the file to the device. <b>Copy records only</b> copies them without photos.','<b>Android app</b>: tick <b>Save a backup on this phone every week</b>. Backups go to <b>Downloads → Workshop → Automatic backups</b>. The newest 2 full ones are kept, and 8 weeks of small ones without photos.','A reminder shows when there’s been no backup for a while. Choose how often in <b>Settings → Features → Backup reminder</b>.','<b>Restore from file</b> shows what’s in a backup and asks first. Missing records and photos are added. Anything you’ve changed since the backup stays as it is, unless you tick the box to change it back.'])+p('Back up before changing phones, and keep a copy somewhere other than the phone.')),
     S_('undo','Undo',()=>p('<b>Settings → Undo → Recently deleted or changed</b> lists anything deleted, and bigger changes made in one go, for 7 days. Tap one to put it back.')),
     S_('sync','Sync between your devices',()=>p('Keep your phone and computer (and any other devices) in step. Each device keeps its own full copy and works offline.')+
       h4('Turning it on')+ol(['On the device with your records: <b>Settings → Sync with your other devices → Turn on sync → Start sync on this device</b>.','Your records are sent, then a <b>QR code</b> and a <b>sync code</b> show. Write the code down somewhere safe.','On each other device: <b>Turn on sync → Join with a code</b>, then <b>Scan the code</b> (or type it). On a new device, choose <b>Use the synced records</b>.'])+
       h4('When it syncs')+ul(['A few seconds after you change something.','When you open the app or switch back to it.','Every 2 minutes while it’s open, and when the internet comes back.','Any time you tap <b>Sync now</b>, or the <b>Synced</b> light at the top.'])+
-      h4('Good to know')+ul(['If the same thing is changed on two devices before they sync, the later change wins.','Once a month the app checks every record matches and fixes any difference. <b>Activity and options</b> shows what came in and went out.','<b>Add another device</b> shows the code again.','The sync code is the key to your records: they’re scrambled with it before leaving the device, so nobody else, including whoever runs the sync server, can read them. Only use it on your own devices.','Each business has its own code, so two businesses using the same app never see each other’s records.','Text size, light or dark, the app lock, reminders and Square stay separate on each device.'])),
+      h4('Good to know')+ul(['If the same thing is changed on two devices before they sync, the later change wins.','Once a month the app checks every record matches and fixes any difference. <b>Activity and options</b> shows what came in and went out.','<b>Add another device</b> shows the code again.','Turned sync off on a device? <b>Turn on sync → Turn sync back on</b> carries on with the same code. Only start a new code if you want to leave the old one behind.','Photos arrive after the records. If the app is closed before they’re all here, the rest are fetched next time.','The sync code is the key to your records: they’re scrambled with it before leaving the device, so nobody else, including whoever runs the sync server, can read them. Only use it on your own devices.','Each business has its own code, so two businesses using the same app never see each other’s records.','Text size, light or dark, the app lock, reminders and Square stay separate on each device.'])),
     S_('applock','App lock',()=>tip('applock')+ol(['<b>Settings → App lock</b>: choose a PIN, and turn on fingerprint or face if your device has it.','Choose how long you can be away before it locks again.'])+p('Forgot the PIN? Tap <b>Forgot PIN</b> on the lock screen. You’ll need a backup to get back in.')),
     S_('pip','Pip, your sales buddy',()=>ul(['Pip sits in the corner with reminders (jobs due, low stock, unpaid invoices, markets coming up) and sales news. A number shows when something needs you.','Tap Pip to see the messages, and tap a message to go to it.','Set a <b>monthly sales goal</b> in <b>Settings → Features</b> and Pip tracks your progress. You can rename Pip there too, or turn it off.','Pip steps aside while you scroll.'])),
-    S_('sample','Sample data and starting fresh',()=>ul(['<b>Try sample data</b> (Settings → Features) adds a pretend business to explore. It’s marked as sample, and <b>Remove sample data</b> takes it out without touching your records.','<b>Settings → About → Delete all my records</b> erases everything except your settings. You type DELETE to confirm, and it offers a backup first.']))]},
+    S_('sample','Sample data and starting fresh',()=>ul(['<b>Try sample data</b> (Settings → Features) adds a pretend business to explore. It’s marked as sample, and <b>Remove sample data</b> takes it out without touching your records.','<b>Settings → About → Delete all my records</b> erases everything except your settings. You type DELETE to confirm, and it offers a backup first. With sync on, you choose whether it’s only on this device or on every synced device.']))]},
 
   {id:'settings',t:'Settings, section by section',d:'What every setting does.',s:[
     S_('features','Features',()=>ul(['<b>Lapidary features</b>: turn off to keep just silversmithing and business.','<b>Sales buddy</b>: show or hide Pip, rename it, and set a monthly sales goal.','<b>Info buttons</b>: show or hide the ⓘ explanations.','<b>Animations</b>: turn off for a calmer, faster feel.','<b>Sample data</b>: add or remove the pretend business.','<b>Open the app on</b>: the screen you start on.','<b>Backup reminder</b>: how often to remind you to back up.'])),
@@ -4972,9 +5042,12 @@ const suggestCat=(t,sup)=>{sup=String(sup||'').trim().toLowerCase();if(sup){cons
   t=String((t||'')+' '+(sup||'')).toLowerCase();if(!t.trim())return'';const m=CATSUG.find(([,re])=>re.test(t));return m?m[0]:''};
 /* ---- repeating expenses: add each due copy (ids are fixed, so it never doubles up) ---- */
 const repAt=(d,r,n)=>{const x=new Date(d+'T00:00'),day=x.getDate();x.setDate(1);x.setMonth(x.getMonth()+n*(r==='m'?1:r==='q'?3:12));const last=new Date(x.getFullYear(),x.getMonth()+1,0).getDate();x.setDate(Math.min(day,last));return iso(x)};
+/* An entry the app adds by itself is stamped with its own date, so a change or deletion made by a person on another device
+   always wins over it, whichever device opens first that day. */
+const repU=d=>Date.parse(d+'T00:00')||1,repAuto=x=>!!(x&&x.repOf&&num(x.updated)===repU(x.date));
 let repT=0;async function runRepeats(){if(Date.now()-repT<30000)return;repT=Date.now();const t=today();
   const have=new Set(S.ledger.map(l=>l.id));
-  for(const x of S.ledger.filter(l=>l.rep&&!l.repOf&&l.date&&!l.grp)){let n=1,d=repAt(x.date,x.rep,1);while(d<=t&&n<=1200){const id=x.id+'~'+d;if(!have.has(id)&&!isLockedDate(d)&&!(x.repSkip||[]).includes(d)){const{id:_,rep,rcpt,rcptRef,repSkip,...rest}=x;try{await put('ledger',{...rest,id,date:d,repOf:x.id,rcpt:false});have.add(id)}catch(e){}}n++;d=repAt(x.date,x.rep,n)}}}
+  for(const x of S.ledger.filter(l=>l.rep&&!l.repOf&&l.date&&!l.grp)){let n=1,d=repAt(x.date,x.rep,1);while(d<=t&&n<=1200){const id=x.id+'~'+d;if(!have.has(id)&&!isLockedDate(d)&&!(x.repSkip||[]).includes(d)){const{id:_,rep,rcpt,rcptRef,repSkip,...rest}=x;try{await put('ledger',{...rest,id,date:d,repOf:x.id,rcpt:false},{u:repU(d)});have.add(id)}catch(e){}}n++;d=repAt(x.date,x.rep,n)}}}
 /* ---- backups ---- */
 async function allPhotos(){if(db){try{const q=await db.collection('photos').get();return q.docs.map(d=>({id:d.id,...d.data()}))}catch(e){return[]}}if(PDB.ok){try{return await PDB.all()}catch(e){}}return S.photos}
 /* A backup is ordinary JSON, written with one photo per line. That lets a backup of any size, even after years of
@@ -5114,7 +5187,7 @@ function forgotPin(){const d=LD();d.querySelector('.lockin').innerHTML=`<h2>Forg
       try{const q=await db.collection('photos').get();for(const d2 of q.docs)await db.collection('photos').doc(d2.id).delete()}catch(err){}for(const p of ph){const{id,...b}=p;try{await db.collection('photos').doc(id||uid()).set(b)}catch(err){}}}
     else{for(const c of COLS)S[c]=j[c]||[];DV++;S.settings={...S.settings,...st,lock:null};if(syncOn()){syncCfg.since=0;syncW(SYNCK,syncCfg);syncLocalKeys().forEach(([k,u])=>syncDirty[k]={u,d:0});syncW(SYNCD,syncDirty)}
       if(big)S.photos=ph;else if(PDB.ok){try{await PDB.clear();S.photos=[]}catch(err){S.photos=ph}}else S.photos=ph;saveLocal()}
-    await putSettings({...st,lock:null});toast('Restored. Set a new PIN in Settings if you’d like one');setTimeout(()=>location.reload(),1200)}}
+    await putSettings(db?{...st,lock:null}:{lock:null});toast('Restored. Set a new PIN in Settings if you’d like one');setTimeout(()=>location.reload(),1200)}}
 document.addEventListener('keydown',e=>{if(!LD()?.open)return;if(/^\d$/.test(e.key)){e.preventDefault();lockKey(e.key)}else if(e.key==='Backspace'){e.preventDefault();lockKey('del')}else if(e.key==='Enter'&&$('#lkNext')){e.preventDefault();$('#lkNext').click()}},true);
 document.addEventListener('visibilitychange',()=>{if(!lockOn())return;if(document.hidden){hiddenAt=Date.now();return}
   const after=num(LK().after??1)*60000,grace=lockGrace&&hiddenAt>=lockGrace&&hiddenAt-lockGrace<15000;lockGrace=0;if(grace)return;if(hiddenAt&&Date.now()-hiddenAt>=after)lockNow()});
