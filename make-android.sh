@@ -192,6 +192,7 @@ cat > "$B/app/src/main/AndroidManifest.xml" <<'EOF'
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <queries>
+        <package android:name="com.seedling.leaf" />
         <package android:name="com.squareup" />
         <intent>
             <action android:name="com.squareup.pos.action.CHARGE" />
