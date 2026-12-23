@@ -30,6 +30,10 @@ else
 fi
 cp "$ROOT/workshop.keystore" "$B/app/workshop.keystore"
 cp "$ROOT/index.html" "$B/app/src/main/assets/index.html"
+
+# ---------- Seedling: Leaf's reader door (only Leaf can open it) ----------
+cp "$ROOT/seedling/SeedlingProvider.java" "$ROOT/seedling/SeedlingNative.java" "$B/app/src/main/java/au/workshop/app/"
+cp "$ROOT/seedling/seedling.xml" "$B/app/src/main/res/values/seedling.xml"
 # the shared sync server address (one line), if this copy has one
 if [ -f "$ROOT/sync-server.txt" ]; then cp "$ROOT/sync-server.txt" "$B/app/src/main/assets/sync-server.txt"; fi
 
@@ -193,6 +197,9 @@ cat > "$B/app/src/main/AndroidManifest.xml" <<'EOF'
             <action android:name="com.squareup.pos.action.CHARGE" />
         </intent>
     </queries>
+    <!-- Only an app signed with Leaf's key can open the Seedling door. -->
+    <permission android:name="au.workshop.app.permission.SEEDLING" android:protectionLevel="signature|knownSigner"
+        android:knownCerts="@array/seedling_known_certs" />
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -234,6 +241,8 @@ cat > "$B/app/src/main/AndroidManifest.xml" <<'EOF'
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <provider android:name=".SeedlingProvider" android:authorities="au.workshop.app.seedling"
+            android:exported="true" android:permission="au.workshop.app.permission.SEEDLING" />
     </application>
 </manifest>
 EOF
@@ -484,6 +493,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);
 
+        web.addJavascriptInterface(new SeedlingNative(this), "SeedlingNative");
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
         web.setWebViewClient(new WebViewClient() {

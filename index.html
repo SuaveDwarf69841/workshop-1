@@ -1055,7 +1055,7 @@ const sessH=x=>x.s&&x.e?Math.max(0,(new Date(x.e)-new Date(x.s))/36e5):0;
 const totH=r=>(r.time||[]).reduce((a,x)=>a+sessH(x),0);
 const W2G={g:1,kg:1000,ct:0.2};
 const isLow=x=>x.min!==''&&x.min!=null&&num(x.qty)<num(x.min);
-const S={stock:[],sales:[],customers:[],jobs:[],designs:[],ledger:[],prices:[],photos:[],suppliers:[],events:[],cal:[],wants:[],owner:[],trips:[],hours:[],stockout:[],bank:[],counts:[],consign:[],
+const S=window.LeafHook={stock:[],sales:[],customers:[],jobs:[],designs:[],ledger:[],prices:[],photos:[],suppliers:[],events:[],cal:[],wants:[],owner:[],trips:[],hours:[],stockout:[],bank:[],counts:[],consign:[],
   settings:{name:'',abn:'',addr:'',email:'',phone:'',bank:'',footer:'Thank you for your business.',cur:'$',gst:10,gstReg:true,rate:45,markup:100,wmarkup:50,invStart:1001,sku:'LW',cardFee:'',feeGst:false,shipGst:false,wUnit:'g',
   channels:'Markets | 0\nOnline shop | 5\nInstagram / direct | 0\nWholesale | 0\nCustom cutting | 0'}};
 const COLS=['stock','sales','customers','jobs','designs','ledger','prices','suppliers','events','cal','wants','owner','trips','hours','stockout','bank','counts','consign'];
@@ -5384,6 +5384,176 @@ route();
   db.doc('settings/main').onSnapshot(s=>{if(s.exists){S.settings={...S.settings,...s.data()};DV++;renderSoon();calc()}done(s)},err);
 })();
 }
+</script>
+<!-- Seedling: lets Leaf, your private on-phone guide, read a summary and show its mascot here. -->
+<script>
+/* Seedling adapter for Workshop: shares a business summary (jobs, approvals, slow stock, overdue
+   invoices, GST for the next BAS when GST is switched on) and a minimal contact list (name, id, birthday, last sale) with Leaf. Leaf keeps the
+   contacts apart from everything else and never writes into Workshop. */
+window.SeedlingAdapter = (function () {
+  function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  /* Workshop keeps its records out of other scripts' reach; the link kit adds window.LeafHook, a way to read them. */
+  function records() {
+    var s = window.LeafHook; if (!s || !Array.isArray(s.jobs)) return null;
+    function real(k) { return (s[k] || []).filter(function (x) { return !x.demo; }); } // sample data stays out
+    var out = { jobs: real('jobs'), stock: real('stock'), sales: real('sales'), customers: real('customers'), settings: s.settings || {} };
+    out.sample = ['jobs', 'stock', 'sales', 'customers', 'ledger'].some(function (k) { return real(k).length !== (s[k] || []).length; });
+    return out;
+  }
+  var started = Date.now();
+  function empty(S) { return !S.jobs.length && !S.stock.length && !S.sales.length && !S.customers.length; }
+  function num(v) { var n = parseFloat(v); return isFinite(n) ? n : 0; }
+  function cents(n) { return Math.round(n * 100) / 100; }
+  /* The BAS you lodge next: last quarter's until its due date has passed, then this quarter's. Workshop does the sums. */
+  function bas(S, t, out) {
+    if (S.sample || !S.settings.gstReg || typeof plData !== 'function' || typeof periodRange !== 'function') return;
+    var y = +t.slice(0, 4), q = Math.floor((+t.slice(5, 7) - 1) / 3); // 0 is Jan to Mar
+    var NAMES = ['Jan to Mar', 'Apr to Jun', 'Jul to Sep', 'Oct to Dec'], DUE = ['04-28', '07-28', '10-28', '02-28'];
+    function due(q, y) { return (q === 3 ? y + 1 : y) + '-' + DUE[q]; }
+    var pq = (q + 3) % 4, py = q === 0 ? y - 1 : y, last = t <= due(pq, py);
+    var d = plData(periodRange(last ? 'bq1' : 'bq0')); if (last) { q = pq; y = py; }
+    out.bas_quarter = NAMES[q] + ' ' + y; out.bas_due = due(q, y);
+    out.bas_sales = cents(num(d.salesGross) + num(d.oi));
+    out.bas_gst_sales = cents(num(d.gstIn)); out.bas_gst_purchases = cents(num(d.gstOut));
+    out.bas_gst_owed = cents(num(d.gstIn) - num(d.gstOut));
+  }
+  return {
+    contract: function () {
+      return { app: 'workshop', version: '1.1', offline: false,
+        offers: [
+          { key: 'jobs_open', kind: 'job', what: 'open jobs' },
+          { key: 'jobs_overdue', kind: 'job', what: 'open jobs past their due date' },
+          { key: 'jobs_awaiting_approval', kind: 'job', what: 'items out on approval that are due back' },
+          { key: 'slow_stock', kind: 'stock', what: 'items for sale unsold for 90+ days' },
+          { key: 'low_stock', kind: 'stock', what: 'items below their minimum' },
+          { key: 'cash_warning', kind: 'money', what: 'overdue invoices, as one line' },
+          { key: 'sales_7d', kind: 'sale', what: 'sales in the last 7 days' },
+          { key: 'bas_quarter', kind: 'money', what: 'the quarter your next BAS covers' },
+          { key: 'bas_due', kind: 'money', what: 'when that BAS is due' },
+          { key: 'bas_sales', kind: 'money', what: 'sales in it, GST included' },
+          { key: 'bas_gst_sales', kind: 'money', what: 'GST on those sales' },
+          { key: 'bas_gst_purchases', kind: 'money', what: 'GST on your purchases' },
+          { key: 'bas_gst_owed', kind: 'money', what: 'GST to pay so far (below zero is a refund)' },
+          { key: 'people', kind: 'note', what: 'contacts: name, id, birthday and last sale only' }
+        ], actions: [] };
+    },
+    summary: function () {
+      var S = records(); if (!S) return {};
+      if (!S.sample && empty(S) && Date.now() - started < 20000) return null; // records are still loading
+      var t = today(), out = {};
+      var cutoff = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+      var week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+      var open = S.jobs.filter(function (j) { return j.kind !== 'appr' && ['Collected', 'Cancelled'].indexOf(j.status) < 0; });
+      out.jobs_open = open.length;
+      out.jobs_overdue = open.filter(function (j) { return j.due && j.due < t; }).length;
+      out.jobs_awaiting_approval = S.jobs.filter(function (j) { return j.kind === 'appr' && j.status === 'Out' && j.due && j.due <= t; }).length;
+      try { out.slow_stock = S.stock.filter(function (x) { return (x.cat === 'stone' || x.cat === 'jewel') && num(x.qty) > 0 && x.date && x.date < cutoff; }).length; } catch (e) { }
+      try { out.low_stock = S.stock.filter(function (x) { return x.min !== '' && x.min != null && num(x.qty) < num(x.min); }).length; } catch (e) { }
+      try { bas(S, t, out); } catch (e) { }
+      var od = (S.sales || []).filter(function (s) { return !s.paid && s.due && s.due < t; });
+      out.cash_warning = od.length ? od.length + ' invoice' + (od.length > 1 ? 's' : '') + ' overdue' : '';
+      out.sales_7d = (S.sales || []).filter(function (s) { return s.date && s.date >= week; }).length;
+      var last = {};
+      (S.sales || []).forEach(function (s) { if (s.customer && s.date && (!last[s.customer] || s.date > last[s.customer])) last[s.customer] = s.date; });
+      out.people = (S.customers || []).slice(0, 500).map(function (c) {
+        return { id: String(c.id || ''), name: String(c.name || '').slice(0, 60), role: 'customer', bday: c.bday || '', last: last[c.id] || last[c.name] || '' };
+      });
+      return out;
+    },
+    actions: {}
+  };
+})();
+</script>
+<script>
+/* Seedling: lets Leaf (your private on-phone guide) read a summary of this app and show its
+   mascot here. Everything stays on this phone. The app defines window.SeedlingAdapter with
+   contract(), summary() and actions{}; this file does the rest. Safe to leave in when Leaf
+   isn't installed: it does nothing then. */
+(function () {
+  var N = window.SeedlingNative;
+  if (!N) return;
+  try { if (!N.leafInstalled()) return; } catch (e) { return; }
+  function A() { return window.SeedlingAdapter; }
+
+  function done() { try { return JSON.parse(N.done() || '[]'); } catch (e) { return []; } }
+
+  /* summary() returns null while the app is still loading its records: then nothing is published yet. */
+  function publish() {
+    var a = A(); if (!a) return;
+    try {
+      var s = a.summary(); if (!s) return;
+      s._at = Date.now(); // so Leaf knows how old these figures are
+      var d = done(); if (d.length) s._done = d;
+      N.publish(JSON.stringify(a.contract()), JSON.stringify(s));
+    } catch (e) { }
+  }
+
+  /* The day you approved an action, which may be before the day the app was opened. */
+  function dayOf(ms) { var d = new Date(ms || Date.now()); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+
+  function runActions() {
+    var a = A(); if (!a || !a.actions) return;
+    try { if (!a.summary()) return; } catch (e) { return; } // still loading: leave them for the next look
+    var list = []; try { list = JSON.parse(N.takeActions() || '[]'); } catch (e) { }
+    list.forEach(function (x) {
+      var f = a.actions[x.action], msg;
+      try { msg = f ? f(x.details || {}, dayOf(x.id)) : 'not available'; } catch (e) { msg = 'failed'; }
+      try { N.setDone(JSON.stringify(done().concat([{ id: x.id, said: String(msg || 'done') }]).slice(-10))); } catch (e) { }
+      if (msg) bubble({ text: 'Leaf: ' + msg, mood: 'bright' });
+    });
+    if (list.length) publish();
+  }
+
+  /* ---- the mascot: a small leaf with a speech bubble, bottom corner, tap to dismiss ---- */
+  var css = '#seedlingLeaf{position:fixed;right:12px;bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:flex;' +
+    'align-items:flex-end;gap:8px;max-width:min(88vw,360px);font:14px/1.35 system-ui,sans-serif;opacity:0;transform:translateY(8px);' +
+    'transition:opacity .35s,transform .35s;pointer-events:none}#seedlingLeaf.on{opacity:1;transform:none;pointer-events:auto}' +
+    '#seedlingLeaf .b{background:#1b2a1f;color:#e8f0e8;padding:10px 12px;border-radius:14px 14px 4px 14px;box-shadow:0 4px 18px #0006}' +
+    '#seedlingLeaf .b small{display:block;opacity:.6;font-size:11px;margin-top:4px}#seedlingLeaf svg{flex:0 0 40px;height:40px;' +
+    'filter:drop-shadow(0 2px 4px #0005);animation:sl-sway 4s ease-in-out infinite}#seedlingLeaf.sleepy svg{animation-duration:7s;opacity:.85}' +
+    '#seedlingLeaf.bright svg{animation-duration:2.4s}@keyframes sl-sway{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(5deg)}}' +
+    '@media (prefers-reduced-motion:reduce){#seedlingLeaf svg{animation:none}}';
+  var svg = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 37c0-9 1-15 6-22" stroke="#5b7f4e" stroke-width="2" fill="none" stroke-linecap="round"/>' +
+    '<path d="M21 26C9 26 5 15 8 5c9 0 19 5 13 21z" fill="#7fae6a"/><path d="M21 26C13 20 11 13 9 7" stroke="#4f7a43" stroke-width="1.2" fill="none"/>' +
+    '<circle cx="13" cy="13" r="1.2" fill="#1b2a1f"/><circle cx="17" cy="12" r="1.2" fill="#1b2a1f"/></svg>';
+  var el = null, timer = null, queue = [];
+
+  function bubble(n) {
+    try { if (!N.mascotOn()) return; } catch (e) { }
+    queue.push(n);
+    if (!timer) next();
+  }
+
+  function next() {
+    var n = queue.shift();
+    if (!n) { timer = null; return; }
+    if (!el) {
+      var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+      el = document.createElement('div'); el.id = 'seedlingLeaf'; el.setAttribute('role', 'status');
+      el.onclick = function () { el.classList.remove('on'); clearTimeout(timer); timer = setTimeout(next, 400); };
+      document.body.appendChild(el);
+    }
+    var t = document.createElement('div'); t.className = 'b'; t.textContent = n.text;
+    var s = document.createElement('small'); s.textContent = 'Leaf · tap to dismiss'; t.appendChild(s);
+    el.innerHTML = ''; el.appendChild(t); el.insertAdjacentHTML('beforeend', svg);
+    el.className = 'on ' + (n.mood || 'calm');
+    timer = setTimeout(function () { el.classList.remove('on'); timer = setTimeout(next, 500); }, 12000);
+  }
+
+  function poll() {
+    var list = []; try { list = JSON.parse(N.takeNotices() || '[]'); } catch (e) { }
+    list.forEach(bubble);
+  }
+
+  /* While the app is still loading, look again soon; after that, once a minute. */
+  var tries = 0;
+  function ready() { try { return !!A().summary(); } catch (e) { return true; } }
+  function tick() { publish(); runActions(); poll(); if (!ready() && tries++ < 15) setTimeout(tick, 2000); }
+  function start() { setTimeout(tick, 2500); setInterval(tick, 60000); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(tick, 800); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  window.Seedling = { publish: publish, bubble: bubble };
+})();
 </script>
 </body>
 </html>
