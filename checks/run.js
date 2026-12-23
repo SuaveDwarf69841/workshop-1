@@ -55,6 +55,10 @@ function tools(b, html) {
   for (const [area, file] of Object.entries(AREAS)) for (const [name, fn] of Object.entries(require(file))) if (!only || (area + ' ' + name).toLowerCase().includes(only)) list.push({ area, name, fn });
   if (!list.length) throw new Error('No check matches "' + only + '"');
   const b = await browser(), queue = [...list];
+  // if the app won't open at all, say so once instead of failing every check slowly
+  const first = tools(b, html);
+  try { await first.phone(); } catch (e) { await b.close(); throw new Error(plain(e.message)); }
+  await first.devices[0].close();
 
   const one = async c => {
     const t = tools(b, html), s = Date.now();
@@ -102,7 +106,7 @@ function tools(b, html) {
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## ${head}\n${out.join('\n')}\n`);
   process.exit(bad.length ? 1 : 0);
 })().catch(e => {
-  console.log(`The checks couldn't run: ${e.message}`);
-  if (process.env.GITHUB_ACTIONS) console.log(`::error title=The checks couldn't run::${String(e.message).replace(/\r?\n/g, '%0A')}`);
+  console.log(`The checks stopped, so no new version was built. ${e.message}`);
+  if (process.env.GITHUB_ACTIONS) console.log(`::error title=The checks stopped::${String(e.message).replace(/\r?\n/g, '%0A')}`);
   process.exit(1);
 });
