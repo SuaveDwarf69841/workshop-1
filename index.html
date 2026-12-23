@@ -1550,8 +1550,12 @@ const stockBack=(cur,b,qty,on)=>{const q=Math.max(0,+num(qty).toFixed(4)),d=+(q-
   return{...b,thumb:b.thumb||cur.thumb||'',qty:q,log:d?[e,...(cur.log||[])].slice(0,80):cur.log||[]}};
 /* on: the day the stock really moved (the sale or purchase date), kept when it isn't today. The log holds what really came off, so it always adds up to the quantity */
 const logE=(q,w,on)=>({d:today(),q,w,...(on&&on!==today()?{on}:{})});
+/* s: how many a sale, job or piece took that weren't there (stock stops at 0). When it's deleted, undone or made smaller, those don't come back */
+const stockFor=w=>/^(Sale|Used in|Cut into) /.test(w=String(w||'').replace(/ (deleted|undone)$/,'').replace(/^(Put back from|Job deleted:) /,'Used in '))?w:'';
+function shortQ(r,k){let t=0,pb=null;if(k)for(const h of r.log||[]){if(h.w==='Put back')pb=h;else if(stockFor(h.w)===k){if(pb&&h.w!==k&&num(pb.q)===-num(h.q))pb=null;else t+=num(h.s)}}return Math.max(0,+t.toFixed(4))}
 async function adjustStock(map,why,on){for(const[id,d]of Object.entries(map)){if(!d)continue;const r=byId('stock',id);if(!r)continue;
-  const q=Math.max(0,+(num(r.qty)+d).toFixed(4));const log=[logE(+(q-num(r.qty)).toFixed(4),why,on),...(r.log||[])].slice(0,80);await put('stock',{...r,qty:q,log})}}
+  const k=stockFor(why),had=num(r.qty),back=d>0?Math.min(d,shortQ(r,k)):0,q=Math.max(0,+(had+d-back).toFixed(4)),e=logE(+(q-had).toFixed(4),why,on),miss=back?-back:k?+(e.q-d).toFixed(4):0;if(miss)e.s=miss;
+  await put('stock',{...r,qty:q,log:[e,...(r.log||[])].slice(0,80)})}}
 /* ================= SYNC (phone ⇄ computer through the owner's own Cloudflare worker) =================
    Each device keeps its own full copy and works offline. Changes are swapped through a small worker
    running in the owner's free Cloudflare account, with a D1 database. Records are encrypted here with
