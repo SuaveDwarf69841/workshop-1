@@ -12,6 +12,7 @@ async function restore(d, text, { tick = false, no = false } = {}) {
   const asked = await d.text('#dBody');
   if (tick) await d.page.check('#rsOld');
   await d.tap(no ? '#rsNo' : '#rsGo');
+  await d.until(no ? 'it says nothing was changed' : 'it says the backup was restored', no => (no ? /Nothing was changed/ : /Backup restored|already here/).test($('#toastMsg').textContent), no);
   await d.closed('Restore');
   return asked;
 }

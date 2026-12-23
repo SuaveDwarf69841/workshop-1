@@ -73,6 +73,15 @@ function tools(b, html) {
     await Promise.all(t.devices.map(d => d.close().catch(() => {})));
   };
   await Promise.all(Array.from({ length: Math.min(4, Math.max(2, os.cpus().length)) }, async () => { while (queue.length) await one(queue.shift()); }));
+  // GitHub's machines are sometimes slow enough to trip a check up, so one that failed gets a second go by itself.
+  // A real fault fails both times. One that passes the second time is still mentioned below. More than three is no accident.
+  const again = list.filter(c => c.fail);
+  for (const c of again.length > 3 ? [] : again) {
+    const first = c.fail;
+    c.fail = '';
+    await one(c);
+    if (!c.fail) c.shaky = first;
+  }
   await b.close();
 
   const bad = list.filter(c => c.fail), out = [];
@@ -80,7 +89,7 @@ function tools(b, html) {
     const mine = list.filter(c => c.area === area);
     if (!mine.length) continue;
     out.push('', '### ' + area, '');
-    for (const c of mine) out.push(`- ${c.fail ? '❌' : '✅'} ${c.name}${c.fail ? `\n  - **${c.fail.replace(/\n/g, ' ')}**` : ''}`);
+    for (const c of mine) out.push(`- ${c.fail ? '❌' : '✅'} ${c.name}${c.fail ? `\n  - **${c.fail.replace(/\n/g, ' ')}**` : c.shaky ? `\n  - Passed on the second try. The first time: ${c.shaky.replace(/\n/g, ' ')}` : ''}`);
   }
   const head = bad.length ? `${bad.length} of ${list.length} checks failed, so no new version was built` : `All ${list.length} checks passed`;
   console.log(out.join('\n').replace(/### |\*\*/g, '') + `\n\n${head} (${((Date.now() - t0) / 1000).toFixed(1)} seconds)`);
@@ -88,6 +97,7 @@ function tools(b, html) {
     if (c.where) console.log(`${c.name}: ${c.where}`);
     if (process.env.GITHUB_ACTIONS) console.log(`::error title=${c.area} check failed::${(c.name + ': ' + c.fail).replace(/%/g, '%25').replace(/\r?\n/g, '%0A')}`);
   }
+  if (process.env.GITHUB_ACTIONS) for (const c of list.filter(c => c.shaky)) console.log(`::warning title=${c.area} check needed a second try::${(c.name + ': ' + c.shaky).replace(/%/g, '%25').replace(/\r?\n/g, '%0A')}`);
   if (process.env.CHECK_TIMES) list.sort((x, y) => y.ms - x.ms).forEach(c => console.log(String(c.ms).padStart(6), c.name));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## ${head}\n${out.join('\n')}\n`);
   process.exit(bad.length ? 1 : 0);

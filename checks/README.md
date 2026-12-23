@@ -2,7 +2,7 @@
 
 Before GitHub builds a new version of Workshop, it opens the new `index.html` in a browser and tests it. If a check fails, the build stops and no new version is published. The version already under Releases stays as it is.
 
-It takes under half a minute. Everything uses made-up records and a pretend sync server, and the browser can't reach the internet, so the checks never touch the real server or anyone's records.
+It adds about half a minute to a build. Everything uses made-up records and a pretend sync server, and the browser can't reach the internet, so the checks never touch the real server or anyone's records.
 
 ## What's checked
 
@@ -20,6 +20,7 @@ Open the failed run under **Actions**. The summary names the check, what it expe
 
 - If the app is wrong, fix the app.
 - If the app was changed on purpose, update the check to match, and say why in the pull request.
+- If the summary says a check passed on the second try, the build went ahead. If the same check keeps doing it, something is only going wrong some of the time and is worth a look.
 - Don't remove or skip a check just to get a build through.
 
 A push that only changes this folder doesn't build a new version. To build one after fixing a check, use **Actions → Build Workshop app → Run workflow**.

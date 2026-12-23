@@ -136,7 +136,12 @@ exports.Device = class {
   fill(name, value) { return this.page.locator(`#dform [name=${name}]`).fill(String(value)); }
   text(where) { return this.page.locator(where).first().innerText(); }
   go(screen) { return this.app(h => { if (dlg.open) dlg.close(); location.hash = h; }, screen).then(() => this.until('the ' + screen + ' screen opens', h => location.hash === '#' + h && !!document.querySelector('main section.on'), screen)); }
-  closed(what) { return this.until(what + ' closes after saving', () => !dlg.open); }
+
+  /* waits for a window to close. The app hears about it a moment after it goes, and tidies up then, so give it that moment */
+  async closed(what) {
+    await this.until(what + ' closes after saving', () => !dlg.open);
+    await this.app(() => new Promise(done => setTimeout(done, 50)));
+  }
 
   /* opens the More details part of a form */
   async more() { if (await this.page.locator('#fmBox').isHidden()) await this.tap('#fmBtn'); }

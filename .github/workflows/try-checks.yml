@@ -10,12 +10,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cpus: ['0-3', '0,1', '0-3 ', '0,1 ']
+        cpus: ['0-3', '0,1']
+        go: [1, 2, 3]
     steps:
       - uses: actions/checkout@v5
-      - name: Check sales, stock, sync and backups, five times
+      - name: Check sales, stock, sync and backups, eight times
         working-directory: checks
         timeout-minutes: 9
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          set +e; bad=0; for i in 1 2 3 4 5; do taskset -c ${{ matrix.cpus }} node run.js | grep -A1 "❌\|checks" > out.txt; [ ${PIPESTATUS[0]} = 0 ] || bad=1; cat out.txt; done; exit $bad
+          set +e; bad=0; for i in 1 2 3 4 5 6 7 8; do taskset -c ${{ matrix.cpus }} node run.js > out.txt || bad=1; grep -A1 "❌\|second try\|^All\|checks failed" out.txt; done; exit $bad
