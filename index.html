@@ -2683,7 +2683,7 @@ const CALT={market:['Market','mk'],job:['Job due','job'],appr:['Approval due bac
 let calMonth=today().slice(0,7),calDay=today(),calView='month',calFilter='all';
 function calItems(){const out=[],t=today();
   S.events.forEach(e=>e.date&&out.push({date:e.date,type:'market',title:e.name||'Market',sub:num(e.fee)?'Stall fee '+money(num(e.fee)):'',open:()=>{mkEv=e.id;eventEdit(e,()=>{})},done:e.date<t}));
-  S.jobs.filter(j=>j.kind!=='appr'&&j.due).forEach(j=>{const fin=['Collected','Cancelled'].includes(j.status);out.push({date:j.due,type:'job',title:j.title||'Job',sub:[j.type,j.status,custName(j.customer)].filter(Boolean).join(' · '),open:()=>jobView(j),done:fin||j.status==='Ready',late:!fin&&j.status!=='Ready'&&j.due<t,start:j.received,job:j})});
+  S.jobs.filter(j=>j.kind!=='appr'&&j.due).forEach(j=>{const fin=['Collected','Cancelled'].includes(j.status);out.push({date:j.due,type:'job',title:j.title||'Job',sub:[j.type,stLab(j.status),custName(j.customer)].filter(Boolean).join(' · '),open:()=>jobView(j),done:fin||j.status==='Ready',late:!fin&&j.status!=='Ready'&&j.due<t,start:j.received,job:j})});
   S.jobs.filter(j=>j.kind!=='appr'&&j.status==='Quote'&&j.follow).forEach(j=>out.push({date:j.follow,type:'reminder',title:'Follow up: '+(custName(j.customer)||j.who||j.title),sub:j.title,open:()=>jobView(j),late:j.follow<t}));
   S.jobs.filter(j=>j.kind==='appr'&&j.status==='Out'&&j.due).forEach(j=>out.push({date:j.due,type:'appr',title:'On approval: '+(custName(j.customer)||j.who||'customer'),sub:'Due back',open:()=>apprView(j),late:j.due<t}));
   S.stock.filter(x=>x.cat==='equip'&&num(x.svcDays)>0).forEach(x=>{const nx=addDays(x.svcLast||x.date||t,num(x.svcDays));out.push({date:nx,type:'svc',title:'Service '+x.name,sub:'Every '+num(x.svcDays)+' days',open:()=>stockView(x),late:nx<t})});
@@ -3859,7 +3859,7 @@ const EXPORTS={stock:()=>toCSV(['SKU','Category','Name','Type','Style','Material
   ledger:()=>toCSV(['Date','Type','Category','Description','Amount','GST'],ledgerRows(periodRange('all')).map(x=>[x.date,x.type==='in'?'income':'expense',x.cat,x.desc,num(x.amount).toFixed(2),num(x.gstAmt).toFixed(2)])),
   customers:()=>toCSV(['Name','Type','Phone','Email','Address','Wish list','Total spent','Notes'],S.customers.map(c=>[c.name,c.type,c.phone,c.email,c.addr,c.wish,custStats(c).spent.toFixed(2),c.notes])),
   suppliers:()=>toCSV(['Name','Contact','Phone','Email','Website','Terms','Items'],S.suppliers.map(s=>[s.name,s.contact,s.phone,s.email,s.web,s.terms,supItems(s).length])),
-  jobs:()=>toCSV(['Kind','Title','Customer','Status','Received / sent','Due','Price','Deposit'],S.jobs.map(j=>[j.kind==='appr'?'approval':'job',j.title||'',custName(j.customer),j.status,j.received||j.sent,j.due,j.price,j.deposit]))};
+  jobs:()=>toCSV(['Kind','Title','Customer','Status','Received / sent','Due','Price','Deposit'],S.jobs.map(j=>[j.kind==='appr'?'approval':'job',j.title||'',custName(j.customer),stLab(j.status),j.received||j.sent,j.due,j.price,j.deposit]))};
 $('#expBtn').onclick=()=>{openDlg('Export to spreadsheet',`<p class="note">Each file opens in Excel, Numbers or Google Sheets.</p><div class="list">${[['stock','Stock'],['sales','Sales (one row per item)'],['ledger','Ledger, all time'],['customers','Customers'],['jobs','Jobs & approvals'],['suppliers','Suppliers']].map(([k,l])=>`<div class="item" data-x="${k}"><div class="t">${l}</div><div class="r"><button type="button" class="sm" data-dl="${k}">Download</button> <button type="button" class="sm ghost" data-cp="${k}">Copy</button></div></div>`).join('')}</div>`);
   $('#dBody').onclick=e=>{const d=e.target.dataset.dl,c=e.target.dataset.cp;if(d)saveFile(`${d} ${today()}.csv`,EXPORTS[d]());if(c)copyText(EXPORTS[c]())}};
 $('#impBtn').onclick=()=>{openDlg('Import stock from a spreadsheet',`<p>Save your spreadsheet as CSV with a header row. Columns it understands (any order): <b>name</b>, category (stone, jewellery, metal or equipment), type, material, qty, unit, cost, price, location, supplier, origin, notes.</p>
@@ -4320,13 +4320,14 @@ window.addEventListener('unhandledrejection',e=>noteErr(e.reason?.message||e.rea
 const errLog=()=>{try{return JSON.parse(localStorage.getItem(ERRK)||'[]')}catch(e){return[]}};
 /* ================= ABOUT, PRIVACY & ERASE ================= */
 /* ---- what's new: add an entry at the top for each update ---- */
-const BUILD='23 Dec 16:30';
+const BUILD='23 Dec 16:35';
 const CHANGES=[
  {v:'3.5',d:'2026-12-23',new:['<b>The guide book is rewritten in plain words.</b> Each section covers one job, with short steps and the exact buttons to tap.',
   '<b>How do I…</b> at the front of the guide book goes straight to the things you’ll look up most, such as giving a refund or making a backup.',
   '<b>Ask the guide book a question</b>, such as “how do I print labels”, and the best answer comes first.',
   '<b>What the words mean:</b> a list of tax and trade words, such as BAS, consignment and markup, explained simply.',
-  '<b>Shorter ⓘ help</b> on every screen and form.']},
+  '<b>Shorter ⓘ help</b> on every screen and form.',
+  'A job you’ve started now says <b>In progress</b> everywhere, including the Job timeline, search and the update you send a customer. Some places said “Cutting”.']},
  {v:'3.4.1',d:'2026-12-23',new:['<b>The Card button fits on a phone</b> when Square is linked. It now says Card, with Square under it.']},
  {v:'3.4',d:'2026-12-23',new:['<b>Drop-off receipts.</b> When someone leaves a piece with you, text or email them what they left, its condition, your photos, the price, what they’ve paid and when it’s due. Tap it when you save the job, or later under <b>More</b>.',
   '<b>Take an enquiry at a market.</b> Tap <b>Enquiry</b> in Market mode for a name, mobile, what they’d like and a photo. It’s saved as a quote in Jobs, and doesn’t touch the sale you’re ringing up.',
@@ -5357,7 +5358,7 @@ function gFind(q){q=q.toLowerCase();const{has,tel}=finder(q),out=findScreens(q);
   add('Stock',st,x=>x.name,x=>[x.sku,catLabel(x.cat),`${fmtN(x.qty)} ${x.unit||''}`,x.price?money(x.price):''].filter(Boolean).join(' · '),stockView,'stock');
   add('Customers',S.customers.filter(c=>has(c.name,c.email,c.phone,c.wish)||tel(c.phone)),c=>c.name,c=>[c.phone,c.email].filter(Boolean).join(' · '),custView,'customers');
   add('Sales',S.sales.filter(s=>has(s.no,custName(s.customer),...(s.lines||[]).map(l=>l.desc))).sort((a,b)=>(b.date||'').localeCompare(a.date||'')),s=>`${s.refundOf?'Refund':'Invoice'} ${s.no} · ${custName(s.customer)||'walk-in'}`,s=>`${fmtD(s.date)} · ${money(saleCalc(s).total)}${s.paid?'':' · unpaid'}`,saleView,'sales');
-  add('Jobs',S.jobs.filter(j=>has(j.title,j.stone,j.who,custName(j.customer))),j=>j.title||'Approval: '+(custName(j.customer)||j.who||''),j=>[j.type,j.status,j.due?'due '+fmtD(j.due):''].filter(Boolean).join(' · '),j=>(j.kind==='appr'?apprView:jobView)(j),'jobs');
+  add('Jobs',S.jobs.filter(j=>has(j.title,j.stone,j.who,custName(j.customer))),j=>j.title||'Approval: '+(custName(j.customer)||j.who||''),j=>[j.type,stLab(j.status),j.due?'due '+fmtD(j.due):''].filter(Boolean).join(' · '),j=>(j.kind==='appr'?apprView:jobView)(j),'jobs');
   add('Designs',S.designs.filter(d=>has(d.name,d.materials,d.outline,d.type==='fire'?d.metal:'')),d=>d.name,d=>({fire:['Firing note',d.metal,fireTemp(d)].filter(Boolean).join(' · '),jewel:'Jewellery design',cab:'Cabochon design',facet:'Faceting design'}[d.type]||''),desView,'pen');
   add('Calendar',S.cal.filter(c=>has(c.title,c.notes)),c=>c.title,c=>fmtD(c.date),calView1,'cal');
   add('Suppliers',S.suppliers.filter(s=>has(s.name,s.contact,s.email)||tel(s.phone)),s=>s.name,s=>s.web||s.email||'',supView,'customers');
@@ -5415,7 +5416,7 @@ function receiptMsg(s){const c=byId('customers',s.customer)||{},onNew=c.id?null:
     ...(rf?[]:[['Thank you & review',`Thank you from ${S.settings.name||'us'}`,`Hi ${firstName(c.name)},\n\nThank you so much for your purchase. I hope you love it! If you have a moment, a review or a photo of you wearing it would mean the world to a small maker.${bizSign()}`]])]})}
 function jobMsg(j){const c=byId('customers',j.customer)||{name:j.who},bal=num(j.price)-num(j.deposit),isQ=j.status==='Quote',ev=byId('events',j.event),fo=followOn(j);
   const T=[['Ready to collect',`Your ${j.type?.toLowerCase()||'job'} is ready`,`Hi ${firstName(c.name)},\n\nGood news: your ${(j.type||'job').toLowerCase()} (${j.title}) is ready to collect.${bal>0?` The balance owing is ${money(bal)}.`:''}\n\nLet me know when suits you.${bizSign()}`],
-    ['Update',`Update on your ${(j.type||'job').toLowerCase()}`,`Hi ${firstName(c.name)},\n\nA quick update on ${j.title}: it’s ${String(j.status||'in progress').toLowerCase()}${j.due?` and on track for ${fmtD(j.due)}`:''}.${bizSign()}`],
+    ['Update',`Update on your ${(j.type||'job').toLowerCase()}`,`Hi ${firstName(c.name)},\n\nA quick update on ${j.title}: it’s ${stLab(j.status||'Cutting').toLowerCase()}${j.due?` and on track for ${fmtD(j.due)}`:''}.${bizSign()}`],
     ['Quote',`Quote for ${j.title}`,`Hi ${firstName(c.name)},\n\nThanks for your enquiry. For ${j.title}, the price would be ${j.price?money(num(j.price)):'[price]'}${j.due?`, ready by ${fmtD(j.due)}`:''}.${num(j.deposit)?` A deposit of ${money(num(j.deposit))} secures your spot.`:''}\n\nHappy to answer any questions.${bizSign()}`],
     ['Waiting on materials','A short delay',`Hi ${firstName(c.name)},\n\nJust letting you know I’m waiting on materials for ${j.title}, so it may take a little longer than planned. I’ll update you as soon as it’s moving again.${bizSign()}`],
     ['Thank you & review','Thank you!',`Hi ${firstName(c.name)},\n\nThank you for trusting me with ${j.title}. I hope you love it! A review or a photo would mean a lot to a small maker.${bizSign()}`]];
