@@ -152,6 +152,31 @@ module.exports = {
     t.same('after saying it went through: sales, rings, items in the sale', await now(), [1, 4, []]);
   },
 
+  'With Square switched on but not set up, Card never records a sale without asking': async t => {
+    const d = await t.phone({ settings: { sqOn: true, sqApp: '' } });
+    await add(d, 'stock', ring);
+    await market(d);
+    await d.tap('#mkGrid [data-add=ring]');
+    await d.tap('#mkTog');
+    await d.tap('#mkCard');
+    await d.until('the app says Square isn’t set up', () => dlg.open && !!$('#sqFixD'));
+    t.same('after tapping Card: sales, rings, items in the sale', await d.app(() => [S.sales.length, byId('stock', 'ring').qty, cart.length]), [0, 5, 1]);
+    await d.tap('#sqFixD');
+    await d.until('Settings opens at Square', () => dlg.open && $('#sqState')?.offsetParent && $('#sqState').textContent.includes('Not finished'));
+    await d.fill('sqApp', 'EAAA-not-an-application-id');
+    await d.until('Settings says the ID is wrong', () => $('#sqState').textContent.includes('isn’t an Application ID'));
+    await d.fill('sqApp', ' sq0idp-made-up ');
+    await d.tap('#dlg button[type=submit]');
+    await d.until('Card is ready for Square, with the piece still in the sale', () => !dlg.open && $('#mkCard').textContent === 'CardSquare' && cart.length === 1 && !$('#sqFix'));
+    // someone with another card reader can still record what they took on it
+    await d.app(() => putSettings({ sqApp: '' }));
+    await d.app(() => { renderMarket(); $('#mkCard').click(); });
+    await d.tap('#sqAnyway');
+    await d.until('the card sale is recorded', () => S.sales.length === 1 && !cart.length);
+    t.same('the sale: paid by, from Square', await d.app(() => S.sales.map(s => [s.pay, !!s.sqPaid])), [['Card', false]]);
+    t.same('payments sent to Square', await d.page.evaluate(() => phone.charges.length), 0);
+  },
+
   'New sale on a market day stays out of the market’s takings, and each keeps its own unfinished sale': async t => {
     const d = await t.phone({ settings: { sqOn: true, sqApp: 'sq0idp-made-up' } });
     await add(d, 'stock', ring);
