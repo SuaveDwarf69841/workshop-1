@@ -95,7 +95,7 @@ function tools(b, html) {
     out.push('', '### ' + area, '');
     for (const c of mine) out.push(`- ${c.fail ? '❌' : '✅'} ${c.name}${c.fail ? `\n  - **${c.fail.replace(/\n/g, ' ')}**` : c.shaky ? `\n  - Passed on the second try. The first time: ${c.shaky.replace(/\n/g, ' ')}` : ''}`);
   }
-  const head = bad.length ? `${bad.length} of ${list.length} checks failed, so no new version was built` : (list.length === 1 ? "The 1 check passed" : `All ${list.length} checks passed`);
+  const head = bad.length ? `${bad.length} of ${list.length} checks failed, so no new version was built` : (list.length === 1 ? 'The 1 check passed' : `All ${list.length} checks passed`);
   console.log(out.join('\n').replace(/### |\*\*/g, '') + `\n\n${head} (${((Date.now() - t0) / 1000).toFixed(1)} seconds)`);
   for (const c of bad) {
     if (c.where) console.log(`${c.name}: ${c.where}`);
