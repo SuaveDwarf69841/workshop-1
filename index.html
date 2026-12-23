@@ -4189,7 +4189,7 @@ window.addEventListener('unhandledrejection',e=>noteErr(e.reason?.message||e.rea
 const errLog=()=>{try{return JSON.parse(localStorage.getItem(ERRK)||'[]')}catch(e){return[]}};
 /* ================= ABOUT, PRIVACY & ERASE ================= */
 /* ---- what's new: add an entry at the top for each update ---- */
-const BUILD='23 Dec 15:35';
+const BUILD='23 Dec 15:45';
 const CHANGES=[
  {v:'3.3',d:'2026-12-23',new:['<b>Market mode is quicker on a phone.</b> Your pieces are at the top, and the total with Cash, Card and Transfer stays at the bottom. Percentage discounts keep up as you add or remove pieces, and a market you’ve been to before fills in its stall fee and float.',
   '<b>Every theme has its own style</b>, not just its own colours: shapes, borders, heading letters and artwork. Opal is ancient Greece, Sterling is Viking silver, Gold is 1920s Art Deco, and there are more in <b>Settings → Appearance</b>. High contrast stays plain.',
@@ -4209,12 +4209,13 @@ const CHANGES=[
   '<b>Easier to read and start.</b> There’s a Largest text size, the menu grows with your text, + and − are bigger, and new phones can join your family’s business from the first screen. “SKU” is now “Code”.',
   '<b>Undo in more places.</b> The − and + on a list say what changed, with an Undo. If the same thing is changed on two devices, the earlier version is kept in <b>Settings → Undo</b>.',
   '<b>Safer backups and sync.</b> Restoring shows what’s in the backup and asks first. Records sync before photos, weekly backups take less room, and deleting everything lets you choose this device or all of them.'],
-  fixed:['Two devices no longer give out the same invoice, stock or job number. Each device after the first adds its own letter. If you have doubles from before, Needs attention helps you sort them out.',
-   'Unpaid invoices no longer count as money received. They count when they’re paid. If you do your BAS on an accruals basis, change <b>Count a sale when</b> in Settings → Tax &amp; pricing.',
-   '<b>Put aside for tax</b> dropped last quarter’s GST on the first day of the new quarter. It now stays until that BAS is due, and last financial year’s tax stays until 31 October.',
+  fixed:['<b>Not registered for GST? The app now asks.</b> It used to count every business as registered until someone unticked the setting, so invoices said “Tax invoice” and showed GST. Answer the question on the Overview, or untick <b>Registered for GST</b> in Settings → Tax &amp; pricing. Invoices then say no GST was charged, the GST boxes disappear, and everything you buy counts at the full price you paid.',
+   'Two devices no longer give out the same invoice, stock or job number. Each device after the first adds its own letter. If you have doubles from before, Needs attention helps you sort them out.',
+   'Unpaid invoices no longer count as money received. They count when they’re paid. If you count sales from the invoice date instead, change <b>Count a sale when</b> in Settings → Tax &amp; pricing.',
+   '<b>Put aside for tax</b> now keeps last financial year’s tax until 31 October. If you’re registered for GST, it also keeps last quarter’s GST until that BAS is due, instead of dropping it on the first day of the new quarter.',
    '<b>Stock at 30 June</b> now goes by the day you bought, sold or used things, not the day you typed them in. Stock counts you’ve already saved keep their old figures until you save them again.',
-   'Costs in your profit, reports and stock value now leave out the GST you can claim back, so profit no longer looks too low. The cost on each item is still what you paid.',
-   'The BAS figure for total sales (G1) now includes other income, such as classes. Bills that are part private only count the business share in the profit report, and margins and break-even no longer count the GST in your price as yours.',
+   'If you’re registered for GST, costs in your profit, reports and stock value now leave out the GST you can claim back, so profit no longer looks too low. The cost on each item is still what you paid.',
+   'Bills that are part private only count the business share in the profit report. If you’re registered for GST, the BAS figure for total sales (G1) now includes other income, such as classes, and margins and break-even no longer count the GST in your price as yours.',
    'Batches: editing an item after selling some of it no longer pushes up its cost. If a batch already has the wrong cost, open the item, tap Edit and save it. A small stone cut from your rough no longer shows less than it cost you.',
    'Adding a note to an old sale no longer changes its profit. A sale keeps the cost from the day you sold it.',
    'Refunds now include postage and the share of any discount, and the same item can’t be refunded twice. Paid invoices with a deposit no longer show a balance due.',
@@ -4224,6 +4225,7 @@ const CHANGES=[
    'Making an invoice no longer marks a job as collected.',
    'A form you have open no longer wipes out a change that arrives from another device.',
    'Changes to repeating expenses, settings, put-back sales and stocktakes now stay the same on every device, and photos that hadn’t finished arriving are fetched next time.',
+   'Deleting or undoing a sale of more than you had in stock no longer puts too many back. The same goes for materials taken off a job.',
    'Buying something you’ve already recorded asks whether it’s the same purchase, with clear buttons.',
    'Messages show in front of Pip, so you can always tap Undo, and longer ones stay up longer.',
    'The Overview updates faster when you have lots of records, and long lists in Money start with the latest 20.']},
@@ -4423,7 +4425,7 @@ const GB=(()=>{const ol=a=>`<ol>${a.map(x=>`<li>${x}</li>`).join('')}</ol>`,ul=a
       h4('Getting the most accurate reading')+ul(['A PDF from an order email, or <b>Print → Save as PDF</b> from the supplier’s website, contains real text and reads almost perfectly.','Pictures and picture-only PDFs (such as Shop app receipts) are read by the app itself. Lines it’s unsure of are <b>highlighted</b>: check those first, then the names.','The app checks the items add up to the receipt’s total and tells you if they do. If prices were before GST, it adds GST to each item and says so.','Items the shop <b>refunded</b> are left out and listed underneath, and the total is what you actually paid.'])+
       h4('Returning an item')+p('Open the item’s line in Money and tap <b>Return this item</b>. Stock comes out and the refund is recorded.')+tip('shipstock','Postage:'),'money'),
     S_('reports','Reports, BAS and GST',()=>p('Open <b>Money</b>. <b>Ledger</b> lists your entries, newest first, with <b>Where the money went</b> showing spending by category. Switch to <b>Reports</b> and choose the period (month, quarter, BAS quarter or financial year) to see:')+
-      ul(['<b>Profit &amp; loss</b> and the <b>GST summary for your BAS</b>.','<b>For your accountant</b>: the accountant workbook (Excel) and the tax records pack (PDF). See <i>Tax time</i>.','<b>Best sellers by material</b>, <b>sales by channel</b> and <b>sales by product type</b>.','<b>Metal used in jewellery</b>, and on the lapidary side <b>rough used in cutting</b> and <b>rough price history</b> (what you’ve paid per gram or carat over time).','<b>Market days</b> compared: takings, stall fees and what each day really made.','<b>Equipment value and depreciation</b>, worked out straight-line over the useful life you enter for each item.'])+p('<b>When a sale counts:</b> on a cash basis, when you’re paid; on an accruals basis, from the invoice date. Choose the one your BAS uses in <b>Settings → Tax &amp; pricing → Count a sale when</b>.')+p('GST figures are a guide. Check BAS figures with your accountant.'),'money'),
+      ul(['<b>Profit &amp; loss</b> and the <b>GST summary for your BAS</b>.','<b>For your accountant</b>: the accountant workbook (Excel) and the tax records pack (PDF). See <i>Tax time</i>.','<b>Best sellers by material</b>, <b>sales by channel</b> and <b>sales by product type</b>.','<b>Metal used in jewellery</b>, and on the lapidary side <b>rough used in cutting</b> and <b>rough price history</b> (what you’ve paid per gram or carat over time).','<b>Market days</b> compared: takings, stall fees and what each day really made.','<b>Equipment value and depreciation</b>, worked out straight-line over the useful life you enter for each item.'])+p('<b>When a sale counts:</b> on a cash basis, when you’re paid; on an accruals basis, from the invoice date. If you’re not sure which you use, ask your accountant. Change it in <b>Settings → Tax &amp; pricing → Count a sale when</b>.')+p('GST figures are a guide. Check BAS figures with your accountant.'),'money'),
     S_('tax-check','Tax records check',()=>help('tax-check'),'taxtime')]},
 
   {id:'tax',t:'Tax time',d:'The end of the financial year, step by step.',s:[
